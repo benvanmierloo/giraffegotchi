@@ -269,6 +269,7 @@ void anim::eraseDaydreamDirect(TFT_eSPI& c) {          // erase both direct part
   const SpeciesAnchors& a = activeSpecies().anchors;
   const int boxR = spriteX() + spriteW();
   restoreBg(c, boxR, a.dreamCy - 36, 320 - boxR, 96);                          // right open-sky
+  forceCelestialIfOverlap(boxR, a.dreamCy - 36, 320 - boxR, 96);              // sun/moon lives here — repaint it
   restoreBg(c, spriteX(), DREAM_TOP_Y, boxR - spriteX(), spriteY() - DREAM_TOP_Y);  // above-band strip
 }
 

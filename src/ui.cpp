@@ -61,6 +61,14 @@ static void celestialBox(int cx, int cy, int& x, int& y, int& w, int& h) {
   x = cx - SUN_R - 1; y = cy - SUN_R - 1; w = 2 * SUN_R + 9; h = 2 * SUN_R + 2;
 }
 
+// A direct erase in the open sky (e.g. the daydream bubble) paints over the
+// sun/moon but drawProps doesn't repaint it — force a redraw next frame if the
+// erased rect overlaps it, exactly like eraseCloud does inline.
+void forceCelestialIfOverlap(int x, int y, int w, int h) {
+  int cbx, cby, cbw, cbh; celestialBox(s_celX, s_celY, cbx, cby, cbw, cbh);
+  if (overlap(x, y, w, h, cbx, cby, cbw, cbh)) s_celForce = true;
+}
+
 // Draw any stars overlapping the given rect (night only).
 static void drawStars(TFT_eSPI& tft, int x, int y, int w, int h) {
   if (s_phaseId != PHASE_NIGHT) return;
@@ -232,6 +240,18 @@ static void eraseButterfly(TFT_eSPI& tft, int x, int y) {
   if (r1 > r0) restoreBg(tft, r0, y - 9, r1 - r0, 20);
 }
 
+// A sky overlay (the daydream bubble) hides the movers behind it. While active,
+// any bird/cloud/sun/butterfly/firefly whose box falls inside this rect skips BOTH
+// its direct draw and its erase — otherwise it churns on the live panel behind the
+// opaque bubble and flickers. Cleared (w=0) when no overlay is up; the overlay's
+// own erase + s_celForce repaint the region on exit.
+static int s_occX = 0, s_occY = 0, s_occW = 0, s_occH = 0;
+void setSkyOcclusion(int x, int y, int w, int h) { s_occX = x; s_occY = y; s_occW = w; s_occH = h; }
+void clearSkyOcclusion() { s_occW = s_occH = 0; }
+static bool skyOccluded(int x, int y, int w, int h) {
+  return s_occW > 0 && overlap(x, y, w, h, s_occX, s_occY, s_occW, s_occH);
+}
+
 static void animateCritters(TFT_eSPI& tft) {
   const bool night = (s_phaseId == PHASE_DUSK || s_phaseId == PHASE_NIGHT);
   const bool day   = (s_phaseId >= PHASE_DAWN && s_phaseId <= PHASE_AFTERNOON);
@@ -244,8 +264,8 @@ static void animateCritters(TFT_eSPI& tft) {
     const int ny = bio->fireflies[i].y + (int)(4.0f * sinf((s_phase + i * 1300) / 500.0f));
     const bool lit = night && (sinf((s_phase + i * 1700) / 420.0f) > 0.25f);
     if (nx != s_ffX[i] || ny != s_ffY[i] || lit != s_ffShown[i]) {
-      if (s_ffShown[i]) restoreBg(tft, s_ffX[i] - 2, s_ffY[i] - 2, 5, 5);
-      if (lit) { tft.fillCircle(nx, ny, 1, 0xC7E0); tft.drawPixel(nx, ny, 0xFFE0); }
+      if (s_ffShown[i] && !skyOccluded(s_ffX[i] - 2, s_ffY[i] - 2, 5, 5)) restoreBg(tft, s_ffX[i] - 2, s_ffY[i] - 2, 5, 5);
+      if (lit && !skyOccluded(nx - 2, ny - 2, 5, 5)) { tft.fillCircle(nx, ny, 1, 0xC7E0); tft.drawPixel(nx, ny, 0xFFE0); }
       s_ffX[i] = nx; s_ffY[i] = ny; s_ffShown[i] = lit;
     }
   }
@@ -257,8 +277,8 @@ static void animateCritters(TFT_eSPI& tft) {
     const int nx = (int)((s_phase / 45) % 360) - 20;
     const int ny = 130 + (int)(8.0f * sinf(s_phase / 260.0f));
     if (nx != s_flutterX || ny != s_flutterY) {
-      if (s_flutterX > -900) eraseButterfly(tft, s_flutterX, s_flutterY);
-      drawButterflyDirect(tft, nx, ny, (s_phase / 120) & 1);
+      if (s_flutterX > -900 && !skyOccluded(s_flutterX - 15, s_flutterY - 9, 31, 20)) eraseButterfly(tft, s_flutterX, s_flutterY);
+      if (!skyOccluded(nx - 15, ny - 9, 31, 20)) drawButterflyDirect(tft, nx, ny, (s_phase / 120) & 1);
       s_flutterX = nx; s_flutterY = ny;
     }
   } else if (s_flutterX > -900) {                 // leaving day → clean up
@@ -284,9 +304,9 @@ void animateScenery(TFT_eSPI& tft) {
   for (int i = 0; i < 2; i++) {
     const int nx = (int)((s_phase / 70 + i * 190) % 400) - 40;
     if (nx != s_cloudX[i]) {
-      if (s_cloudX[i] > -60) eraseCloud(tft, s_cloudX[i], CLOUD_Y[i]);
+      if (s_cloudX[i] > -60 && !skyOccluded(s_cloudX[i] - 4, CLOUD_Y[i] - 3, 44, 16)) eraseCloud(tft, s_cloudX[i], CLOUD_Y[i]);
       s_cloudX[i] = nx;
-      drawCloudDirect(tft, nx, CLOUD_Y[i]);
+      if (!skyOccluded(nx - 4, CLOUD_Y[i] - 3, 44, 16)) drawCloudDirect(tft, nx, CLOUD_Y[i]);
     }
   }
 
@@ -296,8 +316,8 @@ void animateScenery(TFT_eSPI& tft) {
     const bool up = ((s_phase / 160 + i) & 1);
     if (nx != s_birdX[i] || up != s_birdUp[i]) {
       const bool prevDirect = s_birdX[i] > -900 && !birdInBox(s_birdX[i]);
-      if (prevDirect) restoreBg(tft, s_birdX[i] - 1, BIRD_Y[i] - 3, 10, 8);
-      if (!birdInBox(nx)) drawBird(tft, nx, BIRD_Y[i], up);
+      if (prevDirect && !skyOccluded(s_birdX[i] - 1, BIRD_Y[i] - 3, 10, 8)) restoreBg(tft, s_birdX[i] - 1, BIRD_Y[i] - 3, 10, 8);
+      if (!birdInBox(nx) && !skyOccluded(nx - 1, BIRD_Y[i] - 3, 10, 8)) drawBird(tft, nx, BIRD_Y[i], up);
       s_birdX[i] = nx;
       s_birdUp[i] = up;
     }
@@ -307,10 +327,10 @@ void animateScenery(TFT_eSPI& tft) {
   // s_celForce). Redrawing every frame flashed where the trees occlude it —
   // the moon flickered through the canopy. Erase old, draw new, re-occlude.
   static int celDrawnX = -999, celDrawnY = -999;
-  if (s_celForce || s_celX != celDrawnX || s_celY != celDrawnY) {
+  int cbx, cby, cbw, cbh; celestialBox(s_celX, s_celY, cbx, cby, cbw, cbh);
+  if ((s_celForce || s_celX != celDrawnX || s_celY != celDrawnY) && !skyOccluded(cbx, cby, cbw, cbh)) {
     if (celDrawnX > -900 && !s_celForce) eraseCelestial(tft, celDrawnX, celDrawnY);
     drawCelestialDirect(tft);
-    int cbx, cby, cbw, cbh; celestialBox(s_celX, s_celY, cbx, cby, cbw, cbh);
     if (bio && bio->treeDraw) for (int i = 0; i < bio->treeN; i++) {   // re-occlude trees the body crossed
       const TreePos& t = bio->trees[i];
       if (overlap(cbx, cby, cbw, cbh, t.x - 25, t.baseY - 62, 50, 62)) bio->treeDraw(tft, t.x, t.baseY);

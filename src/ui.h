@@ -19,6 +19,9 @@ SkyPhase currentSkyPhase();
 // setCelestial stores the sun/moon screen position (from celestialPos) for the
 // scenery layer to draw (occluded behind the giraffe via the sky band at centre).
 void setCelestial(int cx, int cy, bool isSun);
+void forceCelestialIfOverlap(int x, int y, int w, int h);  // repaint sun/moon if an open-sky erase hit it
+void setSkyOcclusion(int x, int y, int w, int h);          // hide sky movers behind an overlay (daydream bubble)
+void clearSkyOcclusion();
 
 // Active-species geometry (AD-11) — read from the descriptor at runtime, so a
 // swap re-sizes placement, buffers and seams together. These replace the old

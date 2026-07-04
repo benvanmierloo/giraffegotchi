@@ -897,6 +897,11 @@ void loop() {
   if (showDream) { anim::composeDaydreamDirect(tft, dream.icon); dreamDrawn = true; }
   else if (dreamDrawn) { anim::eraseDaydreamDirect(tft); dreamDrawn = false; }
 
+  // Hide the sky movers (birds/clouds/sun) behind the bubble so they don't flicker
+  // under it on the live panel; takes effect on the next frame's scenery pass.
+  if (showDream) setSkyOcclusion(activeSpecies().anchors.dreamCx - 54, activeSpecies().anchors.dreamCy - 36, 108, 96);
+  else           clearSkyOcclusion();
+
   // Redraw the meters the instant any stat changes (action or decay).
   const uint8_t hu = pet.hunger(), th = pet.thirst(), fn = pet.fun(), hy = pet.hygiene();
   if (hu != lastStats[0] || th != lastStats[1] || fn != lastStats[2] || hy != lastStats[3]) {
