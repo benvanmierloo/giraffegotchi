@@ -6,8 +6,9 @@ extern const Species GIRAFFE;
 extern const Species GROUNDHOG;
 extern const Species FLAMINGO;
 extern const Species CHEETAH;
+extern const Species DUCK;
 
-static const Species* const SPECIES[] = { &GIRAFFE, &GROUNDHOG, &FLAMINGO, &CHEETAH };
+static const Species* const SPECIES[] = { &GIRAFFE, &GROUNDHOG, &FLAMINGO, &CHEETAH, &DUCK };
 static const int SPECIES_N = sizeof(SPECIES) / sizeof(SPECIES[0]);
 
 // Default species on a fresh device (no valid save). The on-device picker + NVS
