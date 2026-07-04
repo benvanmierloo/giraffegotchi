@@ -65,8 +65,10 @@ Requires [PlatformIO](https://platformio.org/) (`pio`) and, for the art pipeline
 | `bun setup` | one-time: create `.venv` + install Pillow + numpy (art pipeline) |
 | `bun compile` | build firmware |
 | `bun upload` | flash firmware |
+| `bun upload:upright` | flash firmware for a screen mounted 180° from the default |
 | `bun uploadfs` | flash sprites (`data/`) to LittleFS |
 | `bun flash` | firmware **+** sprites |
+| `bun flash:upright` | firmware **+** sprites, upright orientation |
 | `bun native` | run the pet-logic unit tests (43, host-native) |
 | `bun monitor` | serial monitor |
 | `bun run cleanart <name>` | clean raw source art in `img/<name>/` (bg-remove + align frames) |
@@ -74,6 +76,8 @@ Requires [PlatformIO](https://platformio.org/) (`pio`) and, for the art pipeline
 | `bun prep [name]` | process art (all species, or one: `bun prep giraffe`) |
 
 Rule of thumb: **`bun upload`** for code-only changes; **`bun flash`** (or add `bun uploadfs`) whenever sprites in `data/` changed. Raw equivalents are plain `pio run -e esp32dev -t <target>`.
+
+**Screen orientation:** the same firmware ships two ways, exactly 180° apart. Default (`bun upload`) suits the standard mount; `bun upload:upright` is for a unit turned the other way (`esp32dev_upright` env, `SCREEN_UPRIGHT` flag — flips display rotation + touch). If one command comes out upside-down on a given board, use the other.
 
 ## Art pipeline
 
