@@ -41,6 +41,7 @@ Data + art, **no engine changes**. Generate art (`docs/PET_PROMPT.md`) into `img
 - **Picker icons are fixed 64×64** — `decodePng` copies each line at the PNG's native width (no scaling), so tiles can't shrink below 64px wide. The grid is 4-across and adapts rows + back-bar position + vertical centering to species count (`pickerTop`/`pickerTile`).
 - **`TFT_eSprite::pushImage` has no working transparent overload** — composite into the band by hand (byte-swap + key-skip + bounds-clip), like `composeSkyBand` / `blitFoodToBand`. `pushImage(...,key)` on a sprite can run off-bounds and **freeze the device**.
 - **Magenta `0xF81F` is the transparency key**, read at runtime from `giraffeBuf[0]`; never inside a silhouette. Keep `prep_sprite.py MAGENTA_RGB` in lockstep.
+- **Sprites downscale with LANCZOS at `PX=1` (full-res), then re-harden alpha to 1-bit** (`prep_sprite.py _downscale`). NEAREST *dropped* thin features — dream shapes were unrecognizable blobs. Output is **adaptive palette-64 PNG** (`save_sprite`, `dither=NONE`) so full-res fits flash (~40%); PNGdec decodes indexed PNGs on-device. Don't revert to NEAREST, and don't enable dithering (it scatters the magenta key into the art).
 - **All erases go through `restoreBg`** (never flat fill; panel `readRect` is broken on this CYD).
 - **One pose-buffer writer per frame**, priority `dead > kick > tic > emotion`. Foreground anims compose into the band, never touch the pose buffer.
 - **Anything crossing the pet box** splits: out-of-box direct (viewport clip) + in-box band composite.

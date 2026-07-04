@@ -64,7 +64,8 @@ python3 -m venv /tmp/gg_venv && /tmp/gg_venv/bin/pip install pillow
 ### Sprite pipeline (`prep_sprite.py`) — read this before touching art
 - Each sprite is **150×160 with a solid magenta background** (`0xF81F` → RGB `(248,0,248)`). The firmware treats that colour as a **transparency key** and skips it, so the scene (and clouds/birds) shows through behind the giraffe's actual silhouette. The bands are NO LONGER baked in — the scene provides the background.
 - **Background is removed by flood-fill from the image border**, NOT by color-keying every cyan pixel. This keeps interior giraffe pixels that happen to match the source bg colour (e.g. the sick giraffe's pale tint) — otherwise they become transparent holes.
-- Crisp pixel-art look = **NEAREST downscale both ways** (no averaging → no soft halo). BOX/averaging caused blur earlier.
+- Downscale = **LANCZOS, then RE-HARDEN alpha to 1-bit** (`_downscale`), at **PX=1 (full-res, no chunk)**. NEAREST *dropped* thin features (dream shapes were unrecognizable blobs); LANCZOS averages them in, and re-thresholding alpha keeps edges crisp so soft pixels can't blend toward magenta (pink fringe). Don't revert to NEAREST.
+- Sprites saved as **adaptive palette-64 PNG** (`save_sprite`, `dither=NONE`) — ~4× smaller than truecolor so full-res fits the flash budget (~40%); PNGdec decodes indexed PNGs on-device. `dither=NONE` is load-bearing: dithering scatters the magenta key into the art.
 - Magenta must not appear inside any giraffe silhouette (it would punch a hole). If a future sprite legitimately needs magenta, change the key in both `prep_sprite.py` (`MAGENTA_RGB`) and rely on `buf[0]` in firmware (top-left pixel = the key, read byte-order-safe).
 
 ### Scene system (`ui.cpp`)

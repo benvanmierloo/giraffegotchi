@@ -12,7 +12,9 @@ picked up as the "giraffe" species, so it need not be moved.
 
 Keying: source art is TRANSPARENT-background. Transparent (alpha) pixels become
 the magenta key (0xF81F); the firmware treats that colour as transparent when
-pushing the sprite. Edges stay hard (1-bit alpha, nearest downscale). Opaque
+pushing the sprite. Downscale is LANCZOS at PX=1 (full-res) with the alpha
+re-hardened to 1-bit afterwards (`_downscale`) — NEAREST dropped thin features.
+Output is adaptive palette-64 PNG (`save_sprite`) so full-res fits flash. Opaque
 legacy art with no alpha falls back to border-connected background keying.
 
 A despeckle pass drops stray specks so a few loose edge pixels don't show as
@@ -31,7 +33,7 @@ BODY_SIZES = {             # per-species body rect (W, H) — must match descrip
     "groundhog": (150, 150),   # squat/square, distinct from the giraffe (NFR3)
 }
 BODY_MARGIN = 3            # content margin per side inside the body rect (~ old 144x153 fit)
-PX = 2                     # screen pixels per sprite pixel (chunkiness)
+PX = 1                     # screen pixels per sprite pixel (1 = full-res, no chunk)
 ALPHA_THRESH = 128         # source alpha >= this counts as foreground (1-bit key)
 BG_TOL = 44                # opaque-art fallback: diff vs bg that counts as fg
 MIN_BLOB = 4               # despeckle: drop fg components smaller than this (low-res px)
@@ -40,6 +42,7 @@ MIN_BLOB = 4               # despeckle: drop fg components smaller than this (lo
 # buf[0] as the key. RGB888 for RGB565 0xF81F. Keep in lockstep with the
 # firmware key (AD-6).
 MAGENTA_RGB = (248, 0, 248)
+PALETTE_COLORS = 64        # adaptive palette per sprite; ~4x smaller PNG, decodes via PNGdec
 
 ICON_PX = 64               # square size for a species' picker icon
 OBJECT_DEFAULT = 48        # square size for an unlisted prop
@@ -117,15 +120,32 @@ def despeckle(rgba, min_blob):
     return rgba
 
 
+def _downscale(crop, lw, lh):
+    """LANCZOS downscale (smooth interior), then RE-HARDEN alpha to 1-bit: the
+    on-device magenta key is binary, so soft edges must collapse or they blend
+    toward magenta and show as a pink fringe. NEAREST here would drop thin
+    features; LANCZOS averages them, then the threshold keeps edges crisp."""
+    small = crop.resize((lw, lh), Image.LANCZOS)
+    small.putalpha(small.getchannel("A").point(lambda p: 255 if p >= ALPHA_THRESH else 0))
+    return despeckle(small, MIN_BLOB)
+
+
+def save_sprite(canvas, dst):
+    """Adaptive-palette PNG (dither=NONE keeps the magenta key from scattering).
+    ~4x smaller than truecolor; PNGdec decodes indexed PNGs on-device."""
+    canvas.convert("P", palette=Image.ADAPTIVE, colors=PALETTE_COLORS,
+                   dither=Image.NONE).save(dst, optimize=True)
+
+
 def _keyed_canvas(crop, fit_w, fit_h, out_w, out_h):
-    """crop (RGBA, hard alpha) -> pixelated + despeckled + magenta-keyed canvas."""
+    """crop (RGBA, hard alpha) -> downscaled + despeckled + magenta-keyed canvas."""
     cw, ch = crop.size
     lh = max(1, fit_h // PX)
     lw = max(1, round(lh * cw / ch))
     if lw > fit_w // PX:
         lw = max(1, fit_w // PX)
         lh = max(1, round(lw * ch / cw))
-    small = despeckle(crop.resize((lw, lh), Image.NEAREST), MIN_BLOB)
+    small = _downscale(crop, lw, lh)
     chunky = small.resize((lw * PX, lh * PX), Image.NEAREST)
     canvas = Image.new("RGB", (out_w, out_h), MAGENTA_RGB)
     canvas.paste(chunky, ((out_w - chunky.width) // 2, (out_h - chunky.height) // 2), chunky)
@@ -136,7 +156,7 @@ def prep(src, dst, out_w, out_h, margin=0):
     rgba = Image.open(src).convert("RGBA")
     rgba.putalpha(load_mask(rgba))
     crop = rgba.crop(rgba.getchannel("A").getbbox())
-    _keyed_canvas(crop, out_w - 2 * margin, out_h - 2 * margin, out_w, out_h).save(dst)
+    save_sprite(_keyed_canvas(crop, out_w - 2 * margin, out_h - 2 * margin, out_w, out_h), dst)
 
 
 def _fit_scale(uw, uh, fit_w, fit_h):
@@ -164,11 +184,11 @@ def prep_body_batch(files, out_dir, bw, bh, margin):
     lw, lh = _fit_scale(ux1 - ux0, uy1 - uy0, bw - 2 * margin, bh - 2 * margin)
     ox, oy = (bw - lw * PX) // 2, (bh - lh * PX) // 2
     for name, rgba in loaded:
-        small = despeckle(rgba.crop(union).resize((lw, lh), Image.NEAREST), MIN_BLOB)
+        small = _downscale(rgba.crop(union), lw, lh)
         chunky = small.resize((lw * PX, lh * PX), Image.NEAREST)
         canvas = Image.new("RGB", (bw, bh), MAGENTA_RGB)
         canvas.paste(chunky, (ox, oy), chunky)
-        canvas.save(os.path.join(out_dir, name))
+        save_sprite(canvas, os.path.join(out_dir, name))
 
 
 def is_aligned_pose(pose):
