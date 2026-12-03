@@ -69,10 +69,11 @@ animals (ask the human for the name; every animal defines its own food + biome).
 night-sleep pose (draw eyes-closed; prompt now specs a sleep mask + hat). All in the working tree
 is committed; next step is an on-device `bun flash` to verify the two new animals + picker + food.
 
-**LVGL migration** (change `migrate-render-to-lvgl`, `openspec/changes/`): on branch `lvgl`, the custom
-compositor + direct TFT_eSPI drawing are replaced by LVGL 9.6 (scene = object tree, RGB565A8 sprites,
-LVGL touch indev, flipped build + OTA slot removed). Code complete; pending on-device sign-off
-(spec walkthrough + 30 min soak) before it merges to `main`.
+**LVGL migration** done: merged to `main` (`2790dfe`) and the OpenSpec change archived
+(`openspec/changes/archive/2026-12-03-migrate-render-to-lvgl/`). The custom compositor + direct
+TFT_eSPI drawing are replaced by LVGL 9.6 (scene = object tree, RGB565A8 sprites, LVGL touch
+indev, flipped build + OTA slot removed). Its specs are now the main specs:
+`openspec/specs/scene-rendering/` and `openspec/specs/touch-controls/`.
 
 ## Working style
 
