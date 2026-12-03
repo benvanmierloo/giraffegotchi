@@ -59,7 +59,7 @@ def object_px(stem):       # dreamN share one size by prefix (variable count per
 
 # LittleFS partition budget (default esp32 4MB table -> 0x170000). Refined/
 # enforced in Story 5.3; here we just report against it.
-FS_BUDGET = 0x170000       # 1,507,328 bytes
+FS_BUDGET = 0x1E0000       # 1,966,080 bytes — spiffs in no_ota.csv (platformio.ini)
 
 
 def corner_key(im):

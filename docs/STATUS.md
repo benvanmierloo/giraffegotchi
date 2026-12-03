@@ -1,6 +1,6 @@
 # Giraffegotchi — Project Status & Handoff
 
-_Last updated: 2026-06-29_
+_Last updated: 2026-12-03 (§3 rewritten for the LVGL renderer; other sections are older and partly historical)._
 
 A Tamagotchi-style digital pet (a giraffe) running on an **ESP32 "Cheap Yellow Display" (CYD)**.
 This doc is the single source of truth to resume work in a fresh session.
@@ -11,7 +11,7 @@ This doc is the single source of truth to resume work in a fresh session.
 
 - **Board:** ESP32-2432S028R (CYD) — ILI9341 240×320, landscape (rotation 1 → 320×240). Resistive touch XPT2046.
 - **Framework:** Arduino via **PlatformIO** (`platformio.ini`).
-- **Display:** TFT_eSPI on **HSPI** (`-DUSE_HSPI_PORT=1`). Touch XPT2046 on its **own VSPI bus** (separate from display — critical).
+- **Display:** LVGL 9.6 rendering, flushed over TFT_eSPI on **HSPI** (`-DUSE_HSPI_PORT=1`). Touch XPT2046 on its **own VSPI bus** (separate from display — critical).
 - **Sprites:** PNGs on **LittleFS**, decoded with **PNGdec**.
 - **Serial port:** currently `/dev/cu.usbserial-110` (was `-310`; the CH340 number changes per USB slot — always re-check with `ls /dev/cu.*usbserial*`).
 
@@ -62,59 +62,47 @@ python3 -m venv /tmp/gg_venv && /tmp/gg_venv/bin/pip install pillow
 - Backward-compatible constructor `Pet(hunger, thirst=100, fun=100, hygiene=100)` keeps old tests valid.
 
 ### Sprite pipeline (`prep_sprite.py`) — read this before touching art
-- Each sprite is **150×160 with a solid magenta background** (`0xF81F` → RGB `(248,0,248)`). The firmware treats that colour as a **transparency key** and skips it, so the scene (and clouds/birds) shows through behind the giraffe's actual silhouette. The bands are NO LONGER baked in — the scene provides the background.
+- Each sprite is **150×160 with a solid magenta background** (`0xF81F` → RGB `(248,0,248)`), a **transparency key**. The firmware turns it into real alpha when it **decodes** the PNG (`render/sprite.cpp`: first pixel = key → alpha 0 in an RGB565A8 buffer), so the scene (clouds/birds/grass) shows through behind the pet's actual silhouette. Nothing at render time knows about magenta.
 - **Background is removed by flood-fill from the image border**, NOT by color-keying every cyan pixel. This keeps interior giraffe pixels that happen to match the source bg colour (e.g. the sick giraffe's pale tint) — otherwise they become transparent holes.
 - Downscale = **LANCZOS, then RE-HARDEN alpha to 1-bit** (`_downscale`), at **PX=1 (full-res, no chunk)**. NEAREST *dropped* thin features (dream shapes were unrecognizable blobs); LANCZOS averages them in, and re-thresholding alpha keeps edges crisp so soft pixels can't blend toward magenta (pink fringe). Don't revert to NEAREST.
 - Sprites saved as **adaptive palette-64 PNG** (`save_sprite`, `dither=NONE`) — ~4× smaller than truecolor so full-res fits the flash budget (~40%); PNGdec decodes indexed PNGs on-device. `dither=NONE` is load-bearing: dithering scatters the magenta key into the art.
-- Magenta must not appear inside any giraffe silhouette (it would punch a hole). If a future sprite legitimately needs magenta, change the key in both `prep_sprite.py` (`MAGENTA_RGB`) and rely on `buf[0]` in firmware (top-left pixel = the key, read byte-order-safe).
+- Magenta must not appear inside any silhouette (it would punch a hole). If a future sprite legitimately needs magenta, change the key in `prep_sprite.py` (`MAGENTA_RGB`); the firmware reads the key from the first decoded pixel.
 
-### Scene system (`ui.cpp`)
-- `drawScene(tft)` paints sky band + ground band + `drawProps` (sun, 2 acacia trees, layered grass).
-- `restoreBg(tft, x,y,w,h)` is the **universal erase** — fills the correct band(s) for a rect and redraws any prop it overlaps. **Every animation erases via `restoreBg`, never a flat fill.**
-- `animateScenery(tft)` runs each frame: grass sway, tree sway, cloud drift, bird flap. `uiSetPhase(now)` feeds a `millis()` breeze phase used by all sway/drift.
+### Renderer: LVGL 9.6 (the only renderer — `ui.cpp`, `render/{display,draw,sprite}`, `include/lv_conf.h`)
+Everything on screen is an **LVGL object**; only the flush callback in `render/display.cpp` writes pixels to the panel. LVGL owns invalidation, clipping, alpha blending, z-order and rotation, so there is no hand compositing (no dirty rects, key-skip blits, byte-swap-in-canvas, erase-by-restore or in-box/out-of-box split).
 
-### The compositing band (`skyBand`) — READ THIS, it's the heart of the rendering
-Everything that must sit **behind or in front of the giraffe without flicker** goes through one off-screen sprite that is composited and pushed in **one atomic transfer**. The panel has **no double-buffering**, so any "erase → draw over giraffe → restamp" sequence shows a half-drawn frame = a visible flash. The band avoids that entirely.
-
-- **`skyBand`** = a `TFT_eSprite` the size of the **full giraffe footprint** (`GIRAFFE_W × BAND_H`, `BAND_H = GIRAFFE_H` = 150×160, ~48 KB, heap-allocated). `bandOk` guards a failed alloc (falls back to a direct `pushGiraffe`).
-- **`composeSkyBand(band, giraffeBuf)` each frame**, in this layer order: sky band + ground band (split at the horizon row) → in-box clouds/birds (`drawCloud`/`drawBird` at local coords, sprite auto-clips) → **in-box grass** (`GRASS_BOX`, 3 depth rows behind the legs) → **manually composite the giraffe** over it all (copy `giraffeBuf`, skip the magenta key `giraffeBuf[0]`, byte-swap each kept pixel — see byte-order gotcha).
-- **Then the loop draws foreground items INTO the band** (after the giraffe, so they're in front): eat food, sleep Z's, play butterfly/bubbles, the in-box part of the kick ball. Finally `skyBand.pushSprite(GIRAFFE_X, GIRAFFE_Y)`.
-- **Pushed EVERY frame** — the in-box grass sways continuously, so there's no "only when needed" gate anymore. ~one 48 KB `pushSprite` (~10 ms) per frame; fine at this frame rate.
-- **`giraffeBuf`** (48 KB static): the current giraffe pose, decoded once per emotion. Swapped to alternate happy faces, or kick poses, by re-decoding (see play/happy below).
-- **`updateGiraffe(e)`** = full `restoreBg` + transparent `pushGiraffe` direct; used on emotion change / setup. The band then refreshes the footprint each frame on top.
-
-### Open-sky vs in-box split (clouds, birds, the kick ball)
-Things that travel from open sky/ground INTO the giraffe box are drawn in **two pieces** so they're continuous and flicker-free:
-- **Out-of-box part:** drawn directly to the panel, **pixel-clipped to outside x[85,235]** with `setViewport(x,y,w,h, vpDatum=false)` (absolute coords + clip). See `drawCloudDirect`, `drawBallDirect`.
-- **In-box part:** composited into the band (atomic). The two meet at the x85/x235 seam pixel-aligned → one continuous object.
-- Pixel-level clipping (viewport), NOT whole-object skipping — skipping a whole cloud puff at the edge drops the sliver still outside the box and the cloud "shrinks/restarts."
+- **Object tree** (back to front, created ONCE at boot — `ui::buildScene`, `anim::buildForeground`, `ui::buildControls`, plus the ball/kite/sparkles in `main.cpp`):
+  screen → **scene root** (`ui::sceneRoot`) → sky layer [custom draw: sky/ground split at `horizonY`, stars] → celestial (sun/moon) → trees layer → clouds ×2 → birds ×3 → fireflies ×12 → wandering butterfly → poops ×4 → grass layer [custom draw] → **pet `lv_image`** → foreground pool [food image, apple, glass, sleep Z's, dream cloud + dream image, play butterfly, bubbles] → ball (rotating `lv_image`) → kite → clean sparkles; then **controls** [4 × `lv_bar` meter + label, 5 × `lv_button`, BOOK hit container]; the **picker** lives on `lv_layer_top()` (built on open, deleted on close).
+- **Custom-draw layers/objects** (`LV_EVENT_DRAW_MAIN`) draw in screen coords through `DrawCtx` + `draw::fillRect/fillCircle/fillEllipse/fillTriangle/line/pixel/circle`. LVGL calls them once per invalidated area per 24-row draw-buffer chunk, so every primitive **culls against the clip area** first (spike: 185 ms → 45 ms busy frame). Keep procedural art cheap.
+- **Pooled movers**: clouds, birds, fireflies, butterfly, poop, food/glass/Z's/dream/bubbles, ball, kite, sparkles are fixed objects. Moving = `lv_obj_set_pos`; showing/hiding = `draw::show` (flag toggle). **Never create objects per frame** (the picker is the one build-on-open exception). A species swap creates/frees nothing — layers read the active biome on each draw.
+- **Z-order is creation order.** Foreground objects are created after the pet, so food, Z's, the dream bubble and the ball sit in front of it and cross its box with no split code; grass is behind it, so it shows around the legs.
+- **Sprites**: PNGdec decodes each PNG line to little-endian RGB565 into an owned **RGB565A8** buffer (colour plane, then 8-bit alpha plane = 3 B/px), wrapped in an `lv_image_dsc_t` (`SpriteBuf`). The key (first pixel) becomes alpha 0. `sprite::decode` then calls `lv_image_cache_drop` + re-sets the image src, so a rewritten buffer is picked up and invalidated. Decodes run between `lv_timer_handler` calls, so LVGL never sees a half-written buffer. `sprite::decodeOpaque` makes plain RGB565 (key → fill colour) for picker icons.
+- **Pose buffer**: ONE RGB565A8 buffer (max species size, 72 KB), allocated first at boot, never reallocated on a swap. One writer per frame: `dead > kick > tic > emotion`. Foreground effects never write it.
+- **Display**: one 320×24 partial draw buffer (15 KB, `LV_DISPLAY_RENDER_MODE_PARTIAL`), blocking SPI flush via `setAddrWindow` + `pushPixels` with TFT_eSPI `setSwapBytes(true)` (LVGL renders little-endian RGB565), `lv_tick_set_cb(millis)`, `LV_DEF_REFR_PERIOD` 33 ms, `lv_timer_handler()` once per `loop()`. Built `-O2`.
+- **Touch**: LVGL pointer indev over the XPT2046 (calibrated `map()`, `p.z > 0` ghost filter). Reports **raw** pressed/released — no debounce, because fast-mash die/revive needs distinct press edges. Read timer 10 ms (~100 Hz). Wake-on-tap is in the read callback, so the tap still reaches the widget. Care buttons + BOOK fire on `LV_EVENT_PRESSED`; BOOK sits in a transparent hit container (`ui::BOOK_HIT`, 256,182 64×58) and its 800 ms hold-to-open-picker uses a grace-tolerant tracker in `loop()` (160 ms dropout grace), not `LV_EVENT_LONG_PRESSED`.
+- **Meters**: four `lv_bar`s (own colour, red below `Pet::LOW_THRESHOLD`), updated only when a stat changes.
+- **Picker**: full-screen container on `lv_layer_top()`, flex 4-column row-wrap grid of tiles (64×64 icon + name) + back/"more". Scene hidden while open; icons decoded opaque into the pose-buffer arena (8 KB each, ≤ 8 per page); on close `sprite::reload` re-decodes the pose. "swapping..." label + `lv_refr_now(nullptr)` before the latched swap applies at the top of `loop()`.
 
 ### Play animations (rotate per PLAY press) & happy-face variety
 - **`PLAY` cycles** `PLAY_BUTTERFLY → PLAY_BUBBLES → PLAY_KITE → PLAY_KICK` (`s_playKind`), each with its own duration in `PLAY_MS[]`.
-- **Butterfly / bubbles** → composited into the band (in front of the giraffe head).
-- **Kite** → direct draw in the open upper-left sky at a **fixed y32** (the only gap between the meters y≤24 and the clouds y≥43); swoops horizontally.
-- **Kick** → "owns" the giraffe: the loop special-cases it and `tickKick` swaps `giraffeBuf` between the normal pose, `kick1` (windup/recover) and `kick2` (extend) via `setKickPose`. The **beach ball** is a separate rotatable `TFT_eSprite` (`ballSpr`, 80×80, heap): it rolls in from the right, rests ~0.5 s at the foot, then is volleyed up-right. `pushRotated` spins it with travel (in-box → into the band; out-of-box → direct, with `swapBytes(false)` around it). `tickKick` redraws poop + meters each frame so the big ball's path doesn't wipe them.
-- **Happy variety:** while emotion is Happy, `giraffeBuf` is re-decoded to `happy` / `happy2` / `happy3` every `HAPPY_FRAME_MS` (3.5 s). The band shows the swapped buffer next push — no extra redraw needed.
-- **`renderSpriteToBuffer(dst, path, w=GIRAFFE_W)`** decodes any sprite PNG by path into a `w`-wide buffer (used for happy frames, kick poses, the beach ball). `g_bufW` lets the PNG decoder write narrower sprites than the 150-wide giraffe.
-
-### Ambient animations (OUTSIDE the box — drawn direct, erased via `restoreBg`)
-Sleep Z's now composite INTO the band (beside the head, x≈202–216). Play ball (kick) handled above. **Clean sparkles** (poop slots x48/x264) and **grass/trees** live outside x85..235 where erasing to the scene is safe; keep new ambient effects clear of the box or the every-frame band push will clobber them.
+- **Butterfly / bubbles** → pooled foreground objects in front of the pet's head.
+- **Kite** → a custom-draw object at a **fixed y32** (the only gap between the meters and the clouds); swoops horizontally.
+- **Kick** → "owns" the pose buffer: `tickKick` decodes `kick1` (windup/recover) / `kick2` (extend) / the normal pose. The **beach ball** is one rotating `lv_image` (80×80 RGB565A8, its own `SpriteBuf`, pivot at centre; `lv_image_set_rotation` in 0.1° units) in front of everything: rolls in from the right, rests ~0.5 s at the foot, then is volleyed up-right across the pet box as one continuous object. The ball buffer is **only decoded for kick**, and the daydream borrows it (`anim::setDreamScratch`).
+- **Happy variety:** while Happy, the engine re-decodes the pose to the idle-rotation frames / tics (`tickIdle`); the decode invalidates the pet image — no extra redraw.
 
 ### GOTCHAS (cost real debugging time — don't relearn the hard way)
-- **RGB565 byte order (direct path):** decode with `getLineAsRGB565(..., PNG_RGB565_LITTLE_ENDIAN, ...)` + `tft.setSwapBytes(true)`. Other combos give scrambled/negative colors.
-- **`TFT_eSprite::pushImage` has NO transparent-colour overload.** Passing a key as the last arg silently binds to the `uint8_t sbpp` (bits-per-pixel) param — the key is ignored and you get a solid (e.g. magenta) box. Composite transparency **by hand** into the sprite buffer (`getPointer()`), or use a giraffe-sprite + `pushToSprite(dst, x, y, key)`.
-- **`pushSprite` outputs the buffer RAW** (it sets the parent's `swapBytes=false` internally). So pixels written by hand into the sprite buffer must be **byte-swapped** into the sprite's native order (`(p<<8)|(p>>8)`) to match `fillSprite`/`drawCloud` colours. This is why `composeSkyBand` swaps each kept giraffe pixel.
-- **`pushRotated` to the TFT pushes the sprite's native bytes via `pushPixels`, which DOES honor the TFT's `swapBytes`.** Our sprites are loaded byte-swapped (native), so wrap the direct `pushRotated` in `setSwapBytes(false)` / restore (see `drawBallDirect`), else the rotated ball's colours come out swapped. `pushRotated(&dstSprite, …)` handles its own swap and needs no wrap. Load a rotatable sprite via `spr.setSwapBytes(true); spr.pushImage(0,0,w,h, rawLittleEndianBuf)`, then `setPivot`.
-- **Splitting a moving sprite across two surfaces needs PIXEL-level clipping, not whole-object skipping.** Skipping a whole cloud puff the moment it touches the box drops the sliver still outside the box → the cloud "shrinks/restarts" at the edge. Use a viewport.
-- **`readRect` (panel readback) does NOT work on this CYD** — returns garbage. Restore pixels by decoding the giraffe into RAM (`renderGiraffeToBuffer`) or recompositing the band, never by reading the panel.
-- **Flash-erase always covers the FULL footprint** — under-sized erase rects leave trailing lines (clouds) or stranded fragments. Clip moving sprites by their **edge**, not their center.
-- **Redrawing a big solid fill every frame flashes** (trees did this) — only redraw it when its value actually changes; thin lines (grass) are fine every frame.
+- **Byte order:** `PNG_RGB565_LITTLE_ENDIAN` decode (LVGL-native) + `setSwapBytes(true)` in the flush. Other combos give scrambled/negative colours.
+- **Cull in every custom draw** (clip area) — unculled it was 4× slower. The `draw::` helpers do it; raw `lv_draw_*` calls don't.
+- **Rewriting a sprite buffer** without `lv_image_cache_drop` + re-setting the src shows the stale image (use `sprite::decode`).
+- **Heap (no PSRAM, ~320 KB)**: no per-frame/per-animation big mallocs. A 12 KB malloc per daydream fragmented the heap until LVGL's draw-time malloc asserted; the daydream now borrows the ball buffer. An LVGL assert logs `[lv-assert]` and restarts (`lvAssertHook`); `[heap]` lines log free / largest block / min-free.
+- **WiFi/NTP runs BEFORE LVGL init** — the WiFi driver needs ~55 KB; after LVGL's object tree was built it failed to init its rx buffers. WiFi is switched off after the one-shot sync.
+- **LittleFS partition** is 1.875 MB (`no_ota.csv`); `prep_sprite.py FS_BUDGET = 0x1E0000` fails the prep if over.
 
 ### Key screen coordinates
-- Giraffe sprite / band footprint: `x 85–235, y 34–194` (content starts at **y38** = horn tips). Box edges `BOX_L=85`, `BOX_R=235`.
+- Giraffe sprite (pet image) footprint: `x 85–235, y 34–194` (content starts at **y38** = horn tips). Box edges `BOX_L=85`, `BOX_R=235`.
 - Meters: top row, `y 8–~24`. Buttons: `y 198–236` (FEED/DRINK/PLAY/CLEAN/BOOK, 60px each).
 - Horizon: `y 165`. Poop slots: left ~`x48`, right ~`x264` (lower ground). Sun: `~(288,52) r16`.
-- Play lanes: kite fixed at `y32` (meter↔cloud gap); sleep Z's `x≈202–216` (composited into band); kick ball rests at `(195,150)`, r40.
+- Play lanes: kite fixed at `y32` (meter↔cloud gap); sleep Z's `x≈202–216` (foreground pool objects); kick ball rests at `(195,150)`, r40.
 
 ---
 
@@ -126,7 +114,7 @@ Sleep Z's now composite INTO the band (beside the head, x≈202–216). Play bal
 - **Action animations:** eat (apple→mouth), drink (glass→gulps), clean (sparkle poof), sleep (rising Zzz beside the head), reading state, excited reactions.
 - **PLAY rotates 4 mini-games:** butterfly flutter, rising bubbles, swooping kite, and a **kick** (rolling, spinning beach-ball that he volleys away).
 - **Savanna scene:** sky + golden ground + sun + 2 acacia trees + **layered swaying grass** (3 depth rows, incl. grass behind the giraffe's legs) + **drifting clouds & flapping birds**.
-- **True silhouette occlusion, flicker-free:** clouds/birds/grass pass behind the giraffe's actual shape; foreground items (food, Z's, ball) sit in front — all via the off-screen compositing band (see §3).
+- **True silhouette occlusion, flicker-free:** clouds/birds/grass pass behind the pet's actual shape (real alpha); foreground items (food, Z's, ball) sit in front — all via LVGL z-order (see §3).
 - **32 passing unit tests** for all pet logic.
 
 ---
@@ -134,14 +122,14 @@ Sleep Z's now composite INTO the band (beside the head, x≈202–216). Play bal
 ## 5. Current state
 
 - **Branch:** `main`, pushed to `git@github.com:elliotboney/giraffegotchi.git`.
-- **Compositing band + play animations DONE** (flashed & verified): full-footprint `skyBand` pushed every frame; grass behind the legs; rotating PLAY (butterfly/bubbles/kite/kick) with a spinning beach ball; happy-face variety. All flicker-free. See §3.
+- **LVGL renderer** (branch `lvgl`, change `migrate-render-to-lvgl`): replaced the custom compositor; code complete, pending on-device sign-off. See §3. Rotating PLAY (butterfly/bubbles/kite/kick) with a spinning beach ball, grass behind the legs, happy-face variety.
 - **Next sprite slot:** a kick/nudge variant is already wired as PLAY kind #4 (`kick1`/`kick2`). To add more props (e.g. the kite as art instead of primitives), drop the source in `img/objects/`, add to `OBJECTS` in `prep_sprite.py`, re-run prep + `uploadfs`.
 - Everything above is committed and on the device.
 
 ---
 
 ## 6. Backlog ideas (not started)
-- **Day/night cycle** — shift sky colour over time, arc the sun, stars at night. (Pairs well with clouds; the sky-band sprite already owns the sky region.)
+- **Day/night cycle** — shift sky colour over time, arc the sun, stars at night. (Pairs well with clouds.)
 - **Sound** — CYD has a speaker pin (GPIO 26); beeps for actions/moods.
 - **Persistence** — save stats to NVS/flash so the pet survives reboot.
 - More food types; tree-canopy bird landings; etc.
@@ -150,7 +138,7 @@ Sleep Z's now composite INTO the band (beside the head, x≈202–216). Play bal
 
 ## 7. Loose ends
 - `docs/other_giraffes/` holds local reference art and is **gitignored** (kept out of history on purpose).
-- **Perf headroom:** the full-footprint band composites + pushes every frame (~10 ms `pushSprite`, 48 KB). Fine now, but if it ever gets tight, options: shrink `BAND_H` back toward the sky rows and gate the push, or only push changed sub-rows.
-- **Heap:** `giraffeBuf` (48 KB) is static; `skyBand` (48 KB) and `ballSpr` (~13 KB) are heap (`createSprite`/`malloc`). ~110 KB of buffers total — comfortable on the 320 KB part.
+- **Perf headroom:** the pet area is re-rendered whenever grass behind its legs sways (150×160 alpha blend). Measured busy frame ~33–37 ms at `-O2` (spike, `openspec/changes/migrate-render-to-lvgl/baseline.md`). If it gets tight: gate grass sway behind the pet to every other frame.
+- **Heap:** pose buffer (72 KB RGB565A8), ball buffer (~19 KB), draw buffer (15 KB), food/LVGL objects. No PSRAM; see the `[heap]` serial lines and the heap rules in §3.
 - `img/objects/kite.png` exists as art but the in-game kite is still drawn with primitives.
 </content>

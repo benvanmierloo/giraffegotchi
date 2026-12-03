@@ -11,17 +11,18 @@ giraffe (savanna), groundhog (meadow), flamingo/"frances" (lagoon), cheetah/"spo
 - `bun flash` — firmware + sprites · `bun native` — 43 unit tests · `bun monitor` — serial
 - `bun run cleanart <sp>` — prep raw art in `img/<sp>/` (bg-remove + align frames; `.backups/` + `cleanart:revert`)
 - `bun prep [species]` — sprite conversion (`img/<sp>/` → `data/<sp>/`) · `bun setup` — one-time `.venv`+Pillow+numpy
-- Rule: `bun upload` for code changes; `bun flash`/`uploadfs` when `data/` sprites changed.
+- Rule: `bun upload` for code changes; `bun flash`/`uploadfs` when `data/` sprites changed. Upright only (no flipped build).
+- Partitions: `no_ota.csv` (2 MB app, LittleFS 1.875 MB @0x210000, no OTA); first flash after the repartition must be `bun flash`. Build is `-O2` (LVGL software rendering needs it).
 - Art flow: raw art → `cleanart` (clean transparent source) → `prep` (sprites). `docs/PET_PROMPT.md` = the generation prompt.
 
 ## Architecture (layered, one-way: `main → {render, anim, species, core} → hw`)
 
 - `src/pet.{h,cpp}` + `src/core/sky.{h,cpp}` — **core**: pure logic, no hardware, native-tested. (`pet` stayed at `src/`; only `sky` moved to `core/`.)
 - `src/species/` — `species.h` (Species/AnimSpec/Biome/FoodItem types + Capability), `registry.{h,cpp}`, and each animal as data (`giraffe.cpp`, `groundhog.cpp`, `flamingo.cpp`, `cheetah.cpp`).
-- `src/anim/engine.{h,cpp}` — data-driven animation engine (pose floor, tics, foreground composers, food).
-- `src/ui.{h,cpp}` — **render**: biome scene, compositing band, sprite decode, meters/buttons/picker.
+- `src/anim/engine.{h,cpp}` — data-driven animation engine (pose floor, tics, foreground effect pool, food).
+- **render** (LVGL 9.6 is the only renderer): `src/ui.{h,cpp}` (scene object tree, procedural art, meters/buttons) + `src/render/{display,draw,sprite}` (LVGL display/flush over TFT_eSPI, `DrawCtx` draw helpers, PNG → RGB565A8 decode). `include/lv_conf.h` configures LVGL.
 - `src/io/save.{h,cpp}` — NVS per-species care blocks + active-species id (versioned, `SAVE_MAGIC` 0x69).
-- `src/main.cpp` — orchestration: loop, touch, WiFi/NTP, active-species pointer + atomic swap, picker, backlight.
+- `src/main.cpp` — orchestration: loop, LVGL touch indev, WiFi/NTP, active-species pointer + atomic swap, picker, backlight.
 
 Full detail: `docs/architecture.md`. Build/flash/art: `docs/development-guide.md`. Rendering
 gotchas: `docs/STATUS.md`. Plan of record: `_bmad-output/planning-artifacts/` (spine AD-1..15).
@@ -36,22 +37,25 @@ Data + art, **no engine changes**. Generate art (`docs/PET_PROMPT.md`) into `img
 ## Invariants / gotchas (these bite — don't relearn them)
 
 - **Nothing species-specific outside the `Species` descriptor** (paths, geometry, anchors, palette, props, food).
-- **Every animal defines its OWN food + biome** (project rule — no drawn-apple fallback, no borrowed world). A missing food sprite safely no-ops (renderPose fails → buffer freed → nothing drawn), so the descriptor can ship before the art.
+- **Every animal defines its OWN food + biome** (project rule — no drawn-apple fallback, no borrowed world). A missing food sprite safely no-ops (`sprite::decode` fails → buffer released → nothing drawn), so the descriptor can ship before the art.
 - **The per-species food cache keys on the `FoodItem*`, not the sprite name** (`engine.cpp` `s_foodItem`). Two species can both name their sprite `"food"`; identical string literals pool to one pointer across files, so keying on the name shows the *previous* species' food after a swap. Don't "simplify" it back to the name.
-- **Picker icons are fixed 64×64** — `decodePng` copies each line at the PNG's native width (no scaling), so tiles can't shrink below 64px wide. The grid is 4-across and adapts rows + back-bar position + vertical centering to species count (`pickerTop`/`pickerTile`).
-- **`TFT_eSprite::pushImage` has no working transparent overload** — composite into the band by hand (byte-swap + key-skip + bounds-clip), like `composeSkyBand` / `blitFoodToBand`. `pushImage(...,key)` on a sprite can run off-bounds and **freeze the device**.
-- **Magenta `0xF81F` is the transparency key**, read at runtime from `giraffeBuf[0]`; never inside a silhouette. Keep `prep_sprite.py MAGENTA_RGB` in lockstep.
+- **Picker icons are fixed 64×64** — `sprite::decodeOpaque` copies each line at the PNG's native width (no scaling), so tiles can't shrink below 64px wide. The picker is built on `lv_layer_top()` when opened and deleted when closed (~11 KB only while up); the scene (`ui::sceneRoot()`) is hidden while it's open. Icons are decoded as opaque RGB565 (key → tile colour) into the pose-buffer arena (8 KB each, ≤ 8 per page, pagination via "more"); on close the pose is re-decoded (`sprite::reload`). Layout is LVGL flex (4-column row-wrap grid), centred by the flex container.
+- **Magenta `0xF81F` is the transparency key in the PNGs**, never inside a silhouette — but it is consumed at **decode time only** (`render/sprite.cpp`: the first pixel = the key → alpha 0 in an RGB565A8 buffer). After decode it's real alpha; nothing at render time knows about magenta. Keep `prep_sprite.py MAGENTA_RGB` in lockstep.
 - **Sprites downscale with LANCZOS at `PX=1` (full-res), then re-harden alpha to 1-bit** (`prep_sprite.py _downscale`). NEAREST *dropped* thin features — dream shapes were unrecognizable blobs. Output is **adaptive palette-64 PNG** (`save_sprite`, `dither=NONE`) so full-res fits flash (~40%); PNGdec decodes indexed PNGs on-device. Don't revert to NEAREST, and don't enable dithering (it scatters the magenta key into the art).
-- **All erases go through `restoreBg`** (never flat fill; panel `readRect` is broken on this CYD).
-- **One pose-buffer writer per frame**, priority `dead > kick > tic > emotion`. Foreground anims compose into the band, never touch the pose buffer.
-- **Anything crossing the pet box** splits: out-of-box direct (viewport clip) + in-box band composite.
-- **Display on HSPI, touch on VSPI** (separate buses). Default is upright; `SCREEN_FLIPPED` (`bun upload:flipped`) rotates display + inverts touch for a 180° mount.
+- **One pose-buffer writer per frame**, priority `dead > kick > tic > emotion`. Foreground effects (`anim::buildForeground` pool) are separate LVGL objects in front of the pet and never touch the pose buffer.
+- **No direct panel draws.** Only the LVGL flush in `render/display.cpp` touches the TFT; everything else is an LVGL object or a custom-draw callback.
+- **Objects are created once at boot** and only shown/hidden/moved (`draw::obj`, `draw::show`); never create per frame. The picker is the one exception (built on open).
+- **After rewriting a sprite buffer call `lv_image_cache_drop` + re-set the src** — `sprite::decode` does it; don't bypass it.
+- **Custom draw callbacks must cull every primitive against the clip area** — LVGL calls them once per invalidated area per 24-row chunk; the `draw::` helpers (`render/draw.h`) cull for you. (Spike: unculled 185 ms → culled 45 ms busy frame.) Keep procedural art cheap.
+- **Heap is tight (no PSRAM): no per-frame or per-animation big mallocs.** The daydream borrows the kick-ball buffer (`anim::setDreamScratch`) because a 12 KB malloc per daydream fragmented the heap until LVGL's draw-time malloc asserted. An LVGL assert logs `[lv-assert]` and restarts (`lvAssertHook`).
+- **Pose buffer is RGB565A8 (3 B/px)**, allocated FIRST at boot at max species size (`sprite::alloc`), never realloc'd. **WiFi/NTP (`syncTime`) runs BEFORE LVGL init** — the WiFi driver needs the heap; built after LVGL's objects it failed to init.
+- **Display on HSPI, touch on VSPI** (separate buses); upright only (`setRotation(1)`).
 - Species swap is **latched, applied only at the top of `loop()`** (atomic; no frame straddles two species). Pose buffer is allocated once at the max species size — never realloc on swap.
 
 ## Testing
 
 - `bun native` — 43 Unity tests over `pet` + `sky` (hardware-free; the automated safety net). Keep core hardware-free.
-- render/anim/main are hardware-bound → verify on-device (Elliot flashes + watches; serial traces `[daynight]`/`[save]`/`[swap]`/`[prank]`). Behavior-neutral A/B baseline: `_bmad-output/implementation-artifacts/epic1-baseline.md`.
+- render/anim/main are hardware-bound → verify on-device (Elliot flashes + watches; serial traces `[daynight]`/`[save]`/`[swap]`/`[prank]`/`[heap]`/`[png]`). Behavior-neutral A/B baseline: `_bmad-output/implementation-artifacts/epic1-baseline.md`.
 
 ## State (2026-07-01)
 
@@ -64,6 +68,11 @@ centering), and **`docs/adding-an-animal-agent.md`** added — the AI-agent play
 animals (ask the human for the name; every animal defines its own food + biome). `sleepy` is the
 night-sleep pose (draw eyes-closed; prompt now specs a sleep mask + hat). All in the working tree
 is committed; next step is an on-device `bun flash` to verify the two new animals + picker + food.
+
+**LVGL migration** (change `migrate-render-to-lvgl`, `openspec/changes/`): on branch `lvgl`, the custom
+compositor + direct TFT_eSPI drawing are replaced by LVGL 9.6 (scene = object tree, RGB565A8 sprites,
+LVGL touch indev, flipped build + OTA slot removed). Code complete; pending on-device sign-off
+(spec walkthrough + 30 min soak) before it merges to `main`.
 
 ## Working style
 

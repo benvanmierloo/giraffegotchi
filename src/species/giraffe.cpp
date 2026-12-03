@@ -1,8 +1,8 @@
 #include "species.h"
 
 // Biome prop-draw hook, defined in render (ui.cpp). Declared here (species.h
-// forward-declares TFT_eSPI) so the biome can point to it without pulling in TFT.
-void drawAcaciaTree(TFT_eSPI& tft, int x, int baseY);
+// forward-declares DrawCtx) so the biome can point to it without pulling in LVGL.
+void drawAcaciaTree(DrawCtx& dc, int x, int baseY);
 
 // --- Animation data (Story 2.2) — pose names resolve from assetFolder ---
 // Idle rotation: alternate happy faces cycled so the resting face isn't static.

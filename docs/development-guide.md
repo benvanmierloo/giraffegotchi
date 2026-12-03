@@ -1,6 +1,6 @@
 # Development Guide — Giraffegotchi
 
-_Updated 2026-07-01 (post swappable-animals refactor)._
+_Updated 2026-12-03 (LVGL renderer, `no_ota.csv` partitions)._
 
 ## Prerequisites
 
@@ -23,6 +23,8 @@ One-time: `bun setup` creates `.venv/` and installs Pillow (Python 3.14 has no P
 | `bun monitor` | `pio device monitor -e esp32dev` |
 | `bun prep [name]` | `.venv/bin/python tools/prep_sprite.py [name]` |
 
+- **Partitions:** `board_build.partitions = no_ota.csv` (stock table, OTA slot dropped): app 2 MB at `0x10000`, LittleFS `0x1E0000` (1.875 MB) at `0x210000`, NVS unchanged (saves survive). `tools/prep_sprite.py` `FS_BUDGET = 0x1E0000` must match. LittleFS moved, so the **first flash after the repartition must be `bun flash`** (firmware + FS). No OTA updates.
+- **Optimization:** built `-O2` (`build_unflags = -Os`) — LVGL's software renderer is ~25% faster than at Arduino's `-Os`.
 - **`bun upload`** for code-only changes; **`bun flash`** (or `bun uploadfs`) whenever `data/` sprites changed. After `uploadfs`, the firmware reads each PNG from flash on draw.
 - Port "busy or doesn't exist" ≈ board unplugged or a serial monitor holding it.
 
@@ -32,7 +34,7 @@ One-time: `bun setup` creates `.venv/` and installs Pillow (Python 3.14 has no P
 
 | Env | Target | Compiles | Use |
 |---|---|---|---|
-| `esp32dev` | ESP32 | all of `src/` | build + flash |
+| `esp32dev` | ESP32 | all of `src/` (+ LVGL via `include/lv_conf.h`) | build + flash (upright only; no flipped env) |
 | `native` | host | `pet.cpp` + `core/sky.cpp` (`build_src_filter`) | unit tests, no board |
 
 ## Configuration (`.env`)
@@ -60,13 +62,13 @@ img/<species>/icon.png       picker icon  -> data/<species>/icon.png      (64x64
 ```
 
 `bun prep` (all) or `bun prep <species>` (one). `prep_sprite.py`:
-- keys **alpha → magenta** (`0xF81F`); opaque legacy art falls back to border-bg keying,
+- keys **alpha → magenta** (`0xF81F`; the firmware turns it into real alpha when it decodes a sprite); opaque legacy art falls back to border-bg keying,
 - auto-discovers species + poses (no hardcoded pose list; single-frame blink is fine),
 - **aligns** a species' idle/emotion frames to a common bbox so the body doesn't jump between poses (kick/dead framed individually),
 - despeckles stray edge pixels, sizes by asset type,
 - reports the LittleFS budget and **exits non-zero if over** (so `uploadfs` can't silently truncate).
 
-Then `bun uploadfs`. Magenta must never appear inside a silhouette (it's the transparency key, read at runtime from `giraffeBuf[0]`).
+Then `bun uploadfs`. Magenta must never appear inside a silhouette (it's the transparency key; `render/sprite.cpp` reads the first decoded pixel as the key and writes alpha 0 for it into an RGB565A8 buffer — after that nothing knows about magenta).
 
 ## Adding an animal
 
@@ -82,6 +84,7 @@ Data + art only — no engine changes. Full human steps: the **Adding an animal*
 
 - One-way layer deps: `main → {render, anim, species, core} → hardware`. `core`/`species` are hardware-free.
 - Everything species-specific (paths, geometry, anchors, palette, anims, food) lives **only** in the `Species` descriptor — no giraffe-isms in render/anim/main.
-- Erases go through `restoreBg`, never a flat fill. In-box content composites into the one `skyBand` sprite, pushed once per frame (flicker-free).
-- **`TFT_eSprite::pushImage` has no working transparent overload** — composite into the band by hand (byte-swap + key-skip + bounds-clip), like `composeSkyBand` / `blitFoodToBand`. Using `pushImage(..., key)` on a sprite can run off-bounds and freeze the device.
+- LVGL is the only renderer: only the flush in `render/display.cpp` writes to the panel. The scene is an object tree created once at boot (`ui::buildScene`, `anim::buildForeground`, `ui::buildControls`); afterwards objects are only moved/shown/hidden/invalidated.
+- Custom draw callbacks use the `draw::` helpers (`render/draw.h`), which cull against the clip area — keep procedural art cheap.
+- Heap is tight (no PSRAM): no per-frame or per-animation big mallocs. Watch the `[heap]` serial lines; an LVGL assert logs `[lv-assert]` and restarts.
 - Constants are `static constexpr`/`static const` with an inline rationale; comments explain **why**.

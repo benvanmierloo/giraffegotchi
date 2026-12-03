@@ -29,7 +29,7 @@ computed on-device.
 |---|---|---|
 | MCU / board | ESP32-2432S028R (CYD) | ~320 KB RAM |
 | Framework | Arduino via PlatformIO `espressif32` | |
-| Display | TFT_eSPI (ILI9341) | forced onto **HSPI** (`-DUSE_HSPI_PORT=1`) |
+| Display | LVGL 9.6 over TFT_eSPI (ILI9341) | TFT_eSPI forced onto **HSPI** (`-DUSE_HSPI_PORT=1`); LVGL flush is the only panel writer |
 | Touch | XPT2046_Touchscreen | on its **own VSPI bus** |
 | Images | PNGdec + LittleFS | per-species sprites decoded from flash at draw time |
 | Time | WiFi + NTP (one-shot at boot) | RTC keeps time after; solar math local |
@@ -42,7 +42,7 @@ computed on-device.
 - **core** (`pet` at `src/pet.*`, `sky` at `src/core/sky.*`) — pure logic (meters/emotions/decay/night, solar/phase math), no hardware, unit-tested.
 - **species** (`species/species.h`, `registry`, `<animal>.cpp`) — the `Species`/`AnimSpec`/`Biome` data types + registry + each animal as data.
 - **anim** (`anim/engine`) — the data-driven animation engine (pose floor, tics, foreground composers, food).
-- **render** (`ui`) — the biome scene, compositing band, sprite decode, meters/buttons/picker.
+- **render** (`ui`, `render/{display,draw,sprite}`) — LVGL 9.6 scene object tree (biome layers, movers), RGB565A8 sprite decode, meters/buttons/picker.
 - **io** (`io/save`) — NVS per-species persistence.
 - **orchestration** (`main.cpp`) — loop, touch, WiFi/NTP, the active-species pointer + atomic swap, picker, backlight.
 

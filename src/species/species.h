@@ -73,10 +73,11 @@ struct Firefly { int16_t x, y; };                      // firefly home position 
 
 // Biome-specific prop ART that can't be data (acacia vs pine vs coral) is a named
 // draw hook the biome opts into — the scene invokes it by pointer, like AD-12's
-// capability hooks. The hook draws to a surface; species.h stays hardware-free via
-// this forward declaration (impl lives in render).
-class TFT_eSPI;
-typedef void (*TreeDrawFn)(TFT_eSPI& tft, int x, int baseY);
+// capability hooks. The hook draws through the renderer-agnostic DrawCtx helpers
+// (render/draw.h: fillRect/fillCircle/fillTriangle/line, screen coords, RGB565);
+// species.h stays hardware-free via this forward declaration.
+struct DrawCtx;
+typedef void (*TreeDrawFn)(DrawCtx& dc, int x, int baseY);
 
 struct Biome {
   SkyColors palette[8];   // per-phase sky/ground, indexed by SkyPhase (NIGHT..DUSK)
@@ -99,6 +100,6 @@ struct Species {
   const AnimSet*  anims;    // Epic 2
   const Biome*    biome;    // Epic 3
   const FoodItem* food;     // Epic 2/5 (null => drawn apple)
-  const char*     icon;     // Epic 4: picker icon sprite name (null => scaled happy)
+  const char*     icon;     // picker icon sprite name, 64x64 (null => name-only tile)
   uint8_t         dreamN;   // daydream wish-objects in <folder>/objects/ (dream1..dreamN.png; 0 => no daydreams)
 };
