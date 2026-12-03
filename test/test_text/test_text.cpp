@@ -1,12 +1,13 @@
 #include <unity.h>
 #include "core/text.h"
 
+static Lang s_bootLang;   // language() before any test touched it = the compiled default
+
 void setUp(void) { setLanguage(Lang::NL); }
 void tearDown(void) {}
 
 void test_default_language_is_dutch(void) {
-  // Runs first, before any setLanguage() other than setUp's (which mirrors the default).
-  TEST_ASSERT_EQUAL(int(Lang::NL), int(language()));
+  TEST_ASSERT_EQUAL(int(Lang::NL), int(s_bootLang));
   TEST_ASSERT_EQUAL_STRING("ETEN", tr(TextId::BtnFeed));
   setLanguage(Lang::EN);
   TEST_ASSERT_EQUAL_STRING("FEED", tr(TextId::BtnFeed));
@@ -32,6 +33,7 @@ void test_every_text_is_printable_ascii(void) {
 }
 
 int main(int, char**) {
+  s_bootLang = language();
   UNITY_BEGIN();
   RUN_TEST(test_default_language_is_dutch);
   RUN_TEST(test_empty_dutch_falls_back_to_english);
