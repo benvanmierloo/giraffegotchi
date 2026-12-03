@@ -50,8 +50,8 @@ Each numbered group is one story: implement it, run `bun native`, `bun upload`, 
 
 ## 4. Meal, snack, weight + context button scaffold
 
-- [ ] 4.1 In the core, rename `feed()` → `meal()` (Hunger → 100) and add `snack()` (+15 Fun, +10 Hunger, +2 weight). `play()` now burns 1 weight. Add weight with range 10..40 and start 20, plus a shared care hook (Excited window, later the sick-cure counter and grumpy clear). Update the hard-coded 65/74 expectations in `test/test_pet/test_pet.cpp`, and add one snack/play weight test with clamping. Verify with `bun native`.
-- [ ] 4.2 In `src/ui.{h,cpp}`, add the placeholder context button and the centred status label (D10), wired in `src/main.cpp`. Every label comes from `tr()` (`CtxSnack` etc.); start with SNACK → `pet.snack()` and the eat animation. FEED calls `pet.meal()`. Verify on the device: SNACK raises Fun and serial logs the weight; FEED fills the Hunger meter.
+- [x] 4.1 In the core, rename `feed()` → `meal()` (Hunger → 100) and add `snack()` (+15 Fun, +10 Hunger, +2 weight). `play()` now burns 1 weight. Add weight with range 10..40 and start 20, plus a shared care hook (Excited window, later the sick-cure counter and grumpy clear). Update the hard-coded 65/74 expectations in `test/test_pet/test_pet.cpp`, and add one snack/play weight test with clamping. Verify with `bun native`.
+- [x] 4.2 In `src/ui.{h,cpp}`, add the placeholder context button and the centred status label (D10), wired in `src/main.cpp`. Every label comes from `tr()` (`CtxSnack` etc.); start with SNACK → `pet.snack()` and the eat animation. FEED calls `pet.meal()`. Verify on the device: SNACK raises Fun and serial logs the weight; FEED fills the Hunger meter. _(serial-verified; on-device visual/touch check pending)_
 
 ## 5. Sickness that lasts + medicine
 

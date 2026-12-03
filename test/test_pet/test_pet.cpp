@@ -15,21 +15,21 @@ void test_decay_tick(void) {
   TEST_ASSERT_EQUAL_UINT8(79, p.hunger());
 }
 
-void test_feed(void) {
+void test_meal(void) {
   Pet p(40);
-  p.feed();
-  TEST_ASSERT_EQUAL_UINT8(65, p.hunger());
-}
-
-void test_feed_clamp(void) {
-  Pet p(100);
-  p.feed();
+  p.meal();
   TEST_ASSERT_EQUAL_UINT8(100, p.hunger());
 }
 
-void test_feed_partial_clamp(void) {
+void test_meal_clamp(void) {
+  Pet p(100);
+  p.meal();
+  TEST_ASSERT_EQUAL_UINT8(100, p.hunger());
+}
+
+void test_meal_partial_clamp(void) {
   Pet p(90);
-  p.feed();
+  p.meal();
   TEST_ASSERT_EQUAL_UINT8(100, p.hunger());
 }
 
@@ -89,6 +89,26 @@ void test_clean_restores_hygiene(void) {
   Pet p(100, 100, 100, 40);
   p.clean();
   TEST_ASSERT_EQUAL_UINT8(80, p.hygiene());  // 40 + CLEAN_AMOUNT
+}
+
+// ---- meal / snack / weight ----
+
+void test_snack_and_play_weight(void) {
+  Pet p(50, 100, 40, 100);
+  p.snack();
+  TEST_ASSERT_EQUAL_UINT8(55, p.fun());
+  TEST_ASSERT_EQUAL_UINT8(60, p.hunger());
+  TEST_ASSERT_EQUAL_UINT8(Pet::WEIGHT_START + 2, p.weight());
+  p.play();
+  TEST_ASSERT_EQUAL_UINT8(Pet::WEIGHT_START + 1, p.weight());
+  p.meal();                                       // a meal leaves weight alone
+  TEST_ASSERT_EQUAL_UINT8(Pet::WEIGHT_START + 1, p.weight());
+  CareState s = p.state(); s.weight = Pet::WEIGHT_MAX; p.restore(s);
+  p.snack();
+  TEST_ASSERT_EQUAL_UINT8(Pet::WEIGHT_MAX, p.weight());     // clamped high
+  s.weight = Pet::WEIGHT_MIN; p.restore(s);
+  p.play();
+  TEST_ASSERT_EQUAL_UINT8(Pet::WEIGHT_MIN, p.weight());     // clamped low
 }
 
 // ---- poop mechanic ----
@@ -162,7 +182,7 @@ void test_emotion_sad_boundary(void) {
 
 void test_emotion_excited_then_expires(void) {
   Pet p(50);
-  p.feed();
+  p.meal();
   ASSERT_EMOTION(Emotion::Excited, p);
   p.update(Pet::EXCITED_MS);
   ASSERT_EMOTION(Emotion::Happy, p);
@@ -239,10 +259,10 @@ void test_night_sleep_pauses_world(void) {
 void test_night_wake_on_action(void) {
   Pet p(50, 50, 50, 50);
   p.setNight(true);
-  p.feed();                                     // care action opens the wake window
+  p.meal();                                     // care action opens the wake window
   TEST_ASSERT_FALSE(p.nightSleeping());
   p.update(Pet::DECAY_INTERVAL_MS);             // within the window → normal decay
-  TEST_ASSERT_EQUAL_UINT8(74, p.hunger());      // 50 + 25 feed - 1 decay
+  TEST_ASSERT_EQUAL_UINT8(99, p.hunger());      // meal fills to 100, then - 1 decay
   p.update(Pet::NIGHT_WAKE_MS);                 // window elapses → back to sleep
   TEST_ASSERT_TRUE(p.nightSleeping());
 }
@@ -296,9 +316,9 @@ void test_state_round_trip_and_clamp(void) {
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_decay_tick);
-  RUN_TEST(test_feed);
-  RUN_TEST(test_feed_clamp);
-  RUN_TEST(test_feed_partial_clamp);
+  RUN_TEST(test_meal);
+  RUN_TEST(test_meal_clamp);
+  RUN_TEST(test_meal_partial_clamp);
   RUN_TEST(test_decay_clamp_zero);
   RUN_TEST(test_thirst_decay_tick);
   RUN_TEST(test_fun_decay_tick);
@@ -308,6 +328,7 @@ int main(int, char**) {
   RUN_TEST(test_play);
   RUN_TEST(test_drink_play_clamp);
   RUN_TEST(test_clean_restores_hygiene);
+  RUN_TEST(test_snack_and_play_weight);
   RUN_TEST(test_poop_spawns_on_timer);
   RUN_TEST(test_poop_count_caps);
   RUN_TEST(test_poop_spawn_drops_hygiene);

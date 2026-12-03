@@ -35,9 +35,13 @@ public:
   static constexpr uint8_t  DECAY_STEP         = 1;     // each stat loses this per interval
   static constexpr uint32_t DECAY_INTERVAL_MS  = 288000; // 1 pt / 4.8 min => ~8 h to empty a full stat
 
-  static constexpr uint8_t  FEED_AMOUNT        = 25;    // +Hunger
+  static constexpr uint8_t  MEAL_AMOUNT        = 100;   // a meal fills the tummy (Hunger -> 100)
   static constexpr uint8_t  DRINK_AMOUNT       = 25;    // +Thirst
   static constexpr uint8_t  PLAY_AMOUNT        = 25;    // +Fun
+  static constexpr uint8_t  SNACK_FUN          = 15;    // snack: +Fun, +Hunger, +weight
+  static constexpr uint8_t  SNACK_HUNGER       = 10;
+  static constexpr uint8_t  SNACK_WEIGHT       = 2;
+  static constexpr uint8_t  PLAY_WEIGHT        = 1;     // play burns this much weight
   static constexpr uint8_t  CLEAN_AMOUNT       = 40;    // +Hygiene (clean is a bigger restore)
 
   static constexpr uint32_t EXCITED_MS         = 2500;  // reaction window after any care action
@@ -78,7 +82,8 @@ public:
   Emotion emotion() const;
 
   // Care actions. Each clamps its stat at 100 and triggers the Excited window.
-  void feed();
+  void meal();    // Hunger -> 100, weight unchanged
+  void snack();   // +Fun, +Hunger, +weight
   void drink();
   void play();
   void clean();   // removes all poop + restores Hygiene
@@ -95,7 +100,9 @@ public:
   bool nightSleeping() const;
 
 private:
-  void add(StatId s, uint8_t amount);   // clamp to 100, trigger Excited
+  void add(StatId s, uint8_t amount);   // clamp to 100 (no side effects)
+  void careHook();                      // shared by every care action: Excited window (+ recovery, later stories)
+  void addWeight(int delta);            // clamp to WEIGHT_MIN..WEIGHT_MAX
 
   uint8_t  stats_[STAT_COUNT] = {100, 100, 100, 100};  // Hunger, Thirst, Fun, Hygiene
   uint32_t accum_     = 0;          // carried time toward next decay step

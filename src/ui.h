@@ -52,6 +52,9 @@ extern const Rect BOOK_HIT;          // BOOK's generous hit container (x256..320
 void buildControls(lv_obj_t* screen);
 lv_obj_t* button(Btn b);             // the clickable object (BOOK: its hit container)
 lv_obj_t* buttonLabel(Btn b);        // its text label (nullptr for BOOK)
+lv_obj_t* ctxButton();               // placeholder context button (HOME / MEDS / BED / SNACK), upper right
+void setContext(TextId id);          // its label (core/text TextId::Ctx*); remembered for relabel()
+void setStatus(TextId id);           // centred status line (TextId::Msg*); TextId::Count hides it
 void relabel();                      // re-apply tr() to every table-backed label (after setLanguage)
 void setMeters(uint8_t hunger, uint8_t thirst, uint8_t fun, uint8_t hygiene);
 

@@ -625,6 +625,30 @@ static void revive() {
   Serial.println("[prank] revived — good as new");
 }
 
+// --- context button (D10): HOME / MEDS / BED / SNACK, chosen from core state each frame ---
+enum class Ctx : uint8_t { Snack };
+static Ctx s_ctx = Ctx::Snack;
+
+static Ctx wantedCtx() {
+  return Ctx::Snack;   // MEDS (sick), HOME (away/school) and BED (night) arrive in later stories
+}
+
+static void applyContext() {
+  const Ctx want = wantedCtx();
+  s_ctx = want;
+  switch (want) {
+    case Ctx::Snack: ui::setContext(TextId::CtxSnack); break;
+  }
+}
+
+static void onContext(lv_event_t*) {
+  if (s_pickerOpen) return;
+  const uint32_t now = millis();
+  switch (s_ctx) {
+    case Ctx::Snack: pet.snack(); startEat(now, (int)Consume::Apple); break;
+  }
+}
+
 // --- touch: LVGL pointer input over the XPT2046 (D6) ---
 // Raw pressed/released state, no debounce: the fast-mash die/revive relies on
 // distinct press edges. Wake-on-tap happens here, so the tap still reaches the
@@ -664,7 +688,7 @@ static void onButton(lv_event_t* e) {
   }
   switch (b) {
     case ui::BTN_BOOK:  pet.read(); return;       // instant on press, like the others
-    case ui::BTN_FEED:  pet.feed();  startEat(now, (int)Consume::Apple); break;
+    case ui::BTN_FEED:  pet.meal();  startEat(now, (int)Consume::Apple); break;
     case ui::BTN_DRINK: pet.drink(); startEat(now, (int)Consume::Water); break;
     case ui::BTN_PLAY:  pet.play();  startPlay(now); break;
     case ui::BTN_CLEAN: { const uint8_t n = pet.poopCount(); pet.clean(); startClean(now, n); break; }
@@ -729,6 +753,8 @@ void setup() {
   logHeap("controls");
   for (int b = 0; b < ui::BTN_COUNT; b++)
     lv_obj_add_event_cb(ui::button((ui::Btn)b), onButton, LV_EVENT_PRESSED, (void*)(intptr_t)b);
+  lv_obj_add_event_cb(ui::ctxButton(), onContext, LV_EVENT_PRESSED, nullptr);
+  applyContext();
   logHeap("objects built");
 
   touchSPI.begin(XPT2046_CLK, XPT2046_MISO, XPT2046_MOSI, XPT2046_CS);
@@ -793,8 +819,9 @@ void loop() {
     else if (!s_pickerOpen && !s_dead) {
       if      (c == 'F') { pet.update(3600000); logCare("+1h"); }
       else if (c == 'i') logCare("state");
+      else if (c == 'x') { pet.snack(); startEat(now, (int)Consume::Apple); logCare("snack"); }
       else if (c == 'D') { s_dbgNight = 0; pet.setNight(false); Serial.println("[care] forced day"); }
-      else if (c == 'f') { pet.feed();  startEat(now, (int)Consume::Apple); }
+      else if (c == 'f') { pet.meal();  startEat(now, (int)Consume::Apple); }
       else if (c == 'd') { pet.drink(); startEat(now, (int)Consume::Water); }
       else if (c == 'p') { pet.play();  startPlay(now); }
       else if (c == 'k' && playKindSupported(PLAY_KICK)) { s_playKind = PLAY_KICK; startPlay(now); }
@@ -922,6 +949,18 @@ void loop() {
   if (pc != lastPoop) {
     ui::setPoops(pc);
     lastPoop = pc;
+    save::markDirty();
+  }
+
+  applyContext();
+
+  // Care-state changes beyond the meters (weight, sick, away, timers) also persist.
+  static CareState lastCare = pet.state();
+  const CareState cs = pet.state();
+  if (cs.weight != lastCare.weight || cs.sick != lastCare.sick || cs.away != lastCare.away ||
+      cs.zeroMin != lastCare.zeroMin || cs.sickMin != lastCare.sickMin || cs.sickCares != lastCare.sickCares) {
+    if (cs.weight != lastCare.weight || cs.sick != lastCare.sick || cs.away != lastCare.away) logCare("change");
+    lastCare = cs;
     save::markDirty();
   }
 

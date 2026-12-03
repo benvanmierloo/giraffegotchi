@@ -53,17 +53,34 @@ void Pet::load(uint8_t hunger, uint8_t thirst, uint8_t fun, uint8_t hygiene, uin
 void Pet::add(StatId s, uint8_t amount) {
   uint16_t v = (uint16_t)stats_[int(s)] + amount;
   stats_[int(s)] = v > 100 ? 100 : (uint8_t)v;
-  sinceFeed_ = 0;   // any care action triggers the Excited reaction
 }
 
-void Pet::feed()  { add(StatId::Hunger, FEED_AMOUNT); }
-void Pet::drink() { add(StatId::Thirst, DRINK_AMOUNT); }
-void Pet::play()  { add(StatId::Fun,    PLAY_AMOUNT); }
+// Every care action goes through here (kind-care-rules D4).
+void Pet::careHook() {
+  sinceFeed_ = 0;   // any care action triggers the Excited reaction (and the night wake window)
+}
+
+void Pet::addWeight(int delta) {
+  const int w = (int)weight_ + delta;
+  weight_ = (uint8_t)(w < WEIGHT_MIN ? WEIGHT_MIN : w > WEIGHT_MAX ? WEIGHT_MAX : w);
+}
+
+void Pet::meal()  { add(StatId::Hunger, MEAL_AMOUNT); careHook(); }
+void Pet::drink() { add(StatId::Thirst, DRINK_AMOUNT); careHook(); }
+void Pet::play()  { add(StatId::Fun, PLAY_AMOUNT); addWeight(-(int)PLAY_WEIGHT); careHook(); }
+
+void Pet::snack() {
+  add(StatId::Fun, SNACK_FUN);
+  add(StatId::Hunger, SNACK_HUNGER);
+  addWeight(SNACK_WEIGHT);
+  careHook();
+}
 
 void Pet::clean() {
   poop_ = 0;
   poopAccum_ = 0;                         // next poop is a full interval away
   add(StatId::Hygiene, CLEAN_AMOUNT);
+  careHook();
 }
 
 void Pet::read() { sinceRead_ = 0; }

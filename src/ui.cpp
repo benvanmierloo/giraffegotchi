@@ -363,6 +363,15 @@ static void setFittedLabel(lv_obj_t* l, const char* text, int maxW) {
 }
 static const int BTN_TEXT_MAX_W = 54;   // 60 px button - 1 px border each side - 2 px air each side
 
+// Placeholder context button + status line (kind-care-rules D10); candy-redesign restyles both.
+static const Rect CTX_RECT = {244, 22, 72, 26};
+static const int  CTX_TEXT_MAX_W = 66;
+static lv_obj_t* s_ctxBtn = nullptr;
+static lv_obj_t* s_ctxLbl = nullptr;
+static TextId    s_ctxId  = TextId::CtxSnack;
+static lv_obj_t* s_status = nullptr;
+static TextId    s_statusId = TextId::Count;
+
 static void bookGlyphDraw(lv_event_t* e) {
   DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e);
   const int cx = a.x1 + 30, top = a.y1 + 11, bot = a.y1 + 30, pw = 13;   // open book, spine at cx
@@ -451,14 +460,52 @@ void buildControls(lv_obj_t* screen) {
     setFittedLabel(l, tr(BTN_TEXT[i]), BTN_TEXT_MAX_W);
     s_btn[i] = b;
   }
+
+  // Context button: the one extra care action (D10); main sets its label + action.
+  s_ctxBtn = lv_button_create(screen);
+  styleButton(s_ctxBtn, C_NAVY);
+  lv_obj_set_pos(s_ctxBtn, CTX_RECT.x, CTX_RECT.y);
+  lv_obj_set_size(s_ctxBtn, CTX_RECT.w, CTX_RECT.h);
+  s_ctxLbl = lv_label_create(s_ctxBtn);
+  lv_obj_set_style_text_color(s_ctxLbl, draw::col(C_WHITE), 0);
+  lv_obj_center(s_ctxLbl);
+  setFittedLabel(s_ctxLbl, tr(s_ctxId), CTX_TEXT_MAX_W);
+
+  // Status line: centred, on a dark chip so it reads over any biome.
+  s_status = lv_label_create(screen);
+  lv_obj_set_width(s_status, 300);
+  lv_obj_set_style_text_align(s_status, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_style_text_color(s_status, draw::col(C_WHITE), 0);
+  lv_obj_set_style_bg_opa(s_status, LV_OPA_70, 0);
+  lv_obj_set_style_bg_color(s_status, draw::col(0x0000), 0);
+  lv_obj_set_style_pad_all(s_status, 4, 0);
+  lv_obj_set_style_radius(s_status, 6, 0);
+  lv_obj_align(s_status, LV_ALIGN_TOP_MID, 0, 84);
+  draw::show(s_status, false);
 }
 
 lv_obj_t* button(Btn b) { return s_btn[b]; }
+lv_obj_t* ctxButton() { return s_ctxBtn; }
+
+void setContext(TextId id) {
+  s_ctxId = id;
+  if (s_ctxLbl) setFittedLabel(s_ctxLbl, tr(id), CTX_TEXT_MAX_W);
+}
+
+void setStatus(TextId id) {
+  s_statusId = id;
+  if (!s_status) return;
+  if (id == TextId::Count) { draw::show(s_status, false); return; }
+  lv_label_set_text(s_status, tr(id));
+  draw::show(s_status, true);
+}
 lv_obj_t* buttonLabel(Btn b) { return s_btnLbl[b]; }
 
 void relabel() {
   for (int i = 0; i < 4; i++) if (s_meterLbl[i]) lv_label_set_text(s_meterLbl[i], tr(METER_TEXT[i]));
   for (int i = 0; i < BTN_COUNT; i++) if (s_btnLbl[i]) setFittedLabel(s_btnLbl[i], tr(BTN_TEXT[i]), BTN_TEXT_MAX_W);
+  setContext(s_ctxId);
+  setStatus(s_statusId);
 }
 
 void setMeters(uint8_t hunger, uint8_t thirst, uint8_t fun, uint8_t hygiene) {
