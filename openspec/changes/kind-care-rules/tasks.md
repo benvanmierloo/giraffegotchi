@@ -65,13 +65,13 @@ Each numbered group is one story: implement it, run `bun native`, `bun upload`, 
 
 ## 6. Grandma instead of death (remove the prank)
 
-- [ ] 6.1 In the core:
+- [x] 6.1 In the core:
   - after `AWAY_AFTER_SICK_MS` (24 h world) sick → Grandma presence, with the world clock paused;
   - `callHome()` from Grandma: each need `max(v,50)`, poop 0, sick and timers cleared, weight kept;
   - care actions are no-ops while not Home.
 
   Add one test: a day sick → Grandma, then callHome → 50/50/70/50 with poop 0 and weight unchanged. Verify with `bun native`.
-- [ ] 6.2 In `src/main.cpp`:
+- [x] 6.2 In `src/main.cpp`: _(serial-verified; on-device visual/touch check pending)_
   - remove `s_dead`, `die()`, `revive()`, `FAST_TAP_*` and the tap streak, plus every dead branch (loop, `applySpeciesSwap`, setup, `onButton`);
   - when not Home, hide the pet image, stop the foreground anims and ignore FEED/DRINK/PLAY/CLEAN/BOOK-tap; BOOK hold still opens the picker;
   - the context button shows HOME, and the status label says the pet is at grandma's.

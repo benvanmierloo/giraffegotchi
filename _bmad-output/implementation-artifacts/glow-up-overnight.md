@@ -13,7 +13,7 @@ Nobody saw the screen or touched it. Touch/visual checks are listed under "Morni
 
 | Change | Status | Last commit | Notes |
 |---|---|---|---|
-| kind-care-rules | groups 1, 1b, 2 done (3-10 pending) | 9d86b5c | v1→v2 save migrated on the board, all 6 animals' stats kept (verified vs an NVS dump); `bun native` 50 tests; fw 1,313,793 B release (62.6%) / 1,336,953 B DEBUG_KEYS, of 2 MB; setup done free≈81.0 KB largest 19.4 KB (baseline 81.1/19.4) |
+| kind-care-rules | groups 1, 1b, 2, 3, 4, 5, 6 done (6.3 skipped: rig not merged; 7-10 pending) | HEAD | Slow needs, meal/snack/weight, context button + status label, lasting sickness, grandma instead of death (prank removed). `bun native` 57 tests; fw 1,316,405 B release (62.8%) of 2 MB; setup done free≈79.8 KB largest 19.4 KB (was 81.0, -1.2 KB from the new button/label) |
 
 ## Open questions for the user
 
@@ -25,7 +25,13 @@ Nobody saw the screen or touched it. Touch/visual checks are listed under "Morni
 - [kind-care-rules/2] Save v2 dropped the `dead` field, but the prank death stays until group 6 — decided for now: `s_dead` is RAM-only (a prank-dead pet is alive again after a reboot or swap; reset to false after every `loadActive`). A migrated v1 `dead=1` becomes the `away` flag, which has no behaviour until group 6 (no animal on the board was dead).
 - [kind-care-rules/2] New `Pet` fields (weight, sick, away, tucked, missedBedtime, sickCares, timers) are stored and round-tripped only; the old 20 s `sickTimer_` is untouched until group 5 — decided for now: inert storage, as tasked.
 
+- [kind-care-rules/3] Night pauses the world, so `F` (+1 h) did nothing at night on the board — decided for now: added a DEBUG_KEYS `D` key (force day) that `updateDayNight` honours; the next agent adds `N` the same way via `s_dbgNight`.
+- [kind-care-rules/4] Where the context button and status line sit — decided for now: button at x244 y22 72x26 under the meters, status chip centred at y84; placeholders for candy-redesign. BED is not offered yet (group 8).
+- [kind-care-rules/5] Sick onset keeps `zeroMs_` at SICK_MS while sick and carries any overshoot of a big step into `sickMs_` — decided for now: so a 1 h `F` step still gives exact 2 h + 24 h timing.
+- [kind-care-rules/6] Medicine at grandma's / school is a no-op and `read()` is too while away — decided for now: all actions except `callHome()` need `presence()==Home`; `Presence::School` exists in the enum but nothing returns it until group 7.
+- [kind-care-rules/6.3] Skipped: pet-parts-rig is not merged, so the rig substitutions don't apply.
+
 ## Morning checks (need eyes/fingers on the device)
 
 - [kind-care-rules/1b.3] Buttons read ETEN / DRINK / SPELEN / WASSEN (SPELEN + WASSEN in the smaller 12 px font), meters H / D / P / S; no clipped letters. Picker: "kies een dier", "terug", "meer", "wisselen...". (DEBUG_KEYS `L` toggles to English.)
-
+- [kind-care-rules/4-6] Context button (SNACK / PIL / THUIS) and status chip ("Bij oma! Tik op THUIS") placement and legibility; tap SNACK, MEDS, HOME for real; six fast taps no longer kill; pet hidden at grandma's; BOOK hold still opens the picker there. A v1-saved dead animal boots at grandma's (migration code only, not re-tested on the board).

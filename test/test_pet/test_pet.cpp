@@ -281,6 +281,34 @@ void test_fed_in_time_resets_onset(void) {
   TEST_ASSERT_FALSE(p.sick());
 }
 
+void test_day_sick_goes_to_grandma_and_call_home(void) {
+  Pet p(0, 12, 70, 0);
+  CareState st = p.state(); st.weight = 31; p.restore(st);
+  const uint8_t w = p.weight();
+  p.update(Pet::SICK_MS);
+  TEST_ASSERT_TRUE(p.sick());
+  p.update(Pet::AWAY_AFTER_SICK_MS - 1);
+  TEST_ASSERT_TRUE(p.presence() == Presence::Home);
+  p.update(1);
+  TEST_ASSERT_TRUE(p.presence() == Presence::Grandma);
+  const CareState gone = p.state();
+  p.update(Pet::DECAY_INTERVAL_MS * 500);       // the world is paused while away
+  p.meal(); p.snack(); p.play(); p.clean();     // and care is a no-op
+  TEST_ASSERT_EQUAL_UINT8(gone.hunger, p.hunger());
+  TEST_ASSERT_EQUAL_UINT8(gone.poop, p.poopCount());
+  TEST_ASSERT_EQUAL_UINT8(w, p.weight());
+  p.load(0, 12, 70, 0, 3);                      // the spec's example needs, as they stood at grandma's
+  p.callHome();
+  TEST_ASSERT_TRUE(p.presence() == Presence::Home);
+  TEST_ASSERT_FALSE(p.sick());
+  TEST_ASSERT_EQUAL_UINT8(50, p.hunger());
+  TEST_ASSERT_EQUAL_UINT8(50, p.thirst());
+  TEST_ASSERT_EQUAL_UINT8(70, p.fun());
+  TEST_ASSERT_EQUAL_UINT8(50, p.hygiene());
+  TEST_ASSERT_EQUAL_UINT8(0, p.poopCount());
+  TEST_ASSERT_EQUAL_UINT8(w, p.weight());
+}
+
 // ---- night sleep ----
 
 void test_night_sleep_pauses_world(void) {
@@ -390,6 +418,7 @@ int main(int, char**) {
   RUN_TEST(test_sick_latches_and_two_cares_cure);
   RUN_TEST(test_medicine_cures_and_is_noop_when_well);
   RUN_TEST(test_fed_in_time_resets_onset);
+  RUN_TEST(test_day_sick_goes_to_grandma_and_call_home);
   RUN_TEST(test_night_sleep_pauses_world);
   RUN_TEST(test_night_wake_on_action);
   RUN_TEST(test_night_off_is_normal);

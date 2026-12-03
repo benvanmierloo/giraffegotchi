@@ -69,7 +69,7 @@ void Pet::recover() {
 }
 
 void Pet::medicine() {
-  if (!sick_) return;
+  if (!sick_ || presence() != Presence::Home) return;
   sinceFeed_ = 0;   // reaction + wake window, but medicine is not a care action
   recover();
 }
@@ -79,11 +79,12 @@ void Pet::addWeight(int delta) {
   weight_ = (uint8_t)(w < WEIGHT_MIN ? WEIGHT_MIN : w > WEIGHT_MAX ? WEIGHT_MAX : w);
 }
 
-void Pet::meal()  { add(StatId::Hunger, MEAL_AMOUNT); careHook(); }
-void Pet::drink() { add(StatId::Thirst, DRINK_AMOUNT); careHook(); }
-void Pet::play()  { add(StatId::Fun, PLAY_AMOUNT); addWeight(-(int)PLAY_WEIGHT); careHook(); }
+void Pet::meal()  { if (presence() != Presence::Home) return; add(StatId::Hunger, MEAL_AMOUNT); careHook(); }
+void Pet::drink() { if (presence() != Presence::Home) return; add(StatId::Thirst, DRINK_AMOUNT); careHook(); }
+void Pet::play()  { if (presence() != Presence::Home) return; add(StatId::Fun, PLAY_AMOUNT); addWeight(-(int)PLAY_WEIGHT); careHook(); }
 
 void Pet::snack() {
+  if (presence() != Presence::Home) return;
   add(StatId::Fun, SNACK_FUN);
   add(StatId::Hunger, SNACK_HUNGER);
   addWeight(SNACK_WEIGHT);
@@ -91,18 +92,37 @@ void Pet::snack() {
 }
 
 void Pet::clean() {
+  if (presence() != Presence::Home) return;
   poop_ = 0;
   poopAccum_ = 0;                         // next poop is a full interval away
   add(StatId::Hygiene, CLEAN_AMOUNT);
   careHook();
 }
 
-void Pet::read() { sinceRead_ = 0; }
+void Pet::read() { if (presence() == Presence::Home) sinceRead_ = 0; }
+
+void Pet::callHome() {
+  if (!away_) return;                       // (school's early return arrives with school mode)
+  for (uint8_t i = 0; i < STAT_COUNT; i++)
+    if (stats_[i] < HOME_MIN_NEED) stats_[i] = HOME_MIN_NEED;
+  poop_ = 0;
+  poopAccum_ = 0;
+  accum_ = 0;
+  sick_ = false;
+  sickCares_ = 0;
+  zeroMs_ = 0;
+  sickMs_ = 0;
+  away_ = false;                            // weight is untouched: nothing is lost
+  sinceFeed_ = 0;                           // happy to be home
+}
 
 void Pet::update(uint32_t elapsedMs) {
   // These always advance — they track the wake window and reading/excited state.
   sinceFeed_ = satAdd(sinceFeed_, elapsedMs);
   sinceRead_ = satAdd(sinceRead_, elapsedMs);
+
+  // At grandma's the world is paused: no decay, poop or sickness.
+  if (away_) return;
 
   // While sleeping for the night, the world pauses: no poop, no decay, no
   // sickness — so the owner never wakes to a sick giraffe.
@@ -143,6 +163,11 @@ void Pet::update(uint32_t elapsedMs) {
       sickMs_ = zeroMs_ - SICK_MS;   // the part of this step past the onset already counts as sick
       zeroMs_ = SICK_MS;
     }
+  }
+  // Sick for a whole day => off to grandma's (never dies). The clock stops from here.
+  if (sick_ && sickMs_ >= AWAY_AFTER_SICK_MS) {
+    away_ = true;
+    sickMs_ = AWAY_AFTER_SICK_MS;
   }
 }
 

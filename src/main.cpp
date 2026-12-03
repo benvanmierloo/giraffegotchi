@@ -58,14 +58,12 @@ XPT2046_Touchscreen ts(XPT2046_CS, XPT2046_IRQ);
 Pet pet;
 anim::Engine engine;   // data-driven animation engine (owns the emotion-base pose floor, AD-5/AD-12)
 
-// Prank-death state (persisted via io/save).
-bool s_dead = false;
-
 // The pose buffer: ONE RGB565A8 allocation sized for the largest species, made
 // first thing at boot (least fragmented heap) and never reallocated on a swap.
 // The pet lv_image shows it; every pose writer decodes into it (render/sprite).
 static SpriteBuf s_pose;
 static lv_obj_t* s_petImg = nullptr;
+static bool      s_wasHome = true;   // last frame's presence == Home (pet visible)
 
 static const int BALL_PX = 80;                      // beach-ball sprite size (fixed buffer, 19,200 B)
 static SpriteBuf s_ball;
@@ -429,14 +427,14 @@ static void applySpeciesSwap(int idx) {
 
   // 3. the NEW animal's own care state, sprites and anim state
   save::loadActive(pet);
-  s_dead = false;                     // the prank death is RAM-only now (removed with the prank, group 6)
   anim::onSpeciesChanged();
   showBall(false); showKite(false, 0); tickClean(millis());
   s_ballOk = false;                   // reloaded for the new species when a kick starts
   placePet();
-  if (s_dead) sprite::decodePose(s_pose, "dead");
-  else        engine.forcePose(pet.emotion(), s_pose);
+  engine.forcePose(pet.emotion(), s_pose);
   engine.enterIdle(millis());
+  s_wasHome = pet.presence() == Presence::Home;   // an animal loaded at grandma's stays hidden
+  draw::show(s_petImg, s_wasHome);
 
   // 4. the NEW biome's palette at the current phase, then repaint the world
   setSkyPhase(currentSkyPhase());
@@ -597,50 +595,30 @@ static void buildPicker() {
   lv_obj_center(s_pkSwapping);
 }
 
-// --- prank: rapid-tap death ---
-// Mashing the care buttons fast "kills" the pet (dead sprite); mashing BOOK fast
-// brings it back, reset to full. A gag, not real pet logic.
-static const uint32_t FAST_TAP_MS     = 350;
-static const int      FAST_TAP_DIE    = 6;
-static const int      FAST_TAP_REVIVE = 6;
-static uint32_t s_lastTap   = 0;
-static int      s_tapStreak = 0;
-
-static void die() {
-  s_dead = true; s_tapStreak = 0;
-  eat.active = play_.active = cln.active = slp.active = dream.active = false;
-  play_.nbx = play_.nby = -999;
-  sprite::decodePose(s_pose, "dead");
-  save::writeNow(pet);
-  Serial.println("[prank] the pet has perished — mash the book to revive");
-}
-
-static void revive() {
-  s_dead = false; s_tapStreak = 0;
-  pet.load(100, 100, 100, 100, 0);
-  updateGiraffe(pet.emotion());
-  lastStats[0] = lastStats[1] = lastStats[2] = lastStats[3] = 255;
-  lastPoop = 255;
-  save::writeNow(pet);
-  Serial.println("[prank] revived — good as new");
-}
-
 // --- context button (D10): HOME / MEDS / BED / SNACK, chosen from core state each frame ---
-enum class Ctx : uint8_t { Snack, Meds };
+enum class Ctx : uint8_t { Snack, Meds, Home };
 static Ctx s_ctx = Ctx::Snack;
 
 static Ctx wantedCtx() {
+  if (pet.presence() != Presence::Home) return Ctx::Home;
   if (pet.sick()) return Ctx::Meds;
-  return Ctx::Snack;   // HOME (away/school) and BED (night) arrive in later stories
+  return Ctx::Snack;   // BED (night) arrives with bedtime
 }
 
 static void applyContext() {
   const Ctx want = wantedCtx();
-  s_ctx = want;
-  switch (want) {
-    case Ctx::Snack: ui::setContext(TextId::CtxSnack); break;
-    case Ctx::Meds:  ui::setContext(TextId::CtxMeds);  break;
+  static int ctxShown = -1, statusShown = -1;   // touch the labels only on a change (no per-frame relayout)
+  if ((int)want != ctxShown) {
+    ctxShown = (int)want;
+    switch (want) {
+      case Ctx::Snack: ui::setContext(TextId::CtxSnack); break;
+      case Ctx::Meds:  ui::setContext(TextId::CtxMeds);  break;
+      case Ctx::Home:  ui::setContext(TextId::CtxHome);  break;
+    }
   }
+  s_ctx = want;
+  const TextId status = pet.presence() == Presence::Grandma ? TextId::MsgGrandma : TextId::Count;
+  if ((int)status != statusShown) { statusShown = (int)status; ui::setStatus(status); }
 }
 
 static void onContext(lv_event_t*) {
@@ -649,12 +627,12 @@ static void onContext(lv_event_t*) {
   switch (s_ctx) {
     case Ctx::Snack: pet.snack(); startEat(now, (int)Consume::Apple); break;
     case Ctx::Meds:  pet.medicine(); break;
+    case Ctx::Home:  pet.callHome(); logCare("home"); break;
   }
 }
 
 // --- touch: LVGL pointer input over the XPT2046 (D6) ---
-// Raw pressed/released state, no debounce: the fast-mash die/revive relies on
-// distinct press edges. Wake-on-tap happens here, so the tap still reaches the
+// Raw pressed/released state, no debounce (distinct press edges). Wake-on-tap happens here, so the tap still reaches the
 // widget under the finger.
 static bool s_touchDown = false;
 static int  s_tx = 0, s_ty = 0;
@@ -675,20 +653,11 @@ static void touchRead(lv_indev_t*, lv_indev_data_t* d) {
 }
 
 // One handler for all five buttons (LV_EVENT_PRESSED = the press edge): care
-// actions, BOOK read, and the fast-mash die/revive streaks.
+// actions and the BOOK read. All of them rest while the pet is away.
 static void onButton(lv_event_t* e) {
   const int b = (int)(intptr_t)lv_event_get_user_data(e);
   const uint32_t now = millis();
-  if (s_pickerOpen) return;
-  const bool fast = (now - s_lastTap < FAST_TAP_MS);
-  s_lastTap = now;
-  if (s_dead) {                                   // care buttons do nothing; BOOK mash revives
-    if (b == ui::BTN_BOOK) {
-      s_tapStreak = fast ? s_tapStreak + 1 : 1;
-      if (s_tapStreak >= FAST_TAP_REVIVE) revive();
-    }
-    return;
-  }
+  if (s_pickerOpen || pet.presence() != Presence::Home) return;   // BOOK hold -> picker still works (loop)
   switch (b) {
     case ui::BTN_BOOK:  pet.read(); return;       // instant on press, like the others
     case ui::BTN_FEED:  pet.meal();  startEat(now, (int)Consume::Apple); break;
@@ -696,8 +665,6 @@ static void onButton(lv_event_t* e) {
     case ui::BTN_PLAY:  pet.play();  startPlay(now); break;
     case ui::BTN_CLEAN: { const uint8_t n = pet.poopCount(); pet.clean(); startClean(now, n); break; }
   }
-  s_tapStreak = fast ? s_tapStreak + 1 : 1;       // fast care-button mashing kills it
-  if (s_tapStreak >= FAST_TAP_DIE) die();
 }
 
 void setup() {
@@ -730,7 +697,7 @@ void setup() {
   // Filesystem + persisted state: save::restore sets the ACTIVE species.
   if (!LittleFS.begin()) Serial.println("LittleFS mount failed — run 'bun uploadfs'");
   save::begin();
-  save::restore(pet);   // v2 (or a one-time v1 migration); the prank's s_dead is not saved
+  save::restore(pet);   // v2 (or a one-time v1 migration); a v1 dead=1 migrates to away
 
   // Object tree, back to front: scene, pet, foreground, controls; picker on top.
   lv_obj_t* scr = lv_screen_active();
@@ -771,8 +738,9 @@ void setup() {
   updateDayNight(true);   // starting phase (scene exists now) before the first paint
 
   engine.start(millis());
-  if (s_dead) sprite::decodePose(s_pose, "dead");
-  else        engine.forcePose(pet.emotion(), s_pose);
+  engine.forcePose(pet.emotion(), s_pose);
+  s_wasHome = pet.presence() == Presence::Home;
+  draw::show(s_petImg, s_wasHome);
 
   ui::setPoops(pet.poopCount());
   ui::setMeters(pet.hunger(), pet.thirst(), pet.fun(), pet.hygiene());
@@ -804,6 +772,7 @@ void loop() {
   // shipping path; these just let a soak/verification run drive the device.
   while (Serial.available()) {
     const int c = Serial.read();
+    const bool homeNow = pet.presence() == Presence::Home;
     if (c == 's' && !s_pickerOpen) s_pendingSwap = (activeSpeciesIndex() + 1) % speciesCount();
     else if (c == 'P' && !s_pickerOpen) openPicker();
     else if (c == 'B' && s_pickerOpen) closePicker();
@@ -819,24 +788,25 @@ void loop() {
       }
       Serial.println();
     }
-    else if (!s_pickerOpen && !s_dead) {
+    else if (!s_pickerOpen) {
       if      (c == 'F') { pet.update(3600000); logCare("+1h"); }
       else if (c == 'i') logCare("state");
+      else if (c == 'H') { pet.callHome(); logCare("home"); }
       else if (c == 'm') { pet.medicine(); logCare("medicine"); }
-      else if (c == 'x') { pet.snack(); startEat(now, (int)Consume::Apple); logCare("snack"); }
+      else if (c == 'x' && homeNow) { pet.snack(); startEat(now, (int)Consume::Apple); logCare("snack"); }
       else if (c == 'D') { s_dbgNight = 0; pet.setNight(false); Serial.println("[care] forced day"); }
-      else if (c == 'f') { pet.meal();  startEat(now, (int)Consume::Apple); }
-      else if (c == 'd') { pet.drink(); startEat(now, (int)Consume::Water); }
-      else if (c == 'p') { pet.play();  startPlay(now); }
-      else if (c == 'k' && playKindSupported(PLAY_KICK)) { s_playKind = PLAY_KICK; startPlay(now); }
-      else if (c == 'c') { const uint8_t n = pet.poopCount(); pet.clean(); startClean(now, n); }
+      else if (c == 'f' && homeNow) { pet.meal();  startEat(now, (int)Consume::Apple); }
+      else if (c == 'd' && homeNow) { pet.drink(); startEat(now, (int)Consume::Water); }
+      else if (c == 'p' && homeNow) { pet.play();  startPlay(now); }
+      else if (c == 'k' && homeNow && playKindSupported(PLAY_KICK)) { s_playKind = PLAY_KICK; startPlay(now); }
+      else if (c == 'c' && homeNow) { const uint8_t n = pet.poopCount(); pet.clean(); startClean(now, n); }
       else if (c == 'z') { dream.next = now; }
       else if (c == 'o') { pet.load(pet.hunger(), pet.thirst(), pet.fun(), pet.hygiene(), Pet::MAX_POOP); }
     }
   }
 #endif
 
-  if (!s_dead) pet.update(now - lastTick);   // frozen while dead
+  pet.update(now - lastTick);
   lastTick = now;
   ui::setPhase(now);   // breeze phase for grass/clouds/birds/critters
 
@@ -870,7 +840,7 @@ void loop() {
   // already fired on the press.
   if (!s_pickerOpen) {
     const bool bookTouched = s_touchDown && ui::BOOK_HIT.contains(s_tx, s_ty);
-    if (!s_dead && bookTouched) {
+    if (bookTouched) {
       if (!s_bookHolding) { s_bookHolding = true; s_pressStart = now; s_longFired = false; }
       s_bookLastSeen = now;
       if (!s_longFired && now - s_pressStart >= LONG_PRESS_MS) { s_longFired = true; openPicker(); }
@@ -891,8 +861,22 @@ void loop() {
 
   // Pet ownership: eat expiry, emotion changes, ambient animations. Exactly one
   // pose writer per frame (dead > kick > tic > emotion).
-  if (s_dead) {
-    // nothing: the dead sprite stays in the buffer
+  const bool home = pet.presence() == Presence::Home;
+  if (home != s_wasHome) {              // left for / came back from grandma's
+    s_wasHome = home;
+    draw::show(s_petImg, home);
+    if (!home) {                        // stop every foreground animation
+      eat.active = play_.active = cln.active = dream.active = false;
+      play_.nbx = play_.nby = -999;
+      s_kickPose = -1;
+      if (slp.active) stopSleep();
+    } else {
+      updateGiraffe(pet.emotion());
+      engine.enterIdle(now);
+    }
+  }
+  if (!home) {
+    // hidden: nothing to animate
   } else if (eat.active) {
     if (now - eat.start >= EAT_TOTAL) {
       eat.active = false;
@@ -933,8 +917,8 @@ void loop() {
   if (cln.active || s_sparkleS) tickClean(now);
 
   // Foreground effects: position / show / hide from this frame's state.
-  const bool playing = play_.active && !s_dead;
-  anim::showEat(eat.active && !s_dead, now - eat.start, (Consume)eat.kind);
+  const bool playing = play_.active;
+  anim::showEat(eat.active, now - eat.start, (Consume)eat.kind);
   anim::showSleepZ(slp.active, now - slp.start);
   anim::showDaydream(dream.active && !eat.active && !play_.active && !cln.active && !slp.active, dream.icon);
   anim::showButterfly(playing && play_.kind == PLAY_BUTTERFLY, now - play_.start, PLAY_MS[PLAY_BUTTERFLY]);

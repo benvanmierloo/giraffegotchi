@@ -12,6 +12,9 @@ enum class Emotion {
 // Care stats, all 0..100. Order is the emotion tie-break order (earlier wins).
 enum class StatId : uint8_t { Hunger, Thirst, Fun, Hygiene };
 
+// Where the pet is. Anything but Home hides it and turns every care action into a no-op.
+enum class Presence : uint8_t { Home, School, Grandma };
+
 // Everything saved per animal (kind-care-rules D8). A POD mirror of the save
 // block; Pet::restore() clamps it, so corrupt NVS can't produce bad state.
 struct CareState {
@@ -57,6 +60,8 @@ public:
   static constexpr uint8_t  WEIGHT_MAX         = 40;
   static constexpr uint8_t  WEIGHT_START       = 20;
   static constexpr uint8_t  CURE_CARE_ACTIONS  = 2;     // care actions that cure a sick pet
+  static constexpr uint32_t AWAY_AFTER_SICK_MS = 86400000; // sick this long (24 h world time) => grandma's
+  static constexpr uint8_t  HOME_MIN_NEED     = 50;    // coming home from grandma's: each need is at least this
   static constexpr uint16_t ZERO_MIN_MAX       = 120;   // saved sick-onset timer cap (2 h)
   static constexpr uint16_t SICK_MIN_MAX       = 1440;  // saved time-sick cap (24 h)
 
@@ -89,6 +94,10 @@ public:
   void clean();   // removes all poop + restores Hygiene
   void medicine();   // cures a sick pet; no-op otherwise
   void read();       // Reading window (outranks the rest while active)
+  void callHome();   // grandma's -> home at half needs (nothing lost)
+
+  // Every action above is a no-op unless presence() == Home (callHome aside).
+  Presence presence() const { return away_ ? Presence::Grandma : Presence::Home; }
 
   // Advance decay, poop spawning, and the sick/idle timers.
   void update(uint32_t elapsedMs);
