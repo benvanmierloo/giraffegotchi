@@ -428,14 +428,13 @@ static void tickClean(uint32_t now) {
 // --- backlight dimming ---
 // Full brightness normally; dims after a few minutes of no touch, back to full
 // on any tap. PWM the backlight pin via ledc.
-static const int      BL_CH        = 0;        // ledc channel
 static const uint8_t  BL_FULL      = 255;
 static const uint8_t  BL_DIM       = 28;       // ~11% — visibly dim, not off
 static const uint32_t DIM_AFTER_MS = 5 * 60 * 1000;   // idle this long -> dim
 static uint32_t s_lastInteract = 0;
 static bool     s_dimmed       = false;
 
-static void backlight(uint8_t level) { ledcWrite(BL_CH, level); }
+static void backlight(uint8_t level) { ledcWrite(TFT_BL, level); }   // core 3+: ledc is pin-addressed
 static void wakeScreen(uint32_t now) {
   s_lastInteract = now;
   if (s_dimmed) { backlight(BL_FULL); s_dimmed = false; }
@@ -624,8 +623,7 @@ void setup() {
 
   // Backlight PWM AFTER tft.init() — init() drives TFT_BL in digital mode, which
   // would otherwise override the ledc channel.
-  ledcSetup(BL_CH, 5000, 8);          // 5 kHz, 8-bit
-  ledcAttachPin(TFT_BL, BL_CH);
+  ledcAttach(TFT_BL, 5000, 8);        // 5 kHz, 8-bit (core 3+ picks the channel)
   backlight(BL_FULL);
 
   // Filesystem + persisted state FIRST: save::restore sets the ACTIVE species,
