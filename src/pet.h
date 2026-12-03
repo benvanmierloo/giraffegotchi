@@ -33,7 +33,7 @@ public:
   static constexpr uint8_t  LOW_THRESHOLD      = 30;    // stat < this => that stat's need emotion
   static constexpr uint8_t  CRITICAL_THRESHOLD = 15;    // hunger < this => Sad
   static constexpr uint8_t  DECAY_STEP         = 1;     // each stat loses this per interval
-  static constexpr uint32_t DECAY_INTERVAL_MS  = 60000; // 1 pt/min => ~1h40m to empty a full stat
+  static constexpr uint32_t DECAY_INTERVAL_MS  = 288000; // 1 pt / 4.8 min => ~8 h to empty a full stat
 
   static constexpr uint8_t  FEED_AMOUNT        = 25;    // +Hunger
   static constexpr uint8_t  DRINK_AMOUNT       = 25;    // +Thirst
@@ -46,8 +46,8 @@ public:
   static constexpr uint32_t NIGHT_WAKE_MS      = 300000;// after a night-time care action, stay awake this long, then sleep again
 
   static constexpr uint8_t  MAX_POOP           = 4;     // on-screen poop cap
-  static constexpr uint32_t POOP_INTERVAL_MS   = 900000; // 15 min => ~15 Hygiene/15min, on par with the 1/min decay
-  static constexpr uint8_t  POOP_SPAWN_PENALTY = 15;    // Hygiene lost when a poop appears
+  static constexpr uint32_t POOP_INTERVAL_MS   = 4200000; // 70 min; 7 ticks x 15 = Hygiene 100 -> 0 in ~8 h 10 min
+  static constexpr uint8_t  POOP_SPAWN_PENALTY = 15;    // Hygiene lost on every poop tick, also at the MAX_POOP cap
 
   static constexpr uint8_t  WEIGHT_MIN         = 10;    // weight is bounded and never punishes
   static constexpr uint8_t  WEIGHT_MAX         = 40;

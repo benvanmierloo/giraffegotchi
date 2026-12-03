@@ -152,6 +152,10 @@ static int tzOffsetMinutes() {
 static const char* PHASE_NAME[8] = {
   "NIGHT", "DAWN", "SUNRISE", "MORNING", "DAY", "AFTERNOON", "SUNSET", "DUSK"};
 
+#ifdef DEBUG_KEYS
+static int s_dbgNight = -1;   // DEBUG_KEYS: -1 follow the clock, 0 force day ('D'), 1 force night
+#endif
+
 // Recompute the phase from the clock; on a change restyle + repaint the scene.
 static void updateDayNight(bool force) {
   if (!s_timeSynced) {
@@ -172,7 +176,11 @@ static void updateDayNight(bool force) {
   const bool isNight = (nightStart < s_riseMin)
                          ? (nowMin >= nightStart && nowMin < s_riseMin)
                          : (nowMin >= nightStart || nowMin < s_riseMin);
+#ifdef DEBUG_KEYS
+  pet.setNight(s_dbgNight >= 0 ? s_dbgNight == 1 : isNight);
+#else
   pet.setNight(isNight);
+#endif
 
   int cx, cy; bool isSun;
   celestialPos(nowMin, s_riseMin, s_setMin, cx, cy, isSun);
@@ -186,6 +194,14 @@ static void updateDayNight(bool force) {
     s_dayPhase = p;
     setSkyPhase(p);   // restyles + invalidates the scene
   }
+}
+
+// One-line care-state trace ([care]) for serial captures and the DEBUG_KEYS 'i' key.
+static void logCare(const char* tag) {
+  const CareState c = pet.state();
+  Serial.printf("[care] %s H%u T%u F%u C%u poop%u weight%u sick%u away%u cares%u zero%um sick%um\n", tag,
+                c.hunger, c.thirst, c.fun, c.hygiene, c.poop, c.weight, c.sick, c.away, c.sickCares,
+                c.zeroMin, c.sickMin);
 }
 
 static void startEat(uint32_t now, int kind) {
@@ -775,7 +791,10 @@ void loop() {
       Serial.println();
     }
     else if (!s_pickerOpen && !s_dead) {
-      if      (c == 'f') { pet.feed();  startEat(now, (int)Consume::Apple); }
+      if      (c == 'F') { pet.update(3600000); logCare("+1h"); }
+      else if (c == 'i') logCare("state");
+      else if (c == 'D') { s_dbgNight = 0; pet.setNight(false); Serial.println("[care] forced day"); }
+      else if (c == 'f') { pet.feed();  startEat(now, (int)Consume::Apple); }
       else if (c == 'd') { pet.drink(); startEat(now, (int)Consume::Water); }
       else if (c == 'p') { pet.play();  startPlay(now); }
       else if (c == 'k' && playKindSupported(PLAY_KICK)) { s_playKind = PLAY_KICK; startPlay(now); }

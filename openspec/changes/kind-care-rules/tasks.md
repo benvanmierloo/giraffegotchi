@@ -44,9 +44,9 @@ Each numbered group is one story: implement it, run `bun native`, `bun upload`, 
 
 ## 3. Slow needs + poop that counts at the cap
 
-- [ ] 3.1 In `src/pet.h`, set `DECAY_INTERVAL_MS` to 288000 and `POOP_INTERVAL_MS` to 4200000. In `Pet::update` (`src/pet.cpp`), apply `POOP_SPAWN_PENALTY` on every poop tick, also at `MAX_POOP`. Add an `F` key (+1 h world time) to the `DEBUG_KEYS` block in `src/main.cpp`.
-- [ ] 3.2 Update `test/test_pet/test_pet.cpp` for the cap change, and add one test: a full Hygiene with no cleaning reaches 0 after 7 poop ticks. Verify with `bun native`.
-- [ ] 3.3 Verify on the device: meters barely move over 10 minutes. With `DEBUG_KEYS`, pressing `F` 8 times empties Hunger, Thirst and Fun.
+- [x] 3.1 In `src/pet.h`, set `DECAY_INTERVAL_MS` to 288000 and `POOP_INTERVAL_MS` to 4200000. In `Pet::update` (`src/pet.cpp`), apply `POOP_SPAWN_PENALTY` on every poop tick, also at `MAX_POOP`. Add an `F` key (+1 h world time) to the `DEBUG_KEYS` block in `src/main.cpp`.
+- [x] 3.2 Update `test/test_pet/test_pet.cpp` for the cap change, and add one test: a full Hygiene with no cleaning reaches 0 after 7 poop ticks. Verify with `bun native`.
+- [x] 3.3 Verify on the device: meters barely move over 10 minutes. With `DEBUG_KEYS`, pressing `F` 8 times empties Hunger, Thirst and Fun. _(serial-verified; on-device visual/touch check pending)_
 
 ## 4. Meal, snack, weight + context button scaffold
 

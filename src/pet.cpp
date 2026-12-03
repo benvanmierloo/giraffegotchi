@@ -81,11 +81,10 @@ void Pet::update(uint32_t elapsedMs) {
   poopAccum_ += elapsedMs;
   while (poopAccum_ >= POOP_INTERVAL_MS) {
     poopAccum_ -= POOP_INTERVAL_MS;
-    if (poop_ < MAX_POOP) {
-      poop_++;
-      uint8_t& hy = stats_[int(StatId::Hygiene)];
-      hy = hy > POOP_SPAWN_PENALTY ? (uint8_t)(hy - POOP_SPAWN_PENALTY) : 0;
-    }
+    if (poop_ < MAX_POOP) poop_++;
+    // The tick costs Hygiene even at the cap (no fifth poop), so it can reach 0.
+    uint8_t& hy = stats_[int(StatId::Hygiene)];
+    hy = hy > POOP_SPAWN_PENALTY ? (uint8_t)(hy - POOP_SPAWN_PENALTY) : 0;
   }
 
   // Hunger/Thirst/Fun decay on a shared accumulator. Hygiene is NOT timed —

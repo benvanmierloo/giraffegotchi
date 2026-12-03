@@ -111,6 +111,23 @@ void test_poop_spawn_drops_hygiene(void) {
   TEST_ASSERT_EQUAL_UINT8(100 - Pet::POOP_SPAWN_PENALTY, p.hygiene());
 }
 
+void test_poop_ticks_count_at_cap(void) {
+  Pet p(100, 100, 100, 40);
+  p.load(100, 100, 100, 40, Pet::MAX_POOP);   // 4 poops showing, Hygiene 40
+  p.update(Pet::POOP_INTERVAL_MS);
+  TEST_ASSERT_EQUAL_UINT8(Pet::MAX_POOP, p.poopCount());   // no fifth poop
+  TEST_ASSERT_EQUAL_UINT8(25, p.hygiene());                // but the tick still costs 15
+}
+
+void test_hygiene_empties_in_seven_ticks(void) {
+  Pet p;                                       // Hygiene 100, never cleaned
+  p.update(Pet::POOP_INTERVAL_MS * 6);
+  TEST_ASSERT_EQUAL_UINT8(10, p.hygiene());
+  p.update(Pet::POOP_INTERVAL_MS);             // 7th tick
+  TEST_ASSERT_EQUAL_UINT8(0, p.hygiene());
+  TEST_ASSERT_EQUAL_UINT8(Pet::MAX_POOP, p.poopCount());
+}
+
 void test_clean_removes_all_poop(void) {
   Pet p;
   p.update(Pet::POOP_INTERVAL_MS * 3);    // a few poops
@@ -294,6 +311,8 @@ int main(int, char**) {
   RUN_TEST(test_poop_spawns_on_timer);
   RUN_TEST(test_poop_count_caps);
   RUN_TEST(test_poop_spawn_drops_hygiene);
+  RUN_TEST(test_poop_ticks_count_at_cap);
+  RUN_TEST(test_hygiene_empties_in_seven_ticks);
   RUN_TEST(test_clean_removes_all_poop);
   RUN_TEST(test_clean_resets_poop_timer);
   RUN_TEST(test_emotion_happy_default);
