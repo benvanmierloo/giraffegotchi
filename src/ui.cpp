@@ -1,5 +1,7 @@
+#include <esp_heap_caps.h>
 #include "ui.h"
 #include "species/registry.h"
+#include "render/compositor.h"
 #include <LittleFS.h>
 #include <PNGdec.h>
 #include <math.h>
@@ -11,6 +13,10 @@ const Rect CLEAN_BTN = {196, 198, 60, 38};
 const Rect BOOK_BTN  = {260, 198, 60, 38};
 
 // --- scene ---
+// The scene is DRAWN only by the compositor (render/compositor): drawSceneLayers
+// below paints layers L0..L7 into whatever rect is being rendered. Everything
+// else here just updates mover state and marks old/new rects dirty — nothing in
+// the scene writes to the panel directly any more.
 static const int SUN_R = 16;   // sun/moon radius (universal, not biome-specific)
 
 // The active biome supplies all scene props (palette, grass, trees, stars,
@@ -27,15 +33,14 @@ uint16_t GROUND_COLOR = 0xCD4B;
 // writer of the live SKY_COLOR/GROUND_COLOR + phase id (AD-10).
 static SkyPhase s_phaseId = PHASE_DAY;
 
-// Celestial body, positioned each tick by main along an arc (setCelestial).
+// Celestial body, positioned each tick by main along an arc (setCelestial). The
+// layer draws the LATCHED copy (s_celDrawn*), updated + dirty-marked in
+// animateScenery, so a partial re-render can never show a half-moved body.
 static int  s_celX = 288, s_celY = 52;
 static bool s_celSun = true;
-static bool s_celForce = true;   // force a redraw next frame (after a sky repaint)
+static int  s_celDrawnX = -999, s_celDrawnY = -999;
+static bool s_celDrawnSun = true;
 void setCelestial(int cx, int cy, bool isSun) { s_celX = cx; s_celY = cy; s_celSun = isSun; }
-
-// Grass/stars/trees/fireflies are now DATA in the active biome (AD-15) — see
-// species/giraffe.cpp SAVANNA. The Blade/Star/TreePos/Firefly types live in
-// species.h.
 
 static uint32_t s_phase = 0;                 // breeze phase (ms); set each frame by main
 void uiSetPhase(uint32_t now) { s_phase = now; }
@@ -43,11 +48,14 @@ void uiSetPhase(uint32_t now) { s_phase = now; }
 static bool overlap(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh) {
   return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
 }
+static bool inClip(const compositor::Clip& k, int x, int y, int w, int h) {
+  return overlap(k.x, k.y, k.w, k.h, x, y, w, h);
+}
 
-// Draw the sun (warm yellow) or crescent moon at (cx,cy). Works on the panel or
-// a band sprite. The moon's bite uses SKY_COLOR so it matches either surface.
-static void drawCelestialAt(TFT_eSPI& tft, int cx, int cy) {
-  if (s_celSun) {
+// Draw the sun (warm yellow) or crescent moon at (cx,cy). The moon's bite uses
+// SKY_COLOR; it is drawn before clouds/trees (L2), so it only ever bites sky/stars.
+static void drawCelestialAt(TFT_eSPI& tft, int cx, int cy, bool sun) {
+  if (sun) {
     tft.fillCircle(cx, cy, SUN_R, 0xFEC0);              // warm yellow
     tft.fillCircle(cx - 4, cy - 4, SUN_R / 2, 0xFF30);  // highlight
   } else {
@@ -56,27 +64,11 @@ static void drawCelestialAt(TFT_eSPI& tft, int cx, int cy) {
   }
 }
 
-// Bounding box of the celestial body (+ slack for the crescent bite).
+// Bounding box of the celestial body INCLUDING the crescent bite (centre
+// (cx+6,cy-3), r16 -> reaches cx+22 / cy-19). Used for both marking and culling,
+// so the bite can never paint outside a rect that was marked for it.
 static void celestialBox(int cx, int cy, int& x, int& y, int& w, int& h) {
-  x = cx - SUN_R - 1; y = cy - SUN_R - 1; w = 2 * SUN_R + 9; h = 2 * SUN_R + 2;
-}
-
-// A direct erase in the open sky (e.g. the daydream bubble) paints over the
-// sun/moon but drawProps doesn't repaint it — force a redraw next frame if the
-// erased rect overlaps it, exactly like eraseCloud does inline.
-void forceCelestialIfOverlap(int x, int y, int w, int h) {
-  int cbx, cby, cbw, cbh; celestialBox(s_celX, s_celY, cbx, cby, cbw, cbh);
-  if (overlap(x, y, w, h, cbx, cby, cbw, cbh)) s_celForce = true;
-}
-
-// Draw any stars overlapping the given rect (night only).
-static void drawStars(TFT_eSPI& tft, int x, int y, int w, int h) {
-  if (s_phaseId != PHASE_NIGHT) return;
-  const Biome* b = biome();
-  if (!b) return;
-  for (int i = 0; i < b->starN; i++)
-    if (b->stars[i].x >= x && b->stars[i].x < x + w && b->stars[i].y >= y && b->stars[i].y < y + h)
-      tft.drawPixel(b->stars[i].x, b->stars[i].y, 0xFFFF);
+  x = cx - SUN_R - 1; y = cy - SUN_R - 4; w = 2 * SUN_R + 8; h = 2 * SUN_R + 5;
 }
 
 static int treeSway(int) { return 0; }   // sway disabled — trees stand still
@@ -93,17 +85,15 @@ void drawAcaciaTree(TFT_eSPI& tft, int bx, int by) {
   tft.fillRect(bx - 17 + sw, by - 58, 34, 6, 0x3BC0);
   tft.fillRect(bx - 10 + sw, by - 61, 20, 4, 0x4440);
 }
+static void treeBox(const TreePos& t, int& x, int& y, int& w, int& h) { x = t.x - 25; y = t.baseY - 62; w = 50; h = 62; }
 
-// Clouds + birds drift through the sky. In open sky (left/right of the giraffe)
-// they draw directly to the panel. Where they cross the giraffe x-range they are
-// clipped out of the direct pass and instead composited into the sky-band sprite
-// (composeSkyBand) so the giraffe silhouette occludes them flicker-free.
+// Clouds + birds drift through the sky. Pure state here; the compositor draws
+// them (L4/L5) wherever a rendered rect overlaps, including behind the pet.
 static int  s_cloudX[2] = {-999, -999};
 static int  s_birdX[3]  = {-999, -999, -999};
 static bool s_birdUp[3] = {false, false, false};
 static const int CLOUD_Y[2] = {50, 72};
 static const int BIRD_Y[3]  = {58, 86, 66};
-
 
 static void drawCloud(TFT_eSPI& tft, int x, int y) {
   const int dx[4] = {7, 18, 28, 17}, dy[4] = {4, 3, 4, 7};
@@ -111,320 +101,247 @@ static void drawCloud(TFT_eSPI& tft, int x, int y) {
   for (int k = 0; k < 4; k++)
     tft.fillEllipse(x + dx[k], y + dy[k], rx[k], ry[k], 0xF79E);
 }
-
-// Direct (panel) cloud draw, pixel-clipped to OUTSIDE the giraffe box so the
-// in-box portion is left to the band sprite. A cloud is only ~44px wide so it
-// straddles at most one box edge; a viewport (vpDatum=false → absolute coords)
-// clips the draw to the outside sliver without dropping whole puffs.
-static void drawCloudDirect(TFT_eSPI& tft, int x, int y) {
-  const int l = x - 4, r = x + 40;
-  if (r <= boxL() || l >= boxR()) { drawCloud(tft, x, y); return; }  // fully outside
-  if (l < boxL()) {                                                 // straddles left edge
-    tft.setViewport(0, 0, boxL(), horizonY(), false);
-    drawCloud(tft, x, y);
-    tft.resetViewport();
-  } else if (r > boxR()) {                                          // straddles right edge
-    tft.setViewport(boxR(), 0, 320 - boxR(), horizonY(), false);
-    drawCloud(tft, x, y);
-    tft.resetViewport();
-  }
-  // else fully inside the box → the band sprite owns it
-}
-
-// Erase the parts of an old cloud that lie OUTSIDE the giraffe box (the in-box
-// part is owned by the band sprite, which recomposites it).
-static void eraseCloud(TFT_eSPI& tft, int x, int y) {
-  const int l0 = x - 4, l1 = min(x + 40, boxL());
-  if (l1 > l0) restoreBg(tft, l0, y - 3, l1 - l0, 16);
-  const int r0 = max(x - 4, boxR()), r1 = x + 40;
-  if (r1 > r0) restoreBg(tft, r0, y - 3, r1 - r0, 16);
-  // If this erase box overlaps the sun/moon, force it to repaint — it otherwise
-  // only redraws when it MOVES, so a passing cloud would leave a bite cleared
-  // out of it until the next arc step.
-  int cbx, cby, cbw, cbh; celestialBox(s_celX, s_celY, cbx, cby, cbw, cbh);
-  if (overlap(x - 4, y - 3, 44, 16, cbx, cby, cbw, cbh)) s_celForce = true;
-}
+static compositor::DirtyRect cloudBox(int x, int y) { return { (int16_t)(x - 4), (int16_t)(y - 3), 44, 16 }; }
 
 static void drawBird(TFT_eSPI& tft, int x, int y, bool up) {
   const uint16_t c = 0x4208;
   if (up) { tft.drawLine(x, y + 2, x + 3, y - 1, c); tft.drawLine(x + 3, y - 1, x + 6, y + 2, c); }
   else    { tft.drawLine(x, y,     x + 3, y + 2, c); tft.drawLine(x + 3, y + 2, x + 6, y,     c); }
 }
+static compositor::DirtyRect birdBox(int x, int y) { return { (int16_t)(x - 1), (int16_t)(y - 3), 10, 8 }; }
 
-// Draw a blade at its screen position minus (xo,yo) — (0,0) for the panel, or
-// (spriteX(),spriteY()) to draw into the band sprite's local coordinates.
-static void drawBlade(TFT_eSPI& tft, const Blade& b, int xo = 0, int yo = 0) {
-  // tip bends by the breeze; x-shifted phase makes the blades ripple
-  const int dx = (int)(b.amp * sinf((s_phase + b.x * 9) / 360.0f));
-  const int bx = b.x - xo, by = b.y - yo;
+// Grass sway is LATCHED per blade (the tip offset is computed once per frame in
+// animateScenery and the blade is marked only when it changes); the layer draws
+// the latched offset, so a neighbouring rect can't re-render half a blade at a
+// newer phase. Blades past the cap are computed live and marked every frame.
+static const int MAX_BLADES = 32;
+static int8_t s_bladeDx[MAX_BLADES];
+static bool   s_bladeInit = false;
+
+static int bladeDxLive(const Blade& b) {
+  return (int)(b.amp * sinf((s_phase + b.x * 9) / 360.0f));   // x-shifted phase -> ripple
+}
+static void bladeBox(const Blade& b, int& x, int& y, int& w, int& h) {
+  x = b.x - (b.amp + 3); y = b.y - b.h - 1; w = 2 * (b.amp + 3); h = b.h + 2;
+}
+// Draw a blade with tip offset dx at its screen position, rows shifted up by oy.
+static void drawBlade(TFT_eSPI& tft, const Blade& b, int dx, int oy) {
+  const int bx = b.x, by = b.y - oy;
   tft.drawLine(bx, by, bx - 2 + dx, by - b.h + 2, b.c);
   tft.drawLine(bx, by, bx     + dx, by - b.h,     b.c);
   tft.drawLine(bx, by, bx + 2 + dx, by - b.h + 2, b.c);
 }
 
-// True if a cloud or bird currently overlaps the giraffe x-range (so the caller
-// knows to compose+push the sky band this frame).
-static bool cloudInBox(int x)  { return x + 40 > boxL() && x - 4 < boxR(); }
-static bool birdInBox(int x)   { return x + 9  > boxL() && x - 1 < boxR(); }
-
-bool cloudOrBirdInBox() {
-  for (int i = 0; i < 2; i++) if (s_cloudX[i] > -60  && cloudInBox(s_cloudX[i])) return true;
-  for (int i = 0; i < 3; i++) if (s_birdX[i]  > -900 && birdInBox(s_birdX[i]))   return true;
-  return false;
-}
-
-// Draw the sun/moon directly to the panel, clipped to the OPEN sky (outside the
-// giraffe box) via a viewport — the in-box portion is owned by composeSkyBand.
-static void drawCelestialDirect(TFT_eSPI& tft) {
-  int x, y, w, h; celestialBox(s_celX, s_celY, x, y, w, h);
-  const int l = x, r = x + w;
-  if (r <= boxL() || l >= boxR()) { drawCelestialAt(tft, s_celX, s_celY); return; }  // fully open
-  if (l < boxL()) {
-    tft.setViewport(0, 0, boxL(), horizonY(), false);
-    drawCelestialAt(tft, s_celX, s_celY);
-    tft.resetViewport();
-  } else if (r > boxR()) {
-    tft.setViewport(boxR(), 0, 320 - boxR(), horizonY(), false);
-    drawCelestialAt(tft, s_celX, s_celY);
-    tft.resetViewport();
-  }
-  // else fully inside the box → the band owns it (giraffe occludes)
-}
-
-// Erase the open-sky parts of a previous celestial position (in-box part is
-// owned by the band, which recomposites each frame).
-static void eraseCelestial(TFT_eSPI& tft, int cx, int cy) {
-  int x, y, w, h; celestialBox(cx, cy, x, y, w, h);
-  const int l1 = min(x + w, (int)boxL());
-  if (l1 > x) restoreBg(tft, x, y, l1 - x, h);
-  const int r0 = max(x, (int)boxR());
-  if (x + w > r0) restoreBg(tft, r0, y, x + w - r0, h);
-}
-
 // --- ambient critters (time-of-day aware) ---
 // Fireflies blink in the open sky at dusk/night; a butterfly wanders low across
-// the sky by day. Fireflies stay OUTSIDE the giraffe box; the butterfly splits
-// like the birds (out-of-box direct here, in-box via composeSkyBand).
-// Firefly render-state cap (positions come from the active biome; this bounds the
-// per-instance blink/erase state).
-static const int MAX_FF = 12;
+// the sky by day (passing behind the pet, like the birds). State only; drawn by
+// the compositor (L6).
+static const int MAX_FF = 12;   // firefly render-state cap (positions come from the biome)
 static int  s_ffX[MAX_FF]     = {0};
 static int  s_ffY[MAX_FF]     = {0};
 static bool s_ffShown[MAX_FF] = {false};
 static int  s_flutterX = -999, s_flutterY = 0;   // wandering daytime butterfly
+static bool s_flutterFlap = false;               // latched wing state (marked on change)
 
-// Direct (panel) butterfly draw, viewport-clipped to OUTSIDE the pet box so the
-// in-box portion is left to the band sprite (composeSkyBand). ~28px wide, so it
-// straddles at most one box edge; vpDatum=false → absolute coords.
-static void drawButterflyDirect(TFT_eSPI& tft, int x, int y, bool flap) {
-  const int l = x - 14, r = x + 14;
-  if (r <= boxL() || l >= boxR()) { drawButterfly(tft, x, y, flap); return; }  // fully outside
-  if (l < boxL()) {                                                            // straddles left edge
-    tft.setViewport(0, 0, boxL(), horizonY(), false);
-    drawButterfly(tft, x, y, flap);
-    tft.resetViewport();
-  } else if (r > boxR()) {                                                     // straddles right edge
-    tft.setViewport(boxR(), 0, 320 - boxR(), horizonY(), false);
-    drawButterfly(tft, x, y, flap);
-    tft.resetViewport();
-  }
-  // else fully inside the box → the band sprite owns it
-}
+static compositor::DirtyRect ffBox(int x, int y)      { return { (int16_t)(x - 2),  (int16_t)(y - 2), 5, 5 }; }
+static compositor::DirtyRect flutterBox(int x, int y) { return { (int16_t)(x - 15), (int16_t)(y - 9), 31, 20 }; }
+static void markBox(const compositor::DirtyRect& r) { compositor::markDirty(r.x, r.y, r.w, r.h); }
 
-// Erase the parts of an old butterfly that lie OUTSIDE the pet box (the in-box
-// part is owned by the band sprite, which recomposites it every frame).
-static void eraseButterfly(TFT_eSPI& tft, int x, int y) {
-  const int l0 = x - 15, l1 = min(x + 16, boxL());
-  if (l1 > l0) restoreBg(tft, l0, y - 9, l1 - l0, 20);
-  const int r0 = max(x - 15, boxR()), r1 = x + 16;
-  if (r1 > r0) restoreBg(tft, r0, y - 9, r1 - r0, 20);
-}
-
-// A sky overlay (the daydream bubble) hides the movers behind it. While active,
-// any bird/cloud/sun/butterfly/firefly whose box falls inside this rect skips BOTH
-// its direct draw and its erase — otherwise it churns on the live panel behind the
-// opaque bubble and flickers. Cleared (w=0) when no overlay is up; the overlay's
-// own erase + s_celForce repaint the region on exit.
-static int s_occX = 0, s_occY = 0, s_occW = 0, s_occH = 0;
-void setSkyOcclusion(int x, int y, int w, int h) { s_occX = x; s_occY = y; s_occW = w; s_occH = h; }
-void clearSkyOcclusion() { s_occW = s_occH = 0; }
-static bool skyOccluded(int x, int y, int w, int h) {
-  return s_occW > 0 && overlap(x, y, w, h, s_occX, s_occY, s_occW, s_occH);
-}
-
-static void animateCritters(TFT_eSPI& tft) {
+static void animateCritters() {
   const bool night = (s_phaseId == PHASE_DUSK || s_phaseId == PHASE_NIGHT);
   const bool day   = (s_phaseId >= PHASE_DAWN && s_phaseId <= PHASE_AFTERNOON);
   const Biome* bio = biome();
 
-  // Fireflies: gentle drift + blink. Erase/redraw only on change (low flicker).
+  // Fireflies: gentle drift + blink. Only a SHOWN firefly needs its pixels
+  // repainted, so an unlit one moves silently.
   const int ffn = bio ? (bio->ffN < MAX_FF ? bio->ffN : MAX_FF) : 0;
   for (int i = 0; i < ffn; i++) {
     const int nx = bio->fireflies[i].x + (int)(6.0f * sinf((s_phase + i * 900)  / 700.0f));
     const int ny = bio->fireflies[i].y + (int)(4.0f * sinf((s_phase + i * 1300) / 500.0f));
     const bool lit = night && (sinf((s_phase + i * 1700) / 420.0f) > 0.25f);
     if (nx != s_ffX[i] || ny != s_ffY[i] || lit != s_ffShown[i]) {
-      if (s_ffShown[i] && !skyOccluded(s_ffX[i] - 2, s_ffY[i] - 2, 5, 5)) restoreBg(tft, s_ffX[i] - 2, s_ffY[i] - 2, 5, 5);
-      if (lit && !skyOccluded(nx - 2, ny - 2, 5, 5)) { tft.fillCircle(nx, ny, 1, 0xC7E0); tft.drawPixel(nx, ny, 0xFFE0); }
+      if (s_ffShown[i] && lit) compositor::markMoved(ffBox(s_ffX[i], s_ffY[i]), ffBox(nx, ny));
+      else if (s_ffShown[i])   markBox(ffBox(s_ffX[i], s_ffY[i]));
+      else if (lit)            markBox(ffBox(nx, ny));
       s_ffX[i] = nx; s_ffY[i] = ny; s_ffShown[i] = lit;
     }
   }
 
   // Daytime butterfly: drifts across; ducks BEHIND the pet where it crosses the
-  // box (like the birds) — out-of-box portion direct here, in-box portion in the
-  // band (composeSkyBand). Erase old outside-box slivers; draw the new spot.
+  // box (L6 is below the pet layer).
   if (day) {
-    const int nx = (int)((s_phase / 45) % 360) - 20;
-    const int ny = 130 + (int)(8.0f * sinf(s_phase / 260.0f));
-    if (nx != s_flutterX || ny != s_flutterY) {
-      if (s_flutterX > -900 && !skyOccluded(s_flutterX - 15, s_flutterY - 9, 31, 20)) eraseButterfly(tft, s_flutterX, s_flutterY);
-      if (!skyOccluded(nx - 15, ny - 9, 31, 20)) drawButterflyDirect(tft, nx, ny, (s_phase / 120) & 1);
-      s_flutterX = nx; s_flutterY = ny;
+    const int  nx   = (int)((s_phase / 45) % 360) - 20;
+    const int  ny   = 130 + (int)(8.0f * sinf(s_phase / 260.0f));
+    const bool flap = (s_phase / 120) & 1;
+    if (nx != s_flutterX || ny != s_flutterY || flap != s_flutterFlap) {
+      if (s_flutterX > -900) compositor::markMoved(flutterBox(s_flutterX, s_flutterY), flutterBox(nx, ny));
+      else                   markBox(flutterBox(nx, ny));
+      s_flutterX = nx; s_flutterY = ny; s_flutterFlap = flap;
     }
-  } else if (s_flutterX > -900) {                 // leaving day → clean up
-    eraseButterfly(tft, s_flutterX, s_flutterY);
+  } else if (s_flutterX > -900) {                 // leaving day -> repaint where it was
+    markBox(flutterBox(s_flutterX, s_flutterY));
     s_flutterX = -999;
   }
 }
 
-// Re-draw the swaying scenery at the current phase (each frame). Clouds/birds are
-// advanced here and drawn DIRECTLY only in open sky (clipped out of the giraffe
-// box); their in-box portion is handled by composeSkyBand().
-void animateScenery(TFT_eSPI& tft) {
+// Advance the scenery state for this frame and mark what changed. Draws nothing:
+// the compositor paints every changed rect once, with its final pixels.
+void animateScenery(TFT_eSPI&) {
   const Biome* bio = biome();
+  if (!s_bladeInit) { for (int i = 0; i < MAX_BLADES; i++) s_bladeDx[i] = 127; s_bladeInit = true; }
   if (bio) for (int i = 0; i < bio->grassN; i++) {
     const Blade& b = bio->grass[i];
-    // Erase via restoreBg (never a flat fill): it splits at the horizon so a
-    // blade poking into the sky doesn't smear ground color there, and repaints
-    // any tree/poop/grass the blade's box overlaps instead of stamping over them.
-    restoreBg(tft, b.x - (b.amp + 3), b.y - b.h - 1, 2 * (b.amp + 3), b.h + 2);
-    drawBlade(tft, b);
+    const int dx = bladeDxLive(b);
+    if (i < MAX_BLADES) {
+      if (s_bladeDx[i] == dx) continue;
+      s_bladeDx[i] = (int8_t)dx;
+    }
+    int x, y, w, h; bladeBox(b, x, y, w, h);
+    compositor::markDirty(x, y, w, h);
   }
-  // Clouds drift slowly; erase old + draw new, both clipped to outside the box.
+
+  // Clouds drift slowly.
   for (int i = 0; i < 2; i++) {
     const int nx = (int)((s_phase / 70 + i * 190) % 400) - 40;
     if (nx != s_cloudX[i]) {
-      if (s_cloudX[i] > -60 && !skyOccluded(s_cloudX[i] - 4, CLOUD_Y[i] - 3, 44, 16)) eraseCloud(tft, s_cloudX[i], CLOUD_Y[i]);
+      if (s_cloudX[i] > -900) compositor::markMoved(cloudBox(s_cloudX[i], CLOUD_Y[i]), cloudBox(nx, CLOUD_Y[i]));
+      else                    markBox(cloudBox(nx, CLOUD_Y[i]));
       s_cloudX[i] = nx;
-      if (!skyOccluded(nx - 4, CLOUD_Y[i] - 3, 44, 16)) drawCloudDirect(tft, nx, CLOUD_Y[i]);
     }
   }
 
-  // Birds fly and flap; draw direct only while their center is outside the box.
+  // Birds fly and flap.
   for (int i = 0; i < 3; i++) {
     const int  nx = (int)((s_phase / 28 + i * 140) % 380) - 20;
     const bool up = ((s_phase / 160 + i) & 1);
     if (nx != s_birdX[i] || up != s_birdUp[i]) {
-      const bool prevDirect = s_birdX[i] > -900 && !birdInBox(s_birdX[i]);
-      if (prevDirect && !skyOccluded(s_birdX[i] - 1, BIRD_Y[i] - 3, 10, 8)) restoreBg(tft, s_birdX[i] - 1, BIRD_Y[i] - 3, 10, 8);
-      if (!birdInBox(nx) && !skyOccluded(nx - 1, BIRD_Y[i] - 3, 10, 8)) drawBird(tft, nx, BIRD_Y[i], up);
+      if (s_birdX[i] > -900) compositor::markMoved(birdBox(s_birdX[i], BIRD_Y[i]), birdBox(nx, BIRD_Y[i]));
+      else                   markBox(birdBox(nx, BIRD_Y[i]));
       s_birdX[i] = nx;
       s_birdUp[i] = up;
     }
   }
 
-  // Sun/moon arc: redraw ONLY when it moves (or after a sky repaint via
-  // s_celForce). Redrawing every frame flashed where the trees occlude it —
-  // the moon flickered through the canopy. Erase old, draw new, re-occlude.
-  static int celDrawnX = -999, celDrawnY = -999;
-  int cbx, cby, cbw, cbh; celestialBox(s_celX, s_celY, cbx, cby, cbw, cbh);
-  if ((s_celForce || s_celX != celDrawnX || s_celY != celDrawnY) && !skyOccluded(cbx, cby, cbw, cbh)) {
-    if (celDrawnX > -900 && !s_celForce) eraseCelestial(tft, celDrawnX, celDrawnY);
-    drawCelestialDirect(tft);
-    if (bio && bio->treeDraw) for (int i = 0; i < bio->treeN; i++) {   // re-occlude trees the body crossed
-      const TreePos& t = bio->trees[i];
-      if (overlap(cbx, cby, cbw, cbh, t.x - 25, t.baseY - 62, 50, 62)) bio->treeDraw(tft, t.x, t.baseY);
+  // Sun/moon arc: latch the new position (or sun<->moon swap) and mark old + new.
+  // Trees re-occlude it for free (L3 is above L2).
+  if (s_celX != s_celDrawnX || s_celY != s_celDrawnY || s_celSun != s_celDrawnSun) {
+    int nx, ny, nw, nh; celestialBox(s_celX, s_celY, nx, ny, nw, nh);
+    const compositor::DirtyRect nr = { (int16_t)nx, (int16_t)ny, (int16_t)nw, (int16_t)nh };
+    if (s_celDrawnX > -900) {
+      int ox, oy, ow, oh; celestialBox(s_celDrawnX, s_celDrawnY, ox, oy, ow, oh);
+      compositor::markMoved({ (int16_t)ox, (int16_t)oy, (int16_t)ow, (int16_t)oh }, nr);
+    } else {
+      markBox(nr);
     }
-    celDrawnX = s_celX; celDrawnY = s_celY;
-    s_celForce = false;
+    s_celDrawnX = s_celX; s_celDrawnY = s_celY; s_celDrawnSun = s_celSun;
   }
 
-  animateCritters(tft);
+  animateCritters();
 }
 
-// Composite the sky band off-screen: sky fill, then all clouds/birds (sprite
-// auto-clips to its bounds), then the top bandH() giraffe rows overlaid with the
-// magenta key skipped so the giraffe occludes whatever is behind its silhouette.
-//
-// TFT_eSprite::pushImage has NO transparent-colour overload, so we composite the
-// giraffe by hand directly into the band buffer. pushSprite() outputs the buffer
-// raw, so each kept pixel is byte-swapped into the sprite's native order (the
-// same order fillSprite/drawCloud use) — matching gbuf's little-endian PNG bytes.
-void composeSkyBand(TFT_eSprite& band, uint16_t* gbuf) {
-  // sky above the horizon, golden ground below (horizon in band-local rows)
-  const int horizonRow = horizonY() - spriteY();
-  band.fillRect(0, 0, spriteW(), horizonRow, SKY_COLOR);
-  band.fillRect(0, horizonRow, spriteW(), bandH() - horizonRow, GROUND_COLOR);
-
-  for (int i = 0; i < 2; i++)
-    drawCloud(band, s_cloudX[i] - spriteX(), CLOUD_Y[i] - spriteY());
-  for (int i = 0; i < 3; i++)
-    drawBird(band, s_birdX[i] - spriteX(), BIRD_Y[i] - spriteY(), s_birdUp[i]);
-  // Daytime butterfly's in-box portion (band auto-clips to its bounds); the
-  // giraffe overlay below occludes whatever the silhouette covers, so it ducks
-  // behind the pet instead of vanishing at the box edge. Its out-of-box portion
-  // is drawn directly in animateCritters (drawButterflyDirect).
-  if (s_flutterX > -900)
-    drawButterfly(band, s_flutterX - spriteX(), s_flutterY - spriteY(), (s_phase / 120) & 1);
-  // Sun/moon behind the giraffe (band auto-clips to its bounds); the giraffe
-  // overlay below then occludes whatever the silhouette covers.
-  drawCelestialAt(band, s_celX - spriteX(), s_celY - spriteY());
-
-  uint16_t* dst = (uint16_t*)band.getPointer();
-  const uint16_t key = gbuf[0];
-  const int n = spriteW() * bandH();
-  for (int i = 0; i < n; i++) {
-    const uint16_t p = gbuf[i];
-    if (p != key) dst[i] = (uint16_t)((p << 8) | (p >> 8));
-  }
-}
-
-// Poop sits at fixed ground spots; caching the count lets drawProps re-composite
-// the coils under anything erased over them (swaying grass, passing birds), so an
-// erase can't bite ground-color holes out of them. drawPoops owns the count.
+// Poop sits at fixed ground spots; the count is cached so the poop layer (L7) can
+// draw the coils under anything rendered over them. drawPoops owns the count.
 static const int POOP_X[Pet::MAX_POOP] = {48, 48, 264, 264};
 static const int POOP_Y[Pet::MAX_POOP] = {162, 186, 162, 186};
 static uint8_t   s_poopCount = 0;
 static void drawPoop(TFT_eSPI& tft, int x, int y);   // defined below
+static void poopBox(int i, int& x, int& y, int& w, int& h) { x = POOP_X[i] - 13; y = POOP_Y[i] - 15; w = 26; h = 22; }
 
-// Redraw scene props whose bounding box intersects the given rect.
-static void drawProps(TFT_eSPI& tft, int x, int y, int w, int h) {
-  // The sun/moon is NOT drawn here — it moves every frame and is painted by the
-  // scenery layer (animateScenery + composeSkyBand) so it can duck behind the
-  // giraffe. drawProps only restores the static props + stars.
-  drawStars(tft, x, y, w, h);
+// Scene layers L0..L7 for one compositor rect (see render/compositor.h). Every
+// layer is culled by its bounds against the clip and drawn at (x, y - k.oy).
+// Pure: reads only latched state, so running it per strip / per rect is safe.
+void drawSceneLayers(TFT_eSPI& c, const compositor::Clip& k) {
+  const int oy = k.oy, y1 = k.y + k.h, hz = horizonY();
+
+  // L0 sky above the horizon, ground below
+  if (k.y < hz) c.fillRect(k.x, k.y - oy, k.w, min(y1, hz) - k.y, SKY_COLOR);
+  if (y1 > hz)  { const int gy = max(k.y, hz); c.fillRect(k.x, gy - oy, k.w, y1 - gy, GROUND_COLOR); }
+
   const Biome* bio = biome();
-  if (!bio) return;
-  if (bio->treeDraw) for (int i = 0; i < bio->treeN; i++) {
-    const TreePos& t = bio->trees[i];
-    if (overlap(x, y, w, h, t.x - 25, t.baseY - 62, 50, 62)) bio->treeDraw(tft, t.x, t.baseY);
+
+  // L1 stars (night only)
+  if (s_phaseId == PHASE_NIGHT && bio)
+    for (int i = 0; i < bio->starN; i++)
+      if (inClip(k, bio->stars[i].x, bio->stars[i].y, 1, 1))
+        c.drawPixel(bio->stars[i].x, bio->stars[i].y - oy, 0xFFFF);
+
+  // L2 sun / moon
+  if (s_celDrawnX > -900) {
+    int x, y, w, h; celestialBox(s_celDrawnX, s_celDrawnY, x, y, w, h);
+    if (inClip(k, x, y, w, h)) drawCelestialAt(c, s_celDrawnX, s_celDrawnY - oy, s_celDrawnSun);
   }
-  // Poop behind the grass (drawn before the blades so grass stays in front).
-  for (int i = 0; i < s_poopCount; i++)
-    if (overlap(x, y, w, h, POOP_X[i] - 13, POOP_Y[i] - 15, 26, 22)) drawPoop(tft, POOP_X[i], POOP_Y[i]);
-  for (int i = 0; i < bio->grassN; i++) {
-    const Blade& b = bio->grass[i];
-    if (overlap(x, y, w, h, b.x - (b.amp + 3), b.y - b.h - 1, 2 * (b.amp + 3), b.h + 2))
-      drawBlade(tft, b);
+
+  // L3 trees
+  if (bio && bio->treeDraw)
+    for (int i = 0; i < bio->treeN; i++) {
+      int x, y, w, h; treeBox(bio->trees[i], x, y, w, h);
+      if (inClip(k, x, y, w, h)) bio->treeDraw(c, bio->trees[i].x, bio->trees[i].baseY - oy);
+    }
+
+  // L4 clouds
+  for (int i = 0; i < 2; i++) {
+    if (s_cloudX[i] <= -900) continue;
+    const compositor::DirtyRect r = cloudBox(s_cloudX[i], CLOUD_Y[i]);
+    if (inClip(k, r.x, r.y, r.w, r.h)) drawCloud(c, s_cloudX[i], CLOUD_Y[i] - oy);
   }
+
+  // L5 birds
+  for (int i = 0; i < 3; i++) {
+    if (s_birdX[i] <= -900) continue;
+    const compositor::DirtyRect r = birdBox(s_birdX[i], BIRD_Y[i]);
+    if (inClip(k, r.x, r.y, r.w, r.h)) drawBird(c, s_birdX[i], BIRD_Y[i] - oy, s_birdUp[i]);
+  }
+
+  // L6 critters: fireflies, then the daytime butterfly
+  const Biome* ffBio = biome();
+  const int ffDrawN = ffBio ? (ffBio->ffN < MAX_FF ? ffBio->ffN : MAX_FF) : 0;   // a swap can shrink the count
+  for (int i = 0; i < ffDrawN; i++) {
+    if (!s_ffShown[i]) continue;
+    const compositor::DirtyRect r = ffBox(s_ffX[i], s_ffY[i]);
+    if (!inClip(k, r.x, r.y, r.w, r.h)) continue;
+    c.fillCircle(s_ffX[i], s_ffY[i] - oy, 1, 0xC7E0);
+    c.drawPixel(s_ffX[i], s_ffY[i] - oy, 0xFFE0);
+  }
+  if (s_flutterX > -900) {
+    const compositor::DirtyRect r = flutterBox(s_flutterX, s_flutterY);
+    if (inClip(k, r.x, r.y, r.w, r.h)) drawButterfly(c, s_flutterX, s_flutterY - oy, s_flutterFlap);
+  }
+
+  // L7 poop (behind the grass), then grass
+  for (int i = 0; i < s_poopCount && i < Pet::MAX_POOP; i++) {
+    int x, y, w, h; poopBox(i, x, y, w, h);
+    if (inClip(k, x, y, w, h)) drawPoop(c, POOP_X[i], POOP_Y[i] - oy);
+  }
+  if (bio)
+    for (int i = 0; i < bio->grassN; i++) {
+      const Blade& b = bio->grass[i];
+      int x, y, w, h; bladeBox(b, x, y, w, h);
+      if (!inClip(k, x, y, w, h)) continue;
+      const int dx = (i < MAX_BLADES && s_bladeInit && s_bladeDx[i] != 127) ? s_bladeDx[i] : bladeDxLive(b);
+      drawBlade(c, b, dx, oy);
+    }
 }
 
+// Full-screen repaint (phase change / swap / boot): one composited pass, every
+// pixel lands once with its final value. Meters/buttons are redrawn by the caller.
 void drawScene(TFT_eSPI& tft) {
-  tft.fillRect(0, 0, 320, horizonY(), SKY_COLOR);
-  tft.fillRect(0, horizonY(), 320, 240 - horizonY(), GROUND_COLOR);
-  drawProps(tft, 0, 0, 320, 240);
+  // Re-latch the per-blade sway + sun/moon to "now" first (the whole screen is
+  // about to be painted, so nothing needs marking) — after a species swap the
+  // latches still hold the previous biome's values.
+  const Biome* bio = biome();
+  for (int i = 0; i < MAX_BLADES; i++)
+    s_bladeDx[i] = (bio && i < bio->grassN) ? (int8_t)bladeDxLive(bio->grass[i]) : 127;
+  s_bladeInit = true;
+  s_celDrawnX = s_celX; s_celDrawnY = s_celY; s_celDrawnSun = s_celSun;
+  for (int i = 0; i < MAX_FF; i++) s_ffShown[i] = false;   // previous biome's fireflies; re-lit next tick
+  compositor::renderNow(tft, 0, 0, 320, 240);
 }
 
+// The universal erase for the remaining LEGACY direct writers (kite, kick ball,
+// clean sparkles, daydream direct part): render the rect through the compositor
+// immediately, so it restores clouds/birds/sun/pet too — not just a flat fill.
 void restoreBg(TFT_eSPI& tft, int x, int y, int w, int h) {
-  if (y >= horizonY()) {
-    tft.fillRect(x, y, w, h, GROUND_COLOR);
-  } else if (y + h <= horizonY()) {
-    tft.fillRect(x, y, w, h, SKY_COLOR);
-  } else {                                  // straddles the horizon
-    tft.fillRect(x, y, w, horizonY() - y, SKY_COLOR);
-    tft.fillRect(x, horizonY(), w, (y + h) - horizonY(), GROUND_COLOR);
-  }
-  drawProps(tft, x, y, w, h);
+  compositor::renderNow(tft, x, y, w, h);
 }
 
 // Geometry now comes from the active descriptor (ui.h accessors) — no compile-
@@ -445,6 +362,9 @@ static const int MAX_SPRITE_W = 320;
 
 static int pngDraw(PNGDRAW* pDraw) {
   uint16_t line[MAX_SPRITE_W];
+  // A mis-sized asset must not overflow the stack line or the target buffer's row
+  // stride — abort the decode instead of corrupting the heap (device freeze).
+  if (pDraw->iWidth > MAX_SPRITE_W || (g_buf && pDraw->iWidth > g_bufW)) return 0;
   png.getLineAsRGB565(pDraw, line, PNG_RGB565_LITTLE_ENDIAN, 0xffffffff);
   if (g_buf) memcpy(&g_buf[pDraw->y * g_bufW], line, pDraw->iWidth * sizeof(uint16_t));
   else       g_tft->pushImage(spriteX(), spriteY() + pDraw->y, pDraw->iWidth, 1, line);
@@ -477,25 +397,41 @@ static void poseToPath(char* out, size_t n, const char* pose) {
 }
 
 // Decode a PNG at `path` to the currently-selected target (g_tft or g_buf).
+// Stream the PNG straight from LittleFS through PNGdec's file callbacks — no
+// whole-file malloc. Pose PNGs are ~8 KB and the heap's largest free block after
+// the 48 KB compositor canvas is only ~16 KB (~8 KB once the dream cache is up),
+// so buffering the file first made larger sprites (the panda's) fail to decode.
+// One decode at a time (single static `png`), so one static File suffices.
+static File s_pngFile;
+static void* pngOpen(const char* path, int32_t* size) {
+  s_pngFile = LittleFS.open(path, "r");
+  if (!s_pngFile) return nullptr;
+  *size = (int32_t)s_pngFile.size();
+  return &s_pngFile;
+}
+static void pngClose(void* h) { if (h) static_cast<File*>(h)->close(); }
+static int32_t pngRead(PNGFILE* pf, uint8_t* buf, int32_t len) {
+  File* f = static_cast<File*>(pf->fHandle);
+  const int32_t n = (int32_t)f->read(buf, len);
+  pf->iPos = (int32_t)f->position();
+  return n;
+}
+static int32_t pngSeek(PNGFILE* pf, int32_t pos) {
+  File* f = static_cast<File*>(pf->fHandle);
+  if (!f->seek(pos)) return -1;
+  pf->iPos = pos;
+  return pos;
+}
+
 static bool decodePng(const char* path) {
-  File f = LittleFS.open(path, "r");
-  if (!f) return false;
-  const size_t sz = f.size();
-  uint8_t* buf = (uint8_t*)malloc(sz);
-  bool ok = false;
-  if (buf) {
-    f.read(buf, sz);
-    f.close();
-    if (png.openRAM(buf, sz, pngDraw) == PNG_SUCCESS) {
-      png.decode(nullptr, 0);
-      png.close();
-      ok = true;
-    }
-    free(buf);
-  } else {
-    f.close();
+  if (png.open(path, pngOpen, pngClose, pngRead, pngSeek, pngDraw) != PNG_SUCCESS) {
+    Serial.printf("[png] %s: open failed (missing on FS?)\n", path);
+    return false;
   }
-  return ok;
+  const int rc = png.decode(nullptr, 0);
+  png.close();
+  if (rc != PNG_SUCCESS) Serial.printf("[png] %s: decode error %d\n", path, rc);
+  return rc == PNG_SUCCESS;
 }
 
 static bool decodeGiraffe(Emotion emotion) {
@@ -670,11 +606,13 @@ static void drawPoop(TFT_eSPI& tft, int x, int y) {
   tft.fillEllipse(x,     y - 11, 5, 3, 0x9CC0);
 }
 
-void drawPoops(TFT_eSPI& tft, uint8_t count) {
-  s_poopCount = count;                           // set first so restoreBg below won't repaint cleared slots
+// Set the poop count; the poop layer (L7) draws it. Slots are marked dirty, so the
+// change lands in the next composited frame with grass correctly in front.
+void drawPoops(TFT_eSPI&, uint8_t count) {
+  s_poopCount = count;
   for (int i = 0; i < Pet::MAX_POOP; i++) {
-    if (i < count) drawPoop(tft, POOP_X[i], POOP_Y[i]);
-    else           restoreBg(tft, POOP_X[i] - 13, POOP_Y[i] - 15, 26, 22);
+    int x, y, w, h; poopBox(i, x, y, w, h);
+    compositor::markDirty(x, y, w, h);
   }
 }
 
@@ -683,7 +621,7 @@ void setSkyPhase(SkyPhase p) {
   s_phaseId = p;
   const Biome* b = activeSpecies().biome;   // palette table travels with the species (AD-15)
   if (b) { SKY_COLOR = b->palette[p].sky; GROUND_COLOR = b->palette[p].ground; }
-  s_celForce = true;        // a phase repaint wipes the sky → redraw the sun/moon
+  // caller repaints (drawScene) — the whole screen is re-composited in the new colours
 }
 
 SkyPhase currentSkyPhase() { return s_phaseId; }

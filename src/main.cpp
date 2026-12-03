@@ -9,6 +9,8 @@
 #include "ui.h"
 #include "io/save.h"
 #include "anim/engine.h"
+#include "render/compositor.h"
+#include <esp_heap_caps.h>   // heap_caps_get_largest_free_block (compositor heap log)
 
 // Injected from .env by tools/load_env.py. Fallbacks keep the build working
 // without a .env (firmware just stays in daytime — no WiFi/time).
@@ -61,51 +63,49 @@ static const int BALL_PX = 80;                      // beach-ball sprite size
 TFT_eSprite ballSpr = TFT_eSprite(&tft);            // beach ball (rotatable sprite, heap-allocated)
 static bool ballOk = false;
 static const uint16_t BALL_KEY = 0xF81F;            // magenta transparent key
-TFT_eSprite skyBand = TFT_eSprite(&tft);            // off-screen sky-band compositor
-bool bandOk = false;                                // false if createSprite failed
 bool wasDown = false;
 uint32_t lastTick = 0;
 uint8_t  lastStats[4] = {255, 255, 255, 255};  // force first meter draw
 uint8_t  lastPoop = 255;                        // force first poop draw
 
 // Eating animation state (the composer + anchors live in anim/engine). The item
-// travels entirely within the sky band, drawn after the giraffe overlay each
-// frame and pushed atomically — no trail, no flicker, even with a cloud overhead.
+// is composited (L9) in front of the pet inside the pet box, re-rendered every
+// frame — no trail, no flicker, even with a cloud overhead.
 static const uint32_t EAT_TOTAL = EAT_DROP_MS + EAT_BITE_MS * EAT_BITES;  // consts from engine.h
 EatAnim eat;
 
-// Push the persistent giraffe buffer to screen. buf[0] (top-left = magenta key)
-// is used as the transparent colour so background pixels are skipped, letting
-// the scene and any clouds/birds drawn before this call show through.
+// DEGRADED MODE ONLY (canvas allocation failed): push the pose buffer straight to
+// the panel, buf[0] (magenta) as the transparent key. With the compositor up the
+// pet is layer L8 of the every-frame pet-box composite and this is never used.
 static void pushGiraffe() {
   if (!giraffeBuf) return;
   tft.pushImage(spriteX(), spriteY(), spriteW(), spriteH(), giraffeBuf, giraffeBuf[0]);
 }
 
-// Refresh the persistent buffer for the given emotion and push to screen.
-// restoreBg the full rect FIRST so a shrinking silhouette (e.g. excited ears
-// drop back down) doesn't leave ghost pixels in newly-transparent areas — the
-// transparent push can only overwrite the solid body, never erase it.
+// Refresh the persistent buffer for the given emotion. The pet box is
+// re-composited every frame (L8), so the new pose lands in this frame's render
+// with no erase-then-push intermediate state. (Degraded mode: clear the box
+// first so a shrinking silhouette leaves no ghost, then push direct.)
 static void updateGiraffe(Emotion e) {
   engine.forcePose(e, giraffeBuf);   // engine owns the emotion-base pose write (decodes into giraffeBuf)
-  restoreBg(tft, spriteX(), spriteY(), spriteW(), spriteH());
-  pushGiraffe();
+  if (!compositor::ok()) { restoreBg(tft, spriteX(), spriteY(), spriteW(), spriteH()); pushGiraffe(); }
 }
 
-// Repaint the scene after an action (play / clean) resets the display.
+// Repaint the UI after an action (clean) — the scene itself is composited.
 static void redrawScene() {
-  pushGiraffe();
   drawButtons(tft);
 }
 
 // Full-screen repaint after a day/night phase flip: sky, ground and the
 // celestial body all change, so everything layered on top is redrawn.
+static bool s_pickerOpen = false;   // picker owns the panel while open (closePicker repaints)
 static void repaintScene() {
-  drawScene(tft);
-  drawButtons(tft);
+  if (s_pickerOpen) return;
+  drawPoops(tft, pet.poopCount());   // count first, so the full composite already shows it
+  drawScene(tft);                    // one composited full-screen pass (pet + scene)
+  drawButtons(tft);                  // UI is legacy direct: on top of the composite
   drawMeters(tft, pet.hunger(), pet.thirst(), pet.fun(), pet.hygiene());
-  drawPoops(tft, pet.poopCount());
-  pushGiraffe();
+  if (!compositor::ok()) pushGiraffe();
   lastStats[0] = pet.hunger(); lastStats[1] = pet.thirst();
   lastStats[2] = pet.fun();    lastStats[3] = pet.hygiene();
   lastPoop = pet.poopCount();
@@ -213,8 +213,8 @@ static void startEat(uint32_t now, int kind) {
 
 // Sleep + daydream STATE + scheduling (the composers + anchors live in anim/engine).
 SleepAnim slp;
-static void startSleep(uint32_t now) { slp.active = true; slp.start = now; }
-static void stopSleep() { slp.active = false; }
+static void startSleep(uint32_t now) { slp.active = true; slp.start = now; Serial.println("[sleep] start"); }
+static void stopSleep() { slp.active = false; Serial.println("[sleep] stop"); }
 
 // Daydream: an occasional thought bubble above the head while idle + content.
 static const uint32_t DAYDREAM_SHOW_MS = 3800;
@@ -243,6 +243,7 @@ struct PlayAnim {
   int kind = 0;
   int kx = -999, ky = -999;        // last kite position (for direct-draw erase)
   int bx = -999, by = -999;        // last kick-ball direct position (for erase)
+  int nbx = -999, nby = -999;      // THIS frame's kick-ball position (latched pre-render; L9 + direct agree)
 };
 PlayAnim play_;
 static int s_playKind = 0;         // advances each press so play varies
@@ -258,10 +259,11 @@ static void startPlay(uint32_t now) {
   play_.start  = now;
   play_.kx = play_.ky = -999;
   play_.bx = play_.by = -999;
+  play_.nbx = play_.nby = -999;
   s_kickPose = -1;
 }
 
-// Butterfly + bubbles play effects compose into the band via anim:: (Story 2.3).
+// Butterfly + bubbles play effects are composited (L9, pet box) via anim:: (Story 2.3).
 
 // Kite: swoops side-to-side in the open left sky (x<85) at a FIXED height that
 // keeps its erase box (y26..42) clear of the meters above and the clouds below.
@@ -272,25 +274,28 @@ static void eraseKite() {
   play_.kx = play_.ky = -999;
 }
 
-static void tickPlay(uint32_t now) {                  // direct-draw kinds + expiry
+static void tickPlay(uint32_t now) {                  // expiry (pre-render)
   const uint32_t t = now - play_.start;
   if (t >= PLAY_MS[play_.kind]) {
-    if (play_.kind == PLAY_KITE) eraseKite();
     play_.active = false;
-    return;
+    if (play_.kind == PLAY_KITE) eraseKite();
   }
-  if (play_.kind == PLAY_KITE) {
-    const int x = 56 + (int)(20.0f * sinf(t / 360.0f));   // swoop x 36..76
-    eraseKite();
-    drawKite(tft, x, KITE_Y, (int)(t / 200));
-    play_.kx = x; play_.ky = KITE_Y;
-  }
+}
+
+// Kite (legacy direct writer): drawn AFTER renderDirty so no composite push can
+// punch a hole in it; erase-old (restoreBg = immediate composite) + draw-new.
+static void drawKiteDirect(uint32_t now) {
+  const uint32_t t = now - play_.start;
+  const int x = 56 + (int)(20.0f * sinf(t / 360.0f));     // swoop x 36..76
+  eraseKite();
+  drawKite(tft, x, KITE_Y, (int)(t / 200));
+  play_.kx = x; play_.ky = KITE_Y;
 }
 
 // Kick (play kind #4): a beach ball rolls in from the right and the giraffe
 // volleys it up-and-right. The kick poses swap giraffeBuf directly so the kick
 // "owns" the giraffe while active (the loop skips the normal emotion redraw).
-// The ball composites into the band over the giraffe, draws direct in open sky.
+// The ball is composited (L9) over the pet, and also drawn direct in open sky.
 static const int      KICK_BALL_R    = BALL_PX / 2;    // 40 — beach ball half-size (touches the foot)
 static const int      KICK_CONTACT_X = 195;            // ball rest x (at the kicking foot)
 static const int      KICK_REST_Y    = 150;            // ball center on the ground (190 - r)
@@ -301,7 +306,7 @@ static const uint32_t KICK_LAUNCH    = 1150;           // leg extends / ball lau
 // 2 = kick2 (full extend). Only re-decodes when the pose actually changes.
 static void setKickPose(int pose) {
   if (pose == s_kickPose) return;
-  if      (pose == 2) renderPoseToBuffer(giraffeBuf, "kick2");
+  if      (pose == 2) renderPoseToBuffer(giraffeBuf, "kick2");   // a failed decode logs [png]
   else if (pose == 1) renderPoseToBuffer(giraffeBuf, "kick1");
   else                renderGiraffeToBuffer(giraffeBuf, pet.emotion());
   s_kickPose = pose;
@@ -331,8 +336,9 @@ static void kickBallPos(uint32_t t, uint32_t T, int& bx, int& by) {
   }
 }
 
-// Erase the parts of the old ball OUTSIDE the giraffe box (the in-box part is
-// repainted by the band each frame).
+// Erase the parts of the old ball OUTSIDE the pet box (the in-box part is
+// re-composited every frame). restoreBg re-composites, so the erase already
+// shows poop/grass/clouds AND the ball at its new position (L9 is unclipped).
 static void eraseKickBall() {
   if (play_.bx <= -900) return;
   const int r = KICK_BALL_R, top = play_.by - r, h = 2 * r + 1;
@@ -347,12 +353,17 @@ static void eraseKickBall() {
 // rests, reverses when it's kicked back the other way).
 static int kickBallAngle(int bx) { return (bx - 305) * 3; }
 
-// Rotate the ball into the band (in front of the giraffe) at screen (cx,cy); the
-// band sprite clips it to the giraffe footprint.
-static void drawBallBand(int cx, int cy, int angle) {
+// Rotate the ball into the compositor canvas (L9, in front of the pet) at screen
+// (cx,cy). Culled against the strip first: pushRotated(&sprite) doesn't clip its
+// own bounds (TFT_eSPI getRotatedBounds bug) — writes stay safe via the sprite's
+// pushImage PI_CLIP against the canvas viewport (= this strip's rect).
+static const int BALL_ROT_R = 60;   // > rotated half-diagonal of the 80px sprite (~57) + slack
+static void drawBallCanvas(TFT_eSprite& c, const compositor::Clip& k, int cx, int cy, int angle) {
   if (!ballOk) return;
-  skyBand.setPivot(cx - spriteX(), cy - spriteY());
-  ballSpr.pushRotated(&skyBand, angle, BALL_KEY);
+  if (cx + BALL_ROT_R < k.x || cx - BALL_ROT_R >= k.x + k.w ||
+      cy + BALL_ROT_R < k.y || cy - BALL_ROT_R >= k.y + k.h) return;
+  c.setPivot(cx, cy - k.oy);
+  ballSpr.pushRotated(&c, angle, BALL_KEY);
 }
 
 // Rotate the ball directly to the screen, clipped to OUTSIDE the box. pushRotated
@@ -373,27 +384,31 @@ static void drawBallDirect(int cx, int cy, int angle) {
   tft.setSwapBytes(sw);
 }
 
+// Pre-render: expiry, the kick pose (sole pose writer while kicking) and this
+// frame's ball position, latched so the composited (L9) and direct parts agree.
 static void tickKick(uint32_t now) {
   const uint32_t t = now - play_.start, T = PLAY_MS[PLAY_KICK];
   if (t >= T) {                              // done: clean up, restore the giraffe
+    play_.active = false;                    // first: the erase below must not composite the ball
+    play_.nbx = play_.nby = -999;
     eraseKickBall();
-    drawPoops(tft, pet.poopCount());
     drawMeters(tft, pet.hunger(), pet.thirst(), pet.fun(), pet.hygiene());
-    play_.active = false;
     s_kickPose   = -1;
     updateGiraffe(pet.emotion());
     drawButtons(tft);
     return;
   }
   setKickPose(kickPose(t));
+  kickBallPos(t, T, play_.nbx, play_.nby);
+}
 
-  int bx, by;
-  kickBallPos(t, T, bx, by);
-  eraseKickBall();                           // restore out-of-box old-ball region
-  drawPoops(tft, pet.poopCount());           // repair poop / meters the ball crossed
+// Post-render (legacy direct writer): erase the old out-of-box ball, repair the
+// meters it may have crossed, draw the new out-of-box part on top.
+static void drawKickDirect() {
+  eraseKickBall();                           // re-composite the out-of-box old-ball region
   drawMeters(tft, pet.hunger(), pet.thirst(), pet.fun(), pet.hygiene());
-  drawBallDirect(bx, by, kickBallAngle(bx)); // out-of-box part direct (rotated)
-  play_.bx = bx; play_.by = by;              // in-box part is drawn into the band
+  drawBallDirect(play_.nbx, play_.nby, kickBallAngle(play_.nbx));  // out-of-box part direct (rotated)
+  play_.bx = play_.nbx; play_.by = play_.nby;
 }
 
 // Clean animation: sparkles twinkle over each poop slot as it is swept away.
@@ -423,6 +438,46 @@ static void tickClean(uint32_t now) {
     restoreBg(tft, POOP_PX[i] - 14, POOP_PY[i] - 16, 28, 26);
     drawSparkle(tft, POOP_PX[i], POOP_PY[i] - 4, s, TFT_WHITE);
   }
+}
+
+// --- compositor pet + foreground layers (L8, L9) ---
+// Registered with render/compositor; runs once PER STRIP of every rendered rect,
+// so it must be pure: it only reads state latched before renderDirty (frame
+// time, pose buffer, anim start times, the kick ball's latched position).
+static uint32_t s_frameNow  = 0;       // frame timestamp the composers read (set atop loop)
+static bool     s_showDream = false;   // daydream bubble visible this frame (set pre-render)
+
+static void drawPetLayers(TFT_eSprite& c, const compositor::Clip& k) {
+  const uint32_t now = s_frameNow;
+
+  // L8 the pet: hand-composited (key-skip + byte-swap + clip) — giraffeBuf[0] is the key.
+  if (giraffeBuf)
+    compositor::blitKeyed(k, giraffeBuf, spriteW(), spriteH(), spriteX(), spriteY(), giraffeBuf[0]);
+
+  // L9 foreground composers, clipped to the pet box exactly as the old band was
+  // (their out-of-box extents are never marked dirty, so drawing there would
+  // leave trails). The canvas viewport is narrowed for the primitives; the Clip
+  // is narrowed for the hand blits.
+  const int bx0 = max(k.x, spriteX()), bx1 = min(k.x + k.w, spriteX() + spriteW());
+  const int by0 = max(k.y, spriteY()), by1 = min(k.y + k.h, spriteY() + spriteH());
+  if (bx0 < bx1 && by0 < by1) {
+    compositor::Clip kb = k;
+    kb.x = bx0; kb.y = by0; kb.w = bx1 - bx0; kb.h = by1 - by0;
+    c.setViewport(kb.x, kb.y - k.oy, kb.w, kb.h, false);
+    if (eat.active) anim::composeEat(c, 0, k.oy, now - eat.start, (Consume)eat.kind);
+    if (eat.active && (Consume)eat.kind == Consume::Apple) anim::composeFood(kb, now - eat.start);
+    if (slp.active) anim::composeSleepZ(c, k.oy, now - slp.start);
+    if (s_showDream) anim::composeDaydreamBand(c, kb, dream.icon);   // in-box part; open-sky part is direct
+    if (play_.active && play_.kind == PLAY_BUTTERFLY) anim::composeButterfly(c, k.oy, now - play_.start, PLAY_MS[PLAY_BUTTERFLY]);
+    if (play_.active && play_.kind == PLAY_BUBBLES)   anim::composeBubbles(c, k.oy, now - play_.start);
+    c.setViewport(k.x, k.y - k.oy, k.w, k.h, false);              // back to the strip's rect
+  }
+
+  // Kick ball: NOT box-clipped — any rendered rect it overlaps gets its final
+  // pixels (grass swaying under the rolling ball no longer flickers it). The
+  // out-of-box part is still also drawn direct each frame (drawKickDirect).
+  if (play_.active && play_.kind == PLAY_KICK && play_.nbx > -900)
+    drawBallCanvas(c, k, play_.nbx, play_.nby, kickBallAngle(play_.nbx));
 }
 
 // --- backlight dimming ---
@@ -468,6 +523,9 @@ static void reloadBall() {
     ballOk = true;
   }
   if (tmp) free(tmp);
+  Serial.printf("[ball] %s: %s (tmp=%s) free=%u largest8bit=%u\n", activeSpecies().name,
+                ballOk ? "ok" : "FAILED", tmp ? "alloc" : "NO-ALLOC",
+                (unsigned)ESP.getFreeHeap(), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
 }
 
 // Apply a latched species swap as ONE atomic sequence (AD-13). Only ever called
@@ -481,17 +539,14 @@ static void applySpeciesSwap(int idx) {
   eat.active = play_.active = cln.active = slp.active = dream.active = false;
   s_kickPose = -1;
 
-  // 2. preserve the CURRENT animal's care state, switch species, and re-create the
-  //    compositing band to the new footprint. The pose buffer is allocated ONCE at
-  //    the max species size (setup) and never reallocated — a swap only re-creates
-  //    the band, which reuses its just-freed block. (Reallocating the pose buffer
-  //    too held both species' large buffers at once, exhausting/fragmenting the
+  // 2. preserve the CURRENT animal's care state and switch species. Nothing big is
+  //    (re)allocated: the pose buffer is allocated ONCE at the max species size and
+  //    the compositor canvas is a fixed 320-wide strip independent of the species
+  //    footprint, so neither is touched here. (Reallocating on swap fragmented the
   //    heap so the fail-safe reverted the swap and left a black screen.)
   (void)prevIdx;
   save::captureActive(pet, s_dead);   // A's stats kept (FR12)
   setActiveSpecies(idx);
-  skyBand.deleteSprite();
-  bandOk = (skyBand.createSprite(spriteW(), bandH()) != nullptr);
 
   // 3. load the NEW animal's own care state, decode its sprites, reset anim state
   save::loadActive(pet, s_dead);      // B resumes its own last-saved stats (FR12)
@@ -504,6 +559,7 @@ static void applySpeciesSwap(int idx) {
   //    screen repaint — clears any out-of-box element (a ball in flight leaves no
   //    orphan) and paints the new world.
   setSkyPhase(currentSkyPhase());
+  compositor::suspend(false);     // the picker suspended it; the repaint below re-composites everything
   repaintScene();
   save::writeNow(pet, s_dead);    // persist the new active id + both animals' blocks
   Serial.printf("[swap] now %s\n", activeSpecies().name);
@@ -515,7 +571,6 @@ static void applySpeciesSwap(int idx) {
 static const uint32_t LONG_PRESS_MS = 800;   // BOOK held this long -> open the picker
 static const uint32_t BOOK_GRACE   = 160;    // bridge brief touch flicker at the panel edge
 static const Rect     BOOK_HIT = { 256, 182, 64, 58 };  // generous hold/tap target (x256..320, y182..240)
-static bool     s_pickerOpen   = false;
 static uint32_t s_pressStart   = 0;          // when the current BOOK hold began
 static uint32_t s_bookLastSeen = 0;          // last frame a touch was inside BOOK_HIT
 static bool     s_bookHolding  = false;      // a BOOK hold is in progress
@@ -591,8 +646,10 @@ static void drawPicker() {
   tft.drawString("back", b.x + b.w / 2, b.y + b.h / 2, 4);
 }
 
-static void openPicker()  { s_pickerOpen = true; drawPicker(); }
-static void closePicker() { s_pickerOpen = false; repaintScene(); }
+// The picker owns the whole panel: the compositor is suspended (no marks, no
+// pushes) while it's up, and resumed right before the full repaint on close/swap.
+static void openPicker()  { s_pickerOpen = true; compositor::suspend(true); drawPicker(); }
+static void closePicker() { s_pickerOpen = false; compositor::suspend(false); repaintScene(); }
 
 // A tap inside the open picker: a non-current species commits the swap (via the
 // atomic-swap latch + NVS persist), the current animal or the back tile closes it.
@@ -635,36 +692,48 @@ void setup() {
   save::begin();                   // open NVS
   save::restore(pet, s_dead);      // set active species + restore its care block
 
-  giraffeBuf = (uint16_t*)malloc(maxPoseBytes());   // sized to the largest species; never realloc'd on swap
-  if (!giraffeBuf) Serial.println("giraffeBuf malloc failed — giraffe won't render");
+  const size_t poseBytes = maxPoseBytes();
+  giraffeBuf = (uint16_t*)malloc(poseBytes);   // sized to the largest species; never realloc'd on swap
+  if (giraffeBuf) {
+    // All-key until a pose decodes: the pet layer composites from boot, and an
+    // uninitialised buffer would blit garbage (with a garbage key).
+    for (size_t i = 0; i < poseBytes / sizeof(uint16_t); i++) giraffeBuf[i] = 0xF81F;
+  } else {
+    Serial.println("giraffeBuf malloc failed — giraffe won't render");
+  }
 
-  // Off-screen sky-band compositor (~25 KB). The giraffe is composited into it by
-  // hand (see composeSkyBand), so no swapBytes setting is needed on the sprite.
-  skyBand.setColorDepth(16);
-  bandOk = (skyBand.createSprite(spriteW(), bandH()) != nullptr);
-  if (!bandOk) Serial.println("skyBand createSprite failed — clouds will clip at giraffe edge");
+  // The dirty-rect compositor canvas (320x75, 16-bit = 48,000 B — the same block
+  // the old pet-box band used), allocated ONCE here; logs heap before/after.
+  compositor::begin(tft);
+  compositor::setLayers(drawSceneLayers, drawPetLayers);
 
   syncTime();             // one-shot NTP clock set (non-fatal)
   updateDayNight(true);   // pick the starting phase before the first paint
 
-  drawScene(tft);
+  // Decode the pose BEFORE the first composite so the pet layer never shows an
+  // undecoded buffer.
+  engine.start(millis());
+  if (s_dead) renderPoseToBuffer(giraffeBuf, "dead");
+  else        engine.forcePose(pet.emotion(), giraffeBuf);
+
+  drawPoops(tft, pet.poopCount());   // set the count so the first composite shows it
+  drawScene(tft);                    // first full composited frame
+  if (!compositor::ok()) pushGiraffe();
 
   touchSPI.begin(XPT2046_CLK, XPT2046_MISO, XPT2046_MOSI, XPT2046_CS);
   ts.begin(touchSPI);
   ts.setRotation(1);
 
-  engine.start(millis());
-  if (s_dead) { renderPoseToBuffer(giraffeBuf, "dead"); pushGiraffe(); }
-  else        updateGiraffe(pet.emotion());
   reloadBall();                   // beach-ball prop for the active species
   drawButtons(tft);
   drawMeters(tft, pet.hunger(), pet.thirst(), pet.fun(), pet.hygiene());
-  drawPoops(tft, pet.poopCount());
   lastStats[0] = pet.hunger(); lastStats[1] = pet.thirst();
   lastStats[2] = pet.fun();    lastStats[3] = pet.hygiene();
   lastPoop = pet.poopCount();
   lastTick = millis();
   s_lastInteract = lastTick;
+  Serial.printf("[comp] setup done: free=%u largest8bit=%u\n", (unsigned)ESP.getFreeHeap(),
+                (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
 }
 
 // --- prank: rapid-tap death ---
@@ -679,7 +748,7 @@ static int      s_tapStreak = 0;
 static void die() {
   s_dead = true; s_tapStreak = 0;
   eat.active = play_.active = cln.active = slp.active = dream.active = false;
-  renderPoseToBuffer(giraffeBuf, "dead");   // band shows it next frame
+  renderPoseToBuffer(giraffeBuf, "dead");   // pet layer shows it this frame
   save::writeNow(pet, s_dead);                             // death survives a power cycle
   Serial.println("[prank] the giraffe has perished — mash the book to revive");
 }
@@ -696,10 +765,17 @@ static void revive() {
 
 void loop() {
   const uint32_t now = millis();
+  s_frameNow = now;   // the composited layers read this frame time (incl. mid-frame restoreBg)
 
   // Apply a latched species swap at exactly ONE point — the top of loop(), before
   // pet.update() and any animation tick (AD-13), so no frame straddles two species.
-  if (s_pendingSwap >= 0) { applySpeciesSwap(s_pendingSwap); s_pendingSwap = -1; }
+  if (s_pendingSwap >= 0) {
+    const int prevIdx = activeSpeciesIndex();
+    compositor::suspend(false);                         // the picker suspended it
+    applySpeciesSwap(s_pendingSwap);
+    if (activeSpeciesIndex() == prevIdx) repaintScene(); // no-op swap: still clear the "swapping..." beat
+    s_pendingSwap = -1;
+  }
 
 #ifdef DEBUG_SWAP
   // Dev-only serial swap trigger (build with -DDEBUG_SWAP): 's' cycles species,
@@ -812,19 +888,23 @@ void loop() {
 
   if (s_pickerOpen) { delay(10); return; }   // picker just opened this frame — skip the pet render
 
-  animateScenery(tft);   // grass/trees + open-sky clouds/birds (clipped to box edges)
+  animateScenery(tft);   // advance grass/clouds/birds/sun/critters + mark dirty (draws nothing)
 
   // Giraffe ownership: handle eat expiry, emotion changes and ambient animations.
-  // Skipped entirely while dead — the dead sprite stays in the buffer.
+  // Skipped entirely while dead — the dead sprite stays in the buffer. Everything
+  // here only updates STATE (incl. the one pose write); legacy direct drawing
+  // happens after renderDirty below.
+  bool kickTicked = false, ambientTicked = false;
   if (s_dead) {
-    // nothing: the band below composites the dead sprite each frame
+    // nothing: the pet layer composites the dead sprite each frame
   } else if (eat.active) {
     if (now - eat.start >= EAT_TOTAL) {
       eat.active = false;
-      updateGiraffe(pet.emotion());   // clean repaint, no food
+      updateGiraffe(pet.emotion());   // clean pose, no food (lands in this frame's composite)
     }
   } else if (play_.active && play_.kind == PLAY_KICK) {
-    tickKick(now);                    // owns giraffeBuf (kick poses) + ball + expiry
+    tickKick(now);                    // owns giraffeBuf (kick poses) + ball position + expiry
+    kickTicked = true;
   } else {
     // Redraw the giraffe only when the emotion actually changes (covers both
     // hunger-driven and time-driven transitions, e.g. excited -> happy).
@@ -839,7 +919,7 @@ void loop() {
     // one pose-writer per frame). No-op for any other emotion.
     engine.tickIdle(now, giraffeBuf);
 
-    // Sleep state (Z's are drawn into the band below while active).
+    // Sleep state (Z's are composited while active).
     if (e == Emotion::Sleepy) {
       if (!slp.active) startSleep(now);
     } else if (slp.active) {
@@ -860,45 +940,35 @@ void loop() {
       dream.active = false;
     }
 
-    // One-shot action animations (background-safe; run alongside the sprite).
-    if (play_.active) tickPlay(now);
-    if (cln.active)   tickClean(now);
+    if (play_.active) tickPlay(now);  // expiry (the kite's own draw is post-render)
+    ambientTicked = true;
   }
 
-  // Composite + push the full giraffe footprint every frame: the in-box grass
-  // sways continuously so the band is always refreshing. One atomic push keeps
-  // clouds (top) and grass (feet) occluded by the silhouette, no flicker.
-  const bool showDream = dream.active && !eat.active && !play_.active && !cln.active && !slp.active;
-  if (bandOk) {
-    composeSkyBand(skyBand, giraffeBuf);
-    if (eat.active) anim::composeEat(skyBand, spriteX(), spriteY(), now - eat.start, (Consume)eat.kind);
-    if (eat.active && (Consume)eat.kind == Consume::Apple) anim::composeFoodBand(skyBand, now - eat.start);
-    if (slp.active) anim::composeSleepZ(skyBand, now - slp.start);
-    if (showDream)  anim::composeDaydreamBand(skyBand, dream.icon);   // in-box part, atomic with the push
-    if (play_.active && play_.kind == PLAY_BUTTERFLY) anim::composeButterfly(skyBand, now - play_.start, PLAY_MS[PLAY_BUTTERFLY]);
-    if (play_.active && play_.kind == PLAY_BUBBLES)   anim::composeBubbles(skyBand, now - play_.start);
-    if (play_.active && play_.kind == PLAY_KICK) {    // in-box ball part -> band (clips)
-      int bx, by;
-      kickBallPos(now - play_.start, PLAY_MS[PLAY_KICK], bx, by);
-      if (bx + KICK_BALL_R > spriteX() && bx - KICK_BALL_R < spriteX() + spriteW())
-        drawBallBand(bx, by, kickBallAngle(bx));
-    }
-    skyBand.pushSprite(spriteX(), spriteY());
-  } else if (eat.active) {
-    pushGiraffe();
-    anim::composeEat(tft, 0, 0, now - eat.start, (Consume)eat.kind);
-  }
+  // --- composite: every dirty rect + the pet box, each pixel pushed once ---
+  s_showDream = dream.active && !eat.active && !play_.active && !cln.active && !slp.active;
+  if (eat.active && (Consume)eat.kind == Consume::Apple) anim::prepareFood();   // decode caches ONCE per
+  if (s_showDream) anim::prepareDaydream(dream.icon);                          // frame, never per strip
+  compositor::setAlways(spriteX(), spriteY(), spriteW(), spriteH());           // pet box: every frame
+  compositor::renderDirty(tft);
+  if (!compositor::ok()) pushGiraffe();   // degraded mode (no canvas): direct pose push
 
-  // Daydream bubble: the open-sky part is drawn direct (the in-box part went into
-  // the band above). Erase the open-sky part when the bubble ends.
+  // --- legacy direct writers: AFTER the composite, so they sit on top every frame ---
+  if (kickTicked && play_.active && play_.kind == PLAY_KICK) drawKickDirect();
+  if (ambientTicked && play_.active && play_.kind == PLAY_KITE) drawKiteDirect(now);
+  if (ambientTicked && cln.active) tickClean(now);
+
+  // Daydream bubble: the open-sky part is drawn direct (the in-box part was
+  // composited above). Erase the open-sky part when the bubble ends.
   static bool dreamDrawn = false;
-  if (showDream) { anim::composeDaydreamDirect(tft, dream.icon); dreamDrawn = true; }
+  const bool dreamUp = s_showDream && anim::daydreamReady(dream.icon);   // no art -> nothing to draw or protect
+  if (dreamUp) { anim::composeDaydreamDirect(tft, dream.icon); dreamDrawn = true; }
   else if (dreamDrawn) { anim::eraseDaydreamDirect(tft); dreamDrawn = false; }
+  if (!s_showDream) anim::releaseDaydream();   // no-op when already freed
 
-  // Hide the sky movers (birds/clouds/sun) behind the bubble so they don't flicker
-  // under it on the live panel; takes effect on the next frame's scenery pass.
-  if (showDream) setSkyOcclusion(activeSpecies().anchors.dreamCx - 54, activeSpecies().anchors.dreamCy - 36, 108, 96);
-  else           clearSkyOcclusion();
+  // Queued rects skip the bubble's rect so movers under it don't push sky over the
+  // direct-drawn bubble every frame; takes effect from the next frame's render.
+  if (dreamUp) compositor::setOcclusion(activeSpecies().anchors.dreamCx - 54, activeSpecies().anchors.dreamCy - 36, 108, 96);
+  else             compositor::clearOcclusion();
 
   // Redraw the meters the instant any stat changes (action or decay).
   const uint8_t hu = pet.hunger(), th = pet.thirst(), fn = pet.fun(), hy = pet.hygiene();

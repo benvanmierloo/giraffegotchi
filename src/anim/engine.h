@@ -5,9 +5,10 @@
 
 class TFT_eSprite;                 // reference-only in the header (impl includes ui.h)
 class TFT_eSPI;
+namespace compositor { struct Clip; }
 
 // --- Foreground animation state (owned by orchestration; the engine draws it) ---
-// These compose into the band IN FRONT of the pet and never touch the pose buffer
+// These composite (L9) IN FRONT of the pet and never touch the pose buffer
 // (AD-5). Anchors (mouth / sleep-Z / daydream) come from the active descriptor.
 enum class Consume : uint8_t { Apple, Water };
 
@@ -21,23 +22,29 @@ struct SleepAnim    { bool active = false; uint32_t start = 0; };
 struct DaydreamAnim { bool active = false; uint32_t start = 0; int icon = 0; uint32_t next = 8000; };
 
 namespace anim {
-// Foreground composers (Story 2.3) — stateless given their inputs; draw into the
-// given surface only. Used for the band (in-box) and, for eat/daydream, the
-// direct panel path (out-of-box, viewport-clipped).
+// Foreground composers (Story 2.3) — draw into the given surface only, in SCREEN
+// x and canvas rows (screenY - oy): the compositor canvas is full width, so
+// canvas x == screen x and oy is the strip's top screen row. They run ONCE PER
+// COMPOSITOR STRIP, so they must be pure: no animation state, no decoding — the
+// decode caches are filled once per frame by prepareFood/prepareDaydream.
 void composeEat(TFT_eSPI& c, int ox, int oy, uint32_t t, Consume kind);   // apple shrink / glass drain at the mouth
-void composeFoodBand(TFT_eSprite& band, uint32_t t);                      // per-species food sprite, hand-composited into the band
-void composeSleepZ(TFT_eSprite& band, uint32_t sinceStart);               // rising Z's beside the head
-void composeDaydreamBand(TFT_eSprite& band, int icon);                    // in-box thought bubble
-void composeDaydreamDirect(TFT_eSPI& tft, int icon);                      // open-sky thought bubble (viewport-clipped)
+void prepareFood();                                                       // per frame, before render: decode-once food cache
+void composeFood(const compositor::Clip& k, uint32_t t);                  // per-species food sprite, hand-composited into the canvas
+void composeSleepZ(TFT_eSPI& c, int oy, uint32_t sinceStart);             // rising Z's beside the head
+void prepareDaydream(int icon);
+bool daydreamReady(int icon);
+void releaseDaydream();         // free the wish cache (call while no bubble is showing)   // art decoded for the active species? (no art -> no bubble, no occlusion)                                           // per frame, before render: decode-once wish cache
+void composeDaydreamBand(TFT_eSPI& c, const compositor::Clip& k, int icon); // in-box thought bubble
+void composeDaydreamDirect(TFT_eSPI& tft, int icon);                      // open-sky thought bubble (viewport-clipped, legacy direct)
 void eraseDaydreamDirect(TFT_eSPI& tft);                                  // erase the open-sky part
-void composeButterfly(TFT_eSprite& band, uint32_t t, uint32_t period);    // play: figure-8 flutter
-void composeBubbles(TFT_eSprite& band, uint32_t t);                       // play: rising soap bubbles
+void composeButterfly(TFT_eSPI& c, int oy, uint32_t t, uint32_t period);  // play: figure-8 flutter
+void composeBubbles(TFT_eSPI& c, int oy, uint32_t t);                     // play: rising soap bubbles
 }
 
 // The data-driven animation engine (AD-12). Species-agnostic: it plays the
 // AnimSpecs of the active descriptor and resolves the single pose-buffer writer
 // per frame by priority (dead > kick > tic > emotion, AD-5). It writes the pose
-// buffer / composes the band only — it NEVER pushes to the panel (AD-3).
+// buffer / composes into the canvas only — it NEVER pushes to the panel (AD-3).
 //
 // Story 2.1 migrates the emotion base (the pose-layer floor). Timed pose overlays
 // (happy rotation, idle tics) arrive in 2.2, foreground composers in 2.3, and the
