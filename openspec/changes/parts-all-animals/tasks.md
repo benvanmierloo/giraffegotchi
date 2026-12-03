@@ -1,0 +1,154 @@
+# Tasks
+
+Each numbered group is one story: one commit, verified before the next starts. Verification is light: the simulator shots (`bun run sim:shots`), `bun native`, or Elliot watching the board. Groups 2–6 keep the sprite path alive, so a bad animal can be rolled back with `parts = nullptr`.
+
+## 1. Cut-tool generalization and art touch-ups
+
+- [ ] 1.1 Add the following to `tools/cut_parts.py` (design D2):
+  - `split = "line" | "neck"`, alongside the existing outline split;
+  - the `appendage` method, with parent join fill and `tic_source`;
+  - `sick = "recolor"` (`{colour, opa}` written into the `PartSet`);
+  - a per-species `sources` rename map;
+  - `leanPx` and `sickRecolor` emitted into the `PartSet`;
+  - `bun run cutparts all`, with the grand total and an 85% budget warning.
+
+  Verify: `bun run cutparts panda` still produces the same part pixel arrays and sizes in `src/art/panda_parts.c`; the only diff is the new `PartSet` fields, set to their defaults.
+- [ ] 1.2 Add the rig additions from design D1b in `src/rig/`:
+  - roles `R_CREST` and `R_TAIL_ALT`, appended;
+  - ear and crest slots;
+  - `PartDef.ticDx/ticDy` for the ear/crest tic, and the tail-alt tic;
+  - `PartSet.sickRecolor` applied while Sick;
+  - `PartSet.leanPx` (0 means 2).
+
+  Verify: the panda behaves the same in `bun run sim` and on the device, and `bun native` passes.
+- [ ] 1.3 Add `[[prop]]` support (food, ball, dreamN), generating `src/art/<sp>_props.{c,h}`. It is not wired into the firmware yet. Verify: `bun run cutparts panda` writes the panda props and prints their sizes (food ~4.8 KB, ball ~19.2 KB, dreams ~12.3 KB each).
+- [ ] 1.4 Interim partition (design D5):
+  - `board_build.partitions = huge_app.csv`;
+  - `tools/prep_sprite.py` `FS_BUDGET = 0xE0000`, skipping pose PNGs for species that have a `tools/parts/<sp>.toml` (props kept).
+
+  Note every animal's meters, then `bun prep && bun flash`. Verify:
+  - `bun prep`'s FS total is under budget, and `bun compile`'s app is ≤ 90% of 3 MB;
+  - the same animal boots with the same meters;
+  - the panda's food, ball and dreams still show.
+- [ ] 1.5 Art touch-ups (design D6):
+  - `bun run cleanart duck`, so `kick2.png` gets real alpha;
+  - `git mv img/groundhog/kick.png img/groundhog/kick1.png`.
+
+  Verify: `.venv/bin/python -c` reports duck `kick2.png` with a transparent fraction > 0.3, and `bun native` passes.
+- [ ] 1.6 Document the new config keys (`split`, `appendage`, `sick`, `sources`, `[[prop]]`, `leanPx`) in `docs/development-guide.md`. Verify: each key in the doc is used by at least one `tools/parts/*.toml` by the end of group 6. Re-check in 6.2. Also document the interim partition and the prep skip rule.
+
+## 2. Duck on the rig
+
+- [ ] 2.1 Write `tools/parts/duck.toml` (design D1):
+  - `line` split under the beak;
+  - closed-beak base painted into the head;
+  - `mouth_open` from the excited beak; `crest` appendage from `ears_up`;
+  - region eyes; overlays; overlay sick;
+  - kick bodies from `kick1`/`kick2`; props food and `dream1`.
+
+  Run `bun run cutparts duck`. Verify: RAM ≤ 72,000 B. The `img/duck/.parts/_recomposite.png` diff is ≤ 1% of pixels, and `bun run sim:shots` (duck) shows every emotion cleanly, with no seam at the bob extremes.
+- [ ] 2.2 Set `/* parts */ &DUCK_PARTSET` in `src/species/duck.cpp`. Re-run `bun prep` (its poses leave the FS) and `bun flash`. Verify the sizes: `bun compile`'s app is ≤ 90% of 3 MB, and `bun prep`'s total is under `FS_BUDGET`. Verify on the device: the duck breathes, blinks and follows a finger, and eats with an opening beak. The crest perks on the ear tic. The kick works. Swapping to and from a sprite animal leaves no remnants.
+
+## 3. Groundhog on the rig
+
+- [ ] 3.1 Write `tools/parts/groundhog.toml`:
+  - `line` chin-curve split with `overlap_px`;
+  - teeth kept inside the mouth regions; overlay sick (cheeks);
+  - no kick bodies (`CAP_NONE`); food prop.
+
+  Cut it. Verify: same checks as 2.1, and the bob shows no seam across the fur shading.
+- [ ] 3.2 Set `&GROUNDHOG_PARTSET` in `src/species/groundhog.cpp`. Re-run `bun prep` (its poses leave the FS) and `bun flash`. Verify the sizes: `bun compile`'s app is ≤ 90% of 3 MB, and `bun prep`'s total is under `FS_BUDGET`. Verify on the device: idle, care actions and every emotion via `DEBUG_KEYS` `e` look right. The 150×150 geometry keeps the feet on the ground line.
+
+## 4. Cheetah on the rig
+
+- [ ] 4.1 Write `tools/parts/cheetah.toml`:
+  - `outline` split; `tail` appendage plus the `tail_left` variant;
+  - yawn → `mouth_o`, and no sleep gear (Sleepy falls back to closed eyes);
+  - overlay or recolor sick (recolor if the overlay is > 12 KB);
+  - kick bodies; props ball, food, `dream1..3`.
+
+  Tune `keep_largest`/`min_blob` for the spots. Verify: same checks as 2.1, with spots crisp at the seam in the recomposite.
+- [ ] 4.2 Set `&CHEETAH_PARTSET`. Re-run `bun prep` (its poses leave the FS) and `bun flash`. Verify the sizes: `bun compile`'s app is ≤ 90% of 3 MB, and `bun prep`'s total is under `FS_BUDGET`. Verify on the device: the tail swishes on the tail tic, it sleeps with closed eyes plus Z's (`DAYNIGHT_DEMO 1`, then back to 0), and the kick works.
+
+## 5. Giraffe on the rig
+
+- [ ] 5.1 Write `tools/parts/giraffe.toml`:
+  - `neck` split, with the neck fill under the jaw;
+  - `ear_l`/`ear_r` appendages with tic offsets from `ears_up`/`ears_down`;
+  - `tail` plus `tail_left`; `closed` from `blink2`;
+  - the open-grin base mouth; recolor sick;
+  - reading eyes with glasses; sleep gear; kick bodies; ball prop;
+  - `leanPx = 3`.
+
+  Cut it. Verify: same checks as 2.1; the ears join the head without a hole at either tic offset.
+- [ ] 5.2 Set `&GIRAFFE_PARTSET`. Re-run `bun prep` (its poses leave the FS) and `bun flash`. Verify the sizes: `bun compile`'s app is ≤ 90% of 3 MB, and `bun prep`'s total is under `FS_BUDGET`. Verify on the device:
+  - the giraffe reads as itself;
+  - head lean carries the gaze;
+  - ears flick and the tail swishes;
+  - Sick tints green at low opacity (switch to an overlay if it looks muddy);
+  - the kite play (`CAP_KITE`) still works alongside the rig.
+
+## 6. Flamingo on the rig
+
+- [ ] 6.1 Write `tools/parts/flamingo.toml`:
+  - `neck` split at the top of the S-neck; the beak as mouth (region per pose);
+  - `crest` appendage from `ears_up`; overlay sick;
+  - sleep gear; one-leg kick bodies; props ball and food;
+  - `leanPx = 3`.
+
+  Cut it. Verify: same checks as 2.1; no fringe between the legs, and the neck stays continuous at the bob and lean extremes.
+- [ ] 6.2 Set `&FLAMINGO_PARTSET`. Re-run `bun prep` (its poses leave the FS) and `bun flash`. Verify the sizes: `bun compile`'s app is ≤ 90% of 3 MB, and `bun prep`'s total is under `FS_BUDGET`. Verify on the device: all emotions, care actions and the kick look right, and the head lean reads as "looking at the finger". Re-check task 1.6: every documented config key is now used.
+
+## 7. Remove the whole-sprite path (only after groups 2–6 are verified and pet-parts-rig is archived)
+
+- [ ] 7.1 Compile props in. Do the following:
+  - change `species.h` (`FoodItem.img`, `ball`, `dreams`; remove `assetFolder` and `icon`; `parts` required) and update all six `src/species/*.cpp`;
+  - make food and daydreams draw from the `const` images (delete `ensureFood`, `s_food`, `setDreamScratch`);
+  - have `reloadBall()` memcpy the `const` ball into `s_ball`;
+  - make picker tiles show the scaled `R_HEAD` part (delete icon decoding and the picker's arena use).
+
+  Verify on the device: every animal's food, ball and daydreams show, and the picker shows six faces.
+- [ ] 7.2 Delete the sprite path:
+  - the sprite branch of `src/anim/pet_view.*`, `s_petImg`, `src/render/sprite.{h,cpp}` and `maxPose()`;
+  - the LittleFS include and mount;
+  - `bitbank2/PNGdec` and `board_build.filesystem`.
+
+  Set `board_build.partitions = max_app_4MB.csv` (from the interim `huge_app.csv`). Allocate the 72,000 B arena first in `setup()`. Verify:
+  - `grep -rn "LittleFS\|PNGdec\|decodePose\|F81F" src/` finds nothing;
+  - `bun compile` reports the app at ≤ 90% of its partition;
+  - `bun native` passes.
+- [ ] 7.3 Before flashing, note the active animal and every animal's meter values. Then `bun upload` once (new partition table). Verify: the same animal boots with the same meters (`[save]` line). Swapping through all six three times keeps the `[heap]` lines within 4 KB of each other.
+- [ ] 7.4 Tools and scripts:
+  - delete `tools/prep_sprite.py` and `tools/gen_giraffe.py`;
+  - update the `tools/clean_art.py` docstring to point at `cutparts`;
+  - remove `prep`, `uploadfs` and `flash` from `package.json` and from `help`;
+  - remove `data/` from `.gitignore` and delete the local `data/`.
+
+  Verify: `bun run help` lists no removed scripts, and `git grep -n "prep_sprite\|uploadfs\|bun prep\|bun flash"` finds nothing outside `openspec/changes/archive/`.
+- [ ] 7.5 Once pet-parts-rig is archived, add `specs/pet-rig/spec.md` to this change with a REMOVED delta for "Coexistence with whole-pose animals" (Reason: every animal now has a part set; Migration: none). Verify: `openspec validate parts-all-animals --strict` passes.
+
+## 8. Docs and the part-friendly art guideline
+
+- [ ] 8.1 Write `docs/part-friendly-art.md` (design D7): one canvas, the face template with centred pupils and lids, a clear chin/neck line, separate appendages, minimum device sizes, the mouth and eye sets, extras as separate items, and the palette rules. Verify: each rule names the cut-tool method or rig behavior it enables.
+- [ ] 8.2 Update `docs/PET_PROMPT.md`:
+  - one canvas for every pose, including kicks; the face-template rules;
+  - drop `dead`, drop `icon`, make `happy2` optional;
+  - keep the object sizes.
+
+  Verify: the prompt's pose list matches the `sources` the cut configs read.
+- [ ] 8.3 Rewrite `docs/adding-an-animal-agent.md` steps 2–5 for the parts flow: cleanart → toml (copy the nearest anatomy) → cutparts → sim shots → descriptor (`parts`, `food`, `ball`, `dreams`) → register → `bun upload`. Replace its invariants section. Verify: a dry read-through by Elliot, or an agent, finds no reference to `data/`, `prep` or magenta.
+- [ ] 8.4 Update `CLAUDE.md`:
+  - remove the sprite-only invariants: magenta key, LANCZOS/palette prep, the `FoodItem*` food cache, 64×64 picker icons, `uploadfs`/`flash`/`prep`;
+  - remove the pre-LVGL compositor invariants (`pushImage`, `restoreBg`, band split);
+  - reword the pose buffer as the parts arena;
+  - update Commands and the art flow.
+
+  Update `README.md`, `docs/development-guide.md`, `docs/architecture.md`, `docs/STATUS.md`, `docs/source-tree-analysis.md`, `docs/project-overview.md`, `docs/index.md` and `docs/prompts/panda.md` the same way. Verify: `git grep -n -i "magenta\|littlefs\|uploadfs\|prep_sprite\|restoreBg"` finds nothing outside `openspec/changes/archive/`. `C_MAGENTA` in `src/ui.cpp` is the only allowed exception.
+
+## 9. Integration check
+
+- [ ] 9.1 Run a 30-minute soak on the device with WiFi on at boot: cycle through all six animals, every care action, every PLAY kind each animal supports, two picker round-trips and one night via `DAYNIGHT_DEMO`. Verify: no reboot or `[lv-assert]`, flat `[heap] minute` lines, and every animal looks right throughout.
+
+## Workflow follow-up
+
+- Archive `parts-all-animals` after Elliot's device verification. Archiving syncs the `scene-rendering` modifications, the new `animal-parts` capability and the pet-rig coexistence removal.

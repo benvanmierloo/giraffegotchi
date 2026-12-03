@@ -1,0 +1,56 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Care meters
+The top bar SHALL show four heart meters: tummy (Hunger), drink (Thirst), Fun and clean (Hygiene). Each is the need's picture icon and four hearts. Filled hearts SHALL be the 0–100 value divided by 25, rounded up; unfilled hearts show as faded outlines. Below the pet's low threshold, the icon SHALL wiggle gently; the meter SHALL NOT turn red or use an alarming colour. The meters SHALL update whenever a value changes.
+
+#### Scenario: Meter goes low
+- **WHEN** the Hunger value drops below the low threshold
+- **THEN** the tummy icon starts to wiggle gently, the hearts keep their normal colour, and the number of filled hearts matches the value
+
+#### Scenario: Meter refills
+- **WHEN** FEED is pressed and Hunger rises above the low threshold
+- **THEN** the tummy meter shows the filled hearts for the new value and its icon stops wiggling
+
+#### Scenario: Heart counts at the boundaries
+- **WHEN** the four needs are 0, 25, 26 and 100
+- **THEN** their meters show 0, 1, 2 and 4 filled hearts
+
+### Requirement: Action buttons
+The bottom of the screen SHALL show round picture buttons from an ordered action list: FEED, DRINK, PLAY, CLEAN, BOOK, and the care-rules context button, whose picture shows its current action. A press SHALL trigger the action and its animation on the press edge, not on release. While the pet is away (at school or at grandma's), FEED, DRINK, PLAY, CLEAN and a BOOK tap SHALL do nothing. The context button and BOOK's hold stay active.
+
+#### Scenario: Feed press
+- **WHEN** the user presses FEED while the pet is home
+- **THEN** the pet is fed and the eat animation starts on that press
+
+#### Scenario: Play press rotates play kinds
+- **WHEN** the user presses PLAY repeatedly
+- **THEN** successive presses run the next supported play animation in rotation for the active animal
+
+#### Scenario: Buttons show pictures
+- **WHEN** the main screen is shown
+- **THEN** the buttons are round, spaced evenly across the bottom, and show the pictures:
+
+  | Button | Picture |
+  |---|---|
+  | FEED | food bowl |
+  | DRINK | water drop |
+  | PLAY | ball |
+  | CLEAN | soap bubbles |
+  | BOOK | open book |
+
+#### Scenario: Context button picture follows the state
+- **WHEN** the pet is at grandma's, then home and sick, then home at bedtime before tuck-in, then home otherwise
+- **THEN** the context button shows a house, then medicine, then a moon, then a treat, and each press performs the matching action
+
+#### Scenario: Care buttons rest while away
+- **WHEN** the pet is at school and the user presses FEED
+- **THEN** nothing happens, and pressing the context button (house) calls the pet home
+
+### Requirement: Accurate touch mapping
+The firmware SHALL use a single upright display orientation, and touch coordinates SHALL map to the control under the finger anywhere on the screen.
+
+#### Scenario: Corner taps
+- **WHEN** the user taps the leftmost button at bottom-left, the rightmost button at bottom-right, and the top bar's top-left and top-right corners
+- **THEN** each button tap is handled by the button drawn under the finger, and the top-bar taps trigger no action
