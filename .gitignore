@@ -21,3 +21,6 @@ _bmad/
 
 .env
 .env.local
+
+# macOS Finder metadata (any depth)
+.DS_Store
