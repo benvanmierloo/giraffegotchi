@@ -1,0 +1,36 @@
+#pragma once
+#include <stdint.h>
+
+// Pure schedule + catch-up math for the care rules (kind-care-rules D5).
+// Hardware-free: no Arduino includes, native-tested. main keeps ONE Schedule
+// (s_schedule) and passes it to every call, so first-time-setup can override it
+// at runtime without signature changes.
+namespace care {
+
+static constexpr uint32_t CATCHUP_CAP_MS       = 14400000;  // 4 h of world time, max per boot
+static constexpr uint32_t CATCHUP_MAX_DAYS     = 14;        // stop walking a gap after this many days
+static constexpr int64_t  CATCHUP_MIN_VALID_UTC = 1735689600; // 2025-01-01: older last-seen = unknown
+static constexpr uint32_t SCHOOL_SLOWDOWN      = 4;         // school time counts 1/4
+
+struct Schedule {
+  uint8_t  schoolDays;          // weekday bitmask, Sun = bit 0
+  uint16_t schoolStartMin;      // minutes after local midnight
+  uint16_t schoolEndMin;        // exclusive
+  uint16_t bedtimeMin;          // night starts
+  uint16_t wakeMin;             // night ends (exclusive); may wrap past midnight
+  uint8_t  birthdayMonth, birthdayDay;
+};
+
+Schedule defaultSchedule();     // built from include/care_config.h
+
+// wday 0 = Sunday (struct tm convention), minuteOfDay 0..1439, local time.
+bool inSchool(const Schedule& s, int wday, int minuteOfDay);
+bool inNight(const Schedule& s, int minuteOfDay);   // bedtime..wake, wraps midnight
+
+// World time the pet would have lived through between lastSeenUtc and nowUtc:
+// night counts 0, school 1/4, other time 1. Capped at CATCHUP_CAP_MS (and at
+// CATCHUP_MAX_DAYS of walking). 0 when lastSeen is unknown (0), before 2025,
+// or not before now. tzOffsetMin = local - UTC in minutes.
+uint32_t catchUpWorldMs(const Schedule& s, int64_t lastSeenUtc, int64_t nowUtc, int tzOffsetMin);
+
+}  // namespace care

@@ -4,15 +4,15 @@ Each numbered group is one story: implement it, run `bun native`, `bun upload`, 
 
 ## 1. Settings header + schedule math (core only)
 
-- [ ] 1.1 Add `include/care_config.h` with the D11 settings, each in `#ifndef` form: school days bitmask, school start/end, bedtime/wake, birthday month/day. Use no Arduino includes. Verify that `bun native` and `bun compile` both see it.
-- [ ] 1.2 Add `src/core/care.{h,cpp}` per design D5:
+- [x] 1.1 Add `include/care_config.h` with the D11 settings, each in `#ifndef` form: school days bitmask, school start/end, bedtime/wake, birthday month/day. Use no Arduino includes. Verify that `bun native` and `bun compile` both see it.
+- [x] 1.2 Add `src/core/care.{h,cpp}` per design D5:
   - a `Schedule` struct and `defaultSchedule()`, built from `care_config.h`;
   - `inSchool(sched, wday, minute)`, `inNight(sched, minute)` (wraps midnight) and `catchUpWorldMs(sched, lastSeen, now, tzOffsetMin)`;
   - `main` keeps one `s_schedule` and passes it to every call.
   - `catchUpWorldMs` walks the gap minute by minute: night counts 0, school counts 1/4, other time counts 1. It stops at `CATCHUP_CAP_MS` or after 14 days.
   - It returns 0 for an unknown (0), pre-2025 or future last-seen.
   - Add `+<core/care.cpp>` to `env:native` `build_src_filter` in `platformio.ini`. Verify that `bun native` builds.
-- [ ] 1.3 Add a small `test/test_care/test_care.cpp` with 3 tests:
+- [x] 1.3 Add a small `test/test_care/test_care.cpp` with 3 tests:
   - the school window edges, Fri 15:29 in and Sat 10:00 out;
   - an overnight 21:00 → 07:30 gap gives about 30 min;
   - a 2-day gap caps at 4 h and a future last-seen gives 0.

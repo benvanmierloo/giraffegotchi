@@ -13,6 +13,7 @@
 #include "anim/engine.h"
 #include "render/display.h"
 #include "render/sprite.h"
+#include "core/care.h"
 
 // Injected from .env by tools/load_env.py. Fallbacks keep the build working
 // without a .env (firmware just stays in daytime — no WiFi/time).
@@ -105,6 +106,9 @@ static bool     s_timeSynced = false;
 static int      s_lastYday   = -1;
 static int      s_riseMin    = 6 * 60, s_setMin = 18 * 60;
 static SkyPhase s_dayPhase   = PHASE_DAY;
+// The ONE care schedule (school/bedtime/birthday). Compiled defaults from
+// include/care_config.h; first-time-setup overrides this value at runtime.
+static care::Schedule s_schedule = care::defaultSchedule();
 
 // One-shot clock set: join WiFi (~10s cap), NTP-sync with the POSIX TZ, then
 // drop WiFi — the ESP32 RTC keeps time after. Non-fatal; offline → daytime.
@@ -731,6 +735,8 @@ void setup() {
   lastPoop = pet.poopCount();
   lastTick = millis();
   s_lastInteract = lastTick;
+  Serial.printf("[care] school days=0x%02X %u-%u  night %u-%u (min)\n", s_schedule.schoolDays,
+                s_schedule.schoolStartMin, s_schedule.schoolEndMin, s_schedule.bedtimeMin, s_schedule.wakeMin);
   logHeap("setup done");
 }
 
