@@ -55,13 +55,13 @@ Each numbered group is one story: implement it, run `bun native`, `bun upload`, 
 
 ## 5. Sickness that lasts + medicine
 
-- [ ] 5.1 In the core, latch `sick_` after `SICK_MS` (2 h world) with Hunger or Hygiene at 0.
+- [x] 5.1 In the core, latch `sick_` after `SICK_MS` (2 h world) with Hunger or Hygiene at 0.
   - Cure it with `medicine()` or with 2 care actions through the care hook. Recovery resets both timers.
   - `emotion()` returns Sick while it is latched.
   - Update `test_emotion_sick_from_*`, and add one test: sick → one meal still sick → a second care action cures.
 
   Verify with `bun native`.
-- [ ] 5.2 In `src/main.cpp`, the context button shows MEDS while sick and calls `pet.medicine()`. Every sick or weight change calls `save::markDirty()`. Verify on the device: use `F` until sick, reboot and check it is still sick (timer saved), then MEDS cures it.
+- [x] 5.2 In `src/main.cpp`, the context button shows MEDS while sick and calls `pet.medicine()`. Every sick or weight change calls `save::markDirty()`. Verify on the device: use `F` until sick, reboot and check it is still sick (timer saved), then MEDS cures it. _(serial-verified; on-device visual/touch check pending)_
 
 ## 6. Grandma instead of death (remove the prank)
 

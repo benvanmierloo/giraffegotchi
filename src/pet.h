@@ -46,7 +46,7 @@ public:
 
   static constexpr uint32_t EXCITED_MS         = 2500;  // reaction window after any care action
   static constexpr uint32_t READING_MS         = 5000;  // how long a "read" lasts
-  static constexpr uint32_t SICK_MS            = 20000; // a need empty (hunger or hygiene) this long => Sick
+  static constexpr uint32_t SICK_MS            = 7200000; // Hunger or Hygiene at 0 this long (2 h world time) => sick, and it stays sick
   static constexpr uint32_t NIGHT_WAKE_MS      = 300000;// after a night-time care action, stay awake this long, then sleep again
 
   static constexpr uint8_t  MAX_POOP           = 4;     // on-screen poop cap
@@ -87,7 +87,8 @@ public:
   void drink();
   void play();
   void clean();   // removes all poop + restores Hygiene
-  void read();    // Reading window (outranks the rest while active)
+  void medicine();   // cures a sick pet; no-op otherwise
+  void read();       // Reading window (outranks the rest while active)
 
   // Advance decay, poop spawning, and the sick/idle timers.
   void update(uint32_t elapsedMs);
@@ -99,9 +100,12 @@ public:
   // True when the giraffe is sleeping for the night (night + no recent action).
   bool nightSleeping() const;
 
+  bool sick() const { return sick_; }
+
 private:
   void add(StatId s, uint8_t amount);   // clamp to 100 (no side effects)
   void careHook();                      // shared by every care action: Excited window (+ recovery, later stories)
+  void recover();                       // clear sick + both timers + the care counter
   void addWeight(int delta);            // clamp to WEIGHT_MIN..WEIGHT_MAX
 
   uint8_t  stats_[STAT_COUNT] = {100, 100, 100, 100};  // Hunger, Thirst, Fun, Hygiene
@@ -110,7 +114,6 @@ private:
   uint8_t  poop_      = 0;          // poop objects on screen, 0..MAX_POOP
   uint32_t sinceFeed_ = EXCITED_MS; // ms since last care action (drives Excited + Sleepy)
   uint32_t sinceRead_ = READING_MS; // ms since last read
-  uint32_t sickTimer_ = 0;          // ms hunger or hygiene has been continuously 0
   bool     nightMode_ = false;      // set by main; true during the night window
 
   // Saved care state (D8). Stored + round-tripped now; the rules that drive

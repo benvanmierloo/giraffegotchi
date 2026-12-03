@@ -58,6 +58,20 @@ void Pet::add(StatId s, uint8_t amount) {
 // Every care action goes through here (kind-care-rules D4).
 void Pet::careHook() {
   sinceFeed_ = 0;   // any care action triggers the Excited reaction (and the night wake window)
+  if (sick_ && ++sickCares_ >= CURE_CARE_ACTIONS) recover();   // 2 care actions cure
+}
+
+void Pet::recover() {
+  sick_ = false;
+  sickCares_ = 0;
+  zeroMs_ = 0;      // the 2 h onset restarts from zero, even if a need is still empty
+  sickMs_ = 0;
+}
+
+void Pet::medicine() {
+  if (!sick_) return;
+  sinceFeed_ = 0;   // reaction + wake window, but medicine is not a care action
+  recover();
 }
 
 void Pet::addWeight(int delta) {
@@ -115,10 +129,21 @@ void Pet::update(uint32_t elapsedMs) {
     }
   }
 
-  // Sick builds while hunger or hygiene is fully empty; resets when neither is.
-  const bool starving = stats_[int(StatId::Hunger)]  == 0;
-  const bool filthy   = stats_[int(StatId::Hygiene)] == 0;
-  sickTimer_ = (starving || filthy) ? satAdd(sickTimer_, elapsedMs) : 0;
+  // Sickness (D3): the onset timer runs while Hunger or Hygiene is at 0 and resets
+  // when neither is. At SICK_MS the pet becomes sick and STAYS sick until cured
+  // (medicine / care actions); time sick then accumulates.
+  if (sick_) {
+    sickMs_ = satAdd(sickMs_, elapsedMs);
+  } else {
+    const bool empty = stats_[int(StatId::Hunger)] == 0 || stats_[int(StatId::Hygiene)] == 0;
+    zeroMs_ = empty ? satAdd(zeroMs_, elapsedMs) : 0;
+    if (zeroMs_ >= SICK_MS) {
+      sick_ = true;
+      sickCares_ = 0;
+      sickMs_ = zeroMs_ - SICK_MS;   // the part of this step past the onset already counts as sick
+      zeroMs_ = SICK_MS;
+    }
+  }
 }
 
 // Asleep for the night = it's the night window AND no care action recently
@@ -131,7 +156,7 @@ Emotion Pet::emotion() const {
   if (sinceRead_ < READING_MS)       return Emotion::Reading;  // user-initiated, top priority
   if (sinceFeed_ < EXCITED_MS)       return Emotion::Excited;
   if (nightSleeping())               return Emotion::Sleepy;   // night sleep outranks needs/sick
-  if (sickTimer_ >= SICK_MS)         return Emotion::Sick;
+  if (sick_)                         return Emotion::Sick;
   if (hunger() < CRITICAL_THRESHOLD) return Emotion::Sad;      // hunger keeps its critical tier
 
   // Otherwise the lowest stat below LOW_THRESHOLD wins (ties -> earlier StatId).

@@ -626,11 +626,12 @@ static void revive() {
 }
 
 // --- context button (D10): HOME / MEDS / BED / SNACK, chosen from core state each frame ---
-enum class Ctx : uint8_t { Snack };
+enum class Ctx : uint8_t { Snack, Meds };
 static Ctx s_ctx = Ctx::Snack;
 
 static Ctx wantedCtx() {
-  return Ctx::Snack;   // MEDS (sick), HOME (away/school) and BED (night) arrive in later stories
+  if (pet.sick()) return Ctx::Meds;
+  return Ctx::Snack;   // HOME (away/school) and BED (night) arrive in later stories
 }
 
 static void applyContext() {
@@ -638,6 +639,7 @@ static void applyContext() {
   s_ctx = want;
   switch (want) {
     case Ctx::Snack: ui::setContext(TextId::CtxSnack); break;
+    case Ctx::Meds:  ui::setContext(TextId::CtxMeds);  break;
   }
 }
 
@@ -646,6 +648,7 @@ static void onContext(lv_event_t*) {
   const uint32_t now = millis();
   switch (s_ctx) {
     case Ctx::Snack: pet.snack(); startEat(now, (int)Consume::Apple); break;
+    case Ctx::Meds:  pet.medicine(); break;
   }
 }
 
@@ -819,6 +822,7 @@ void loop() {
     else if (!s_pickerOpen && !s_dead) {
       if      (c == 'F') { pet.update(3600000); logCare("+1h"); }
       else if (c == 'i') logCare("state");
+      else if (c == 'm') { pet.medicine(); logCare("medicine"); }
       else if (c == 'x') { pet.snack(); startEat(now, (int)Consume::Apple); logCare("snack"); }
       else if (c == 'D') { s_dbgNight = 0; pet.setNight(false); Serial.println("[care] forced day"); }
       else if (c == 'f') { pet.meal();  startEat(now, (int)Consume::Apple); }

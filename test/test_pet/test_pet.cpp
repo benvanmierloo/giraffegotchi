@@ -244,6 +244,43 @@ void test_emotion_sick_from_hygiene(void) {
   ASSERT_EMOTION(Emotion::Sick, p);
 }
 
+void test_sick_latches_and_two_cares_cure(void) {
+  Pet p(0);
+  p.update(Pet::SICK_MS - 1);
+  TEST_ASSERT_FALSE(p.sick());
+  p.update(1);
+  ASSERT_EMOTION(Emotion::Sick, p);
+  p.meal();                                     // fills Hunger, but one care action is not enough
+  p.update(Pet::EXCITED_MS);
+  TEST_ASSERT_TRUE(p.sick());
+  ASSERT_EMOTION(Emotion::Sick, p);             // the stat alone does not cure
+  p.drink();                                    // second care action cures
+  TEST_ASSERT_FALSE(p.sick());
+  TEST_ASSERT_EQUAL_UINT16(0, p.state().zeroMin);
+  TEST_ASSERT_EQUAL_UINT16(0, p.state().sickMin);
+}
+
+void test_medicine_cures_and_is_noop_when_well(void) {
+  Pet p(0);
+  p.medicine();                                 // not sick: nothing happens
+  p.update(Pet::SICK_MS);
+  TEST_ASSERT_TRUE(p.sick());
+  p.medicine();
+  TEST_ASSERT_FALSE(p.sick());
+  p.update(Pet::SICK_MS - 1);                   // Hunger still 0: onset restarts from zero
+  TEST_ASSERT_FALSE(p.sick());
+}
+
+void test_fed_in_time_resets_onset(void) {
+  Pet p(0);
+  p.update(Pet::SICK_MS - 600000);              // 1 h 50 min at zero
+  p.meal();
+  p.update(Pet::EXCITED_MS);
+  TEST_ASSERT_EQUAL_UINT16(0, p.state().zeroMin);
+  p.update(Pet::SICK_MS - 600000);              // would be sick if the timer had carried over
+  TEST_ASSERT_FALSE(p.sick());
+}
+
 // ---- night sleep ----
 
 void test_night_sleep_pauses_world(void) {
@@ -350,6 +387,9 @@ int main(int, char**) {
   RUN_TEST(test_emotion_lowest_need_wins);
   RUN_TEST(test_emotion_tie_breaks_by_statid);
   RUN_TEST(test_emotion_sick_from_hygiene);
+  RUN_TEST(test_sick_latches_and_two_cares_cure);
+  RUN_TEST(test_medicine_cures_and_is_noop_when_well);
+  RUN_TEST(test_fed_in_time_resets_onset);
   RUN_TEST(test_night_sleep_pauses_world);
   RUN_TEST(test_night_wake_on_action);
   RUN_TEST(test_night_off_is_normal);
