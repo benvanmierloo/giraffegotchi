@@ -7,15 +7,16 @@ extern const Species GROUNDHOG;
 extern const Species FLAMINGO;
 extern const Species CHEETAH;
 extern const Species DUCK;
+extern const Species PANDA;
 
-static const Species* const SPECIES[] = { &GIRAFFE, &GROUNDHOG, &FLAMINGO, &CHEETAH, &DUCK };
+static const Species* const SPECIES[] = { &GIRAFFE, &GROUNDHOG, &FLAMINGO, &CHEETAH, &DUCK, &PANDA };
 static const int SPECIES_N = sizeof(SPECIES) / sizeof(SPECIES[0]);
 
 // Default species on a fresh device (no valid save). The on-device picker + NVS
 // persistence (Epic 4) choose the active species thereafter; boot restores the
 // saved one. (The Story 2.6 dev compile-time override is retired now that the
 // real selector ships — the groundhog is reached only through it.)
-static const Species* s_active = &GIRAFFE;
+static const Species* s_active = &PANDA;
 
 const Species& activeSpecies() { return *s_active; }
 int  speciesCount()            { return SPECIES_N; }
