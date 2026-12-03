@@ -12,6 +12,7 @@
     "flash": "pio run -e esp32dev -t upload && pio run -e esp32dev -t uploadfs",
     "native": "pio test -e native",
     "monitor": "pio device monitor -e esp32dev",
-    "prep": ".venv/bin/python tools/prep_sprite.py"
+    "prep": ".venv/bin/python tools/prep_sprite.py",
+    "serial:capture": "/opt/homebrew/Cellar/platformio/6.2.0_1/libexec/bin/python tools/serial_capture.py"
   }
 }
