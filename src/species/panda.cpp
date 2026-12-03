@@ -1,6 +1,6 @@
 #include "species.h"
 
-// The panda — "mochi". Same 150x160 footprint as the giraffe/flamingo/duck (so it
+// The panda — "oreo". Same 150x160 footprint as the giraffe/flamingo/duck (so it
 // reuses the geometry path with no new buffer size). Like every animal it brings
 // its OWN food (a bamboo stalk) and its OWN biome (a bamboo grove), never the
 // drawn-apple fallback or a borrowed world. Signature move is the kick (a ball
@@ -61,7 +61,7 @@ static const Biome GROVE = {
 
 extern const Species PANDA = {   // `extern` for external linkage (const is internal by default)
   "panda",
-  "mochi",
+  "oreo",
   "/panda",
   /* geom    */ { 150, 160, 85, 34, 165 },   // same footprint as the giraffe; verify vs data/panda/happy.png
   /* anchors */ { 155, 101, 52, 202, 86, 216, 42, 230, 42 },  // copied from duck; refine on device

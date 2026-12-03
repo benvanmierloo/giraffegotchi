@@ -1,4 +1,4 @@
-<!-- Panda "mochi" — filled-in copy of docs/PET_PROMPT.md. Paste into ChatGPT (image gen).
+<!-- Panda "oreo" — filled-in copy of docs/PET_PROMPT.md. Paste into ChatGPT (image gen).
 Save each result as (exact names matter):
   img/panda/<pose>.png        happy happy2 happy3 hungry thirsty bored dirty sad sick sleepy
                               excited reading blink ears_up ears_down tail_left kick1 kick2 dead icon
