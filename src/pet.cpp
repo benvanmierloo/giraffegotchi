@@ -101,8 +101,17 @@ void Pet::clean() {
 
 void Pet::read() { if (presence() == Presence::Home) sinceRead_ = 0; }
 
+void Pet::setSchool(bool inWindow) {
+  if (!inWindow) homeEarly_ = false;        // the early return lasts until the window ends
+  if (inWindow != schoolWindow_) schoolRem_ = 0;
+  schoolWindow_ = inWindow;
+}
+
 void Pet::callHome() {
-  if (!away_) return;                       // (school's early return arrives with school mode)
+  if (!away_) {                             // from school: home for the rest of this window
+    if (presence() == Presence::School) { homeEarly_ = true; sinceFeed_ = 0; }
+    return;
+  }
   for (uint8_t i = 0; i < STAT_COUNT; i++)
     if (stats_[i] < HOME_MIN_NEED) stats_[i] = HOME_MIN_NEED;
   poop_ = 0;
@@ -128,8 +137,17 @@ void Pet::update(uint32_t elapsedMs) {
   // sickness — so the owner never wakes to a sick giraffe.
   if (nightSleeping()) return;
 
+  // One world clock (D2): everything below consumes world time. At school it
+  // runs at 1/4 speed, with the remainder carried so no milliseconds are lost.
+  uint32_t worldMs = elapsedMs;
+  if (presence() == Presence::School) {
+    const uint64_t real = (uint64_t)schoolRem_ + elapsedMs;
+    worldMs    = (uint32_t)(real / SCHOOL_SLOWDOWN);
+    schoolRem_ = (uint32_t)(real % SCHOOL_SLOWDOWN);
+  }
+
   // Poop spawns on its own timer; each appearance knocks Hygiene down once.
-  poopAccum_ += elapsedMs;
+  poopAccum_ += worldMs;
   while (poopAccum_ >= POOP_INTERVAL_MS) {
     poopAccum_ -= POOP_INTERVAL_MS;
     if (poop_ < MAX_POOP) poop_++;
@@ -140,7 +158,7 @@ void Pet::update(uint32_t elapsedMs) {
 
   // Hunger/Thirst/Fun decay on a shared accumulator. Hygiene is NOT timed —
   // it only drops from poop, so its meter moves at a similar pace to the rest.
-  accum_ += elapsedMs;
+  accum_ += worldMs;
   while (accum_ >= DECAY_INTERVAL_MS) {
     accum_ -= DECAY_INTERVAL_MS;
     for (uint8_t i = 0; i < STAT_COUNT; i++) {
@@ -153,10 +171,10 @@ void Pet::update(uint32_t elapsedMs) {
   // when neither is. At SICK_MS the pet becomes sick and STAYS sick until cured
   // (medicine / care actions); time sick then accumulates.
   if (sick_) {
-    sickMs_ = satAdd(sickMs_, elapsedMs);
+    sickMs_ = satAdd(sickMs_, worldMs);
   } else {
     const bool empty = stats_[int(StatId::Hunger)] == 0 || stats_[int(StatId::Hygiene)] == 0;
-    zeroMs_ = empty ? satAdd(zeroMs_, elapsedMs) : 0;
+    zeroMs_ = empty ? satAdd(zeroMs_, worldMs) : 0;
     if (zeroMs_ >= SICK_MS) {
       sick_ = true;
       sickCares_ = 0;

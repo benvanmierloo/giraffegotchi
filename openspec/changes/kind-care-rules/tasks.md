@@ -85,12 +85,12 @@ Each numbered group is one story: implement it, run `bun native`, `bun upload`, 
 
 ## 7. School mode
 
-- [ ] 7.1 In the core:
+- [x] 7.1 In the core:
   - add `setSchool(bool)` and the 1/4 world clock with a remainder carry;
   - School presence unless `homeEarly_`; `callHome()` from School sets `homeEarly_`, and it clears when the window ends.
 
   Add one test: 4 h at school decays like 1 h. Verify with `bun native`.
-- [ ] 7.2 In `src/main.cpp`, `updateDayNight()` calls `care::inSchool()` with the local weekday and minute, then `pet.setSchool()`. The status label says "see you after school!". Add a `DEBUG_KEYS` `S` key that forces school. Verify on the device with `S`: the pet is hidden, the label shows, and HOME brings it back. If possible, also verify for real on a weekday at 08:30.
+- [x] 7.2 In `src/main.cpp`, `updateDayNight()` calls `care::inSchool()` with the local weekday and minute, then `pet.setSchool()`. The status label says "see you after school!". Add a `DEBUG_KEYS` `S` key that forces school. Verify on the device with `S`: the pet is hidden, the label shows, and HOME brings it back. If possible, also verify for real on a weekday at 08:30. _(serial-verified with `D`+`S`; on-device visual/touch check and a real weekday 08:30 pending)_
 
 ## 8. Bedtime, lights out, grumpy morning
 

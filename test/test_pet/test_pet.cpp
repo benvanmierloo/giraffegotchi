@@ -309,6 +309,27 @@ void test_day_sick_goes_to_grandma_and_call_home(void) {
   TEST_ASSERT_EQUAL_UINT8(w, p.weight());
 }
 
+// ---- school ----
+
+void test_school_quarter_speed_and_home_early(void) {
+  Pet home(100, 100, 100, 100), school(100, 100, 100, 100);
+  school.setSchool(true);
+  TEST_ASSERT_TRUE(school.presence() == Presence::School);
+  for (int i = 0; i < 240; i++) school.update(60000);   // 4 h in 1-min frames (remainder carry)
+  home.update(3600000);                                  // 1 h at home
+  TEST_ASSERT_EQUAL_UINT8(home.hunger(), school.hunger());
+  TEST_ASSERT_EQUAL_UINT8(home.hygiene(), school.hygiene());
+  school.meal();                                         // care is a no-op at school
+  TEST_ASSERT_EQUAL_UINT8(home.hunger(), school.hunger());
+  school.callHome();                                     // home early, for the rest of the window
+  TEST_ASSERT_TRUE(school.presence() == Presence::Home);
+  school.setSchool(true);
+  TEST_ASSERT_TRUE(school.presence() == Presence::Home);
+  school.setSchool(false);                               // window ends -> next school day leaves again
+  school.setSchool(true);
+  TEST_ASSERT_TRUE(school.presence() == Presence::School);
+}
+
 // ---- night sleep ----
 
 void test_night_sleep_pauses_world(void) {
@@ -419,6 +440,7 @@ int main(int, char**) {
   RUN_TEST(test_medicine_cures_and_is_noop_when_well);
   RUN_TEST(test_fed_in_time_resets_onset);
   RUN_TEST(test_day_sick_goes_to_grandma_and_call_home);
+  RUN_TEST(test_school_quarter_speed_and_home_early);
   RUN_TEST(test_night_sleep_pauses_world);
   RUN_TEST(test_night_wake_on_action);
   RUN_TEST(test_night_off_is_normal);

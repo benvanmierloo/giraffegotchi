@@ -151,12 +151,24 @@ static const char* PHASE_NAME[8] = {
   "NIGHT", "DAWN", "SUNRISE", "MORNING", "DAY", "AFTERNOON", "SUNSET", "DUSK"};
 
 #ifdef DEBUG_KEYS
-static int s_dbgNight = -1;   // DEBUG_KEYS: -1 follow the clock, 0 force day ('D'), 1 force night
+static int s_dbgNight  = -1;  // DEBUG_KEYS: -1 follow the clock, 0 force day ('D'), 1 force night
+static int s_dbgSchool = -1;  // DEBUG_KEYS: -1 follow the clock, 1 force school ('S' toggles 1/0)
 #endif
+
+// Feed the wall-clock school window to the pet (D5). Without a known clock there
+// is no school (D7). DEBUG_KEYS overrides win either way.
+static void feedSchool(bool synced, int wday, int nowMin) {
+  bool school = synced && care::inSchool(s_schedule, wday, nowMin);
+#ifdef DEBUG_KEYS
+  if (s_dbgSchool >= 0) school = s_dbgSchool == 1;
+#endif
+  pet.setSchool(school);
+}
 
 // Recompute the phase from the clock; on a change restyle + repaint the scene.
 static void updateDayNight(bool force) {
   if (!s_timeSynced) {
+    feedSchool(false, 0, 0);
     if (force) { setSkyPhase(PHASE_DAY); setCelestial(288, 52, true); }
     return;
   }
@@ -179,6 +191,7 @@ static void updateDayNight(bool force) {
 #else
   pet.setNight(isNight);
 #endif
+  feedSchool(true, ti.tm_wday, nowMin);
 
   int cx, cy; bool isSun;
   celestialPos(nowMin, s_riseMin, s_setMin, cx, cy, isSun);
@@ -195,11 +208,14 @@ static void updateDayNight(bool force) {
 }
 
 // One-line care-state trace ([care]) for serial captures and the DEBUG_KEYS 'i' key.
+static const char* PRESENCE_NAME[3] = {"home", "school", "grandma"};
+static const char* EMO_NAME[] = {"happy", "hungry", "sad", "excited", "sleepy", "sick", "reading",
+                                 "thirsty", "bored", "dirty", "grumpy"};
 static void logCare(const char* tag) {
   const CareState c = pet.state();
-  Serial.printf("[care] %s H%u T%u F%u C%u poop%u weight%u sick%u away%u cares%u zero%um sick%um\n", tag,
-                c.hunger, c.thirst, c.fun, c.hygiene, c.poop, c.weight, c.sick, c.away, c.sickCares,
-                c.zeroMin, c.sickMin);
+  Serial.printf("[care] %s H%u T%u F%u C%u poop%u weight%u sick%u away%u cares%u zero%um sick%um at=%s emo=%s\n",
+                tag, c.hunger, c.thirst, c.fun, c.hygiene, c.poop, c.weight, c.sick, c.away, c.sickCares,
+                c.zeroMin, c.sickMin, PRESENCE_NAME[(int)pet.presence()], EMO_NAME[(int)pet.emotion()]);
 }
 
 static void startEat(uint32_t now, int kind) {
@@ -617,7 +633,10 @@ static void applyContext() {
     }
   }
   s_ctx = want;
-  const TextId status = pet.presence() == Presence::Grandma ? TextId::MsgGrandma : TextId::Count;
+  const Presence at = pet.presence();
+  const TextId status = at == Presence::Grandma ? TextId::MsgGrandma
+                      : at == Presence::School  ? TextId::MsgSchool
+                                                : TextId::Count;
   if ((int)status != statusShown) { statusShown = (int)status; ui::setStatus(status); }
 }
 
@@ -795,6 +814,11 @@ void loop() {
       else if (c == 'm') { pet.medicine(); logCare("medicine"); }
       else if (c == 'x' && homeNow) { pet.snack(); startEat(now, (int)Consume::Apple); logCare("snack"); }
       else if (c == 'D') { s_dbgNight = 0; pet.setNight(false); Serial.println("[care] forced day"); }
+      else if (c == 'S') {                    // toggle forced school (weekday school time)
+        s_dbgSchool = s_dbgSchool == 1 ? 0 : 1;
+        feedSchool(s_timeSynced, 0, 0);
+        logCare(s_dbgSchool == 1 ? "forced school" : "forced no school");
+      }
       else if (c == 'f' && homeNow) { pet.meal();  startEat(now, (int)Consume::Apple); }
       else if (c == 'd' && homeNow) { pet.drink(); startEat(now, (int)Consume::Water); }
       else if (c == 'p' && homeNow) { pet.play();  startPlay(now); }
