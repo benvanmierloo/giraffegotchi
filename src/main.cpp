@@ -408,11 +408,12 @@ static void applySpeciesSwap(int idx) {
   s_kickPose = -1;
 
   // 2. keep the CURRENT animal's care state and switch species
-  save::captureActive(pet, s_dead);
+  save::captureActive(pet);
   setActiveSpecies(idx);
 
   // 3. the NEW animal's own care state, sprites and anim state
-  save::loadActive(pet, s_dead);
+  save::loadActive(pet);
+  s_dead = false;                     // the prank death is RAM-only now (removed with the prank, group 6)
   anim::onSpeciesChanged();
   showBall(false); showKite(false, 0); tickClean(millis());
   s_ballOk = false;                   // reloaded for the new species when a kick starts
@@ -426,7 +427,7 @@ static void applySpeciesSwap(int idx) {
   ui::onSpeciesChanged();
   lastStats[0] = lastStats[1] = lastStats[2] = lastStats[3] = 255;   // meters + poop refresh this frame
   lastPoop = 255;
-  save::writeNow(pet, s_dead);
+  save::writeNow(pet);
   Serial.printf("[swap] now %s\n", activeSpecies().name);
   logHeap("swap");
 }
@@ -594,7 +595,7 @@ static void die() {
   eat.active = play_.active = cln.active = slp.active = dream.active = false;
   play_.nbx = play_.nby = -999;
   sprite::decodePose(s_pose, "dead");
-  save::writeNow(pet, s_dead);
+  save::writeNow(pet);
   Serial.println("[prank] the pet has perished — mash the book to revive");
 }
 
@@ -604,7 +605,7 @@ static void revive() {
   updateGiraffe(pet.emotion());
   lastStats[0] = lastStats[1] = lastStats[2] = lastStats[3] = 255;
   lastPoop = 255;
-  save::writeNow(pet, s_dead);
+  save::writeNow(pet);
   Serial.println("[prank] revived — good as new");
 }
 
@@ -686,7 +687,7 @@ void setup() {
   // Filesystem + persisted state: save::restore sets the ACTIVE species.
   if (!LittleFS.begin()) Serial.println("LittleFS mount failed — run 'bun uploadfs'");
   save::begin();
-  save::restore(pet, s_dead);
+  save::restore(pet);   // v2 (or a one-time v1 migration); the prank's s_dead is not saved
 
   // Object tree, back to front: scene, pet, foreground, controls; picker on top.
   lv_obj_t* scr = lv_screen_active();
@@ -905,7 +906,7 @@ void loop() {
     save::markDirty();
   }
 
-  save::tick(now, pet, s_dead);   // persist on change, throttled (≤ once / 5 s)
+  save::tick(now, pet);   // persist on change, throttled (≤ once / 5 s)
 
   lv_timer_handler();             // input (button events) + render what changed
 

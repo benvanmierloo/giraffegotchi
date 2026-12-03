@@ -3,17 +3,43 @@
 #include "../species/registry.h"
 #include <Arduino.h>
 #include <Preferences.h>
+#include <string.h>
 
 // Per-species care state (survives power loss). One block per animal + the active
-// id, versioned by SAVE_MAGIC. Restore is as-is — a power cut doesn't age the pet.
+// id + last-seen, versioned by SAVE_MAGIC. Restore is as-is — catch-up for the
+// time the device was off is a separate, capped step (kind-care-rules D8).
 namespace {
-  struct CareBlock { uint8_t hu, th, fn, hy, poop, dead; };
-  const int     MAX_SP = 8;                 // fixed capacity (registry has fewer)
-  struct PetSave { uint8_t magic; uint8_t activeIdx; CareBlock sp[MAX_SP]; };
-  const uint8_t SAVE_MAGIC = 0x69;          // bump on layout change (was 0x68 single-block)
+  const int MAX_SP = 8;                     // fixed capacity (registry has fewer)
+
+  // --- v1 (magic 0x69): read only, for the one-time migration ---
+  struct CareBlockV1 { uint8_t hu, th, fn, hy, poop, dead; };
+  struct PetSaveV1   { uint8_t magic; uint8_t activeIdx; CareBlockV1 sp[MAX_SP]; };
+  const uint8_t SAVE_MAGIC_V1 = 0x69;
+  static_assert(sizeof(PetSaveV1) == 50, "v1 layout is fixed (on-device saves)");
+
+  // --- v2 (magic 0x6A): current ---
+  enum : uint8_t { F_SICK = 1 << 0, F_AWAY = 1 << 1, F_TUCKED = 1 << 2, F_MISSED_BED = 1 << 3 };
+  struct CareBlockV2 {
+    uint8_t  hu, th, fn, hy, poop;
+    uint8_t  weight;
+    uint8_t  flags;                         // F_SICK | F_AWAY | F_TUCKED | F_MISSED_BED
+    uint8_t  sickCares;                     // 0..2
+    uint16_t zeroMin;                       // sick-onset timer, minutes (<= 120)
+    uint16_t sickMin;                       // time sick, minutes (<= 1440)
+  };
+  struct PetSaveV2 {
+    uint8_t  magic;
+    uint8_t  activeIdx;
+    uint8_t  pad[2];
+    uint32_t lastSeenUtc;                   // 0 = unknown
+    CareBlockV2 sp[MAX_SP];
+  };
+  const uint8_t SAVE_MAGIC = 0x6A;          // bump on layout change (was 0x69 v1, 0x68 single-block)
+  static_assert(sizeof(CareBlockV2) == 12, "v2 care block is 12 bytes");
+  static_assert(sizeof(PetSaveV2) == 104, "v2 blob is 104 bytes");
 
   Preferences prefs;
-  PetSave  s_blob;
+  PetSaveV2 s_blob;
   bool     s_dirty    = false;
   uint32_t s_lastSave = 0;
 
@@ -21,42 +47,115 @@ namespace {
     const int i = activeSpeciesIndex();
     return (i >= 0 && i < MAX_SP) ? i : 0;
   }
+  CareBlockV2 fullBlock() {                 // never-visited animal = full, weight at start
+    CareBlockV2 b = {100, 100, 100, 100, 0, Pet::WEIGHT_START, 0, 0, 0, 0};
+    return b;
+  }
   void freshBlob() {
+    memset(&s_blob, 0, sizeof(s_blob));
     s_blob.magic = SAVE_MAGIC;
-    for (int i = 0; i < MAX_SP; i++) s_blob.sp[i] = {100, 100, 100, 100, 0, 0};  // never-visited = full
-    s_blob.activeIdx = activeSpeciesIndex();   // compile-time default on first boot
+    for (int i = 0; i < MAX_SP; i++) s_blob.sp[i] = fullBlock();
+    s_blob.activeIdx   = activeSpeciesIndex();   // compile-time default on first boot
+    s_blob.lastSeenUtc = 0;
+  }
+  const char* slotName(int i) { return i < speciesCount() ? speciesAt(i).name : "-"; }
+
+  CareState toState(const CareBlockV2& b) {
+    CareState s;
+    s.hunger = b.hu; s.thirst = b.th; s.fun = b.fn; s.hygiene = b.hy; s.poop = b.poop;
+    s.weight        = b.weight;
+    s.sick          = b.flags & F_SICK;
+    s.away          = b.flags & F_AWAY;
+    s.tucked        = b.flags & F_TUCKED;
+    s.missedBedtime = b.flags & F_MISSED_BED;
+    s.sickCares     = b.sickCares;
+    s.zeroMin       = b.zeroMin;
+    s.sickMin       = b.sickMin;
+    return s;
+  }
+  CareBlockV2 fromState(const CareState& s) {
+    CareBlockV2 b;
+    b.hu = s.hunger; b.th = s.thirst; b.fn = s.fun; b.hy = s.hygiene; b.poop = s.poop;
+    b.weight    = s.weight;
+    b.flags     = (s.sick ? F_SICK : 0) | (s.away ? F_AWAY : 0) |
+                  (s.tucked ? F_TUCKED : 0) | (s.missedBedtime ? F_MISSED_BED : 0);
+    b.sickCares = s.sickCares;
+    b.zeroMin   = s.zeroMin;
+    b.sickMin   = s.sickMin;
+    return b;
+  }
+
+  void logBlock(const char* tag, int i, const CareBlockV2& b) {
+    Serial.printf("[save] %s %d %s H%u T%u F%u C%u poop%u w%u sick%u away%u tucked%u missed%u cares%u zero%u sickmin%u\n",
+                  tag, i, slotName(i), b.hu, b.th, b.fn, b.hy, b.poop, b.weight,
+                  !!(b.flags & F_SICK), !!(b.flags & F_AWAY), !!(b.flags & F_TUCKED),
+                  !!(b.flags & F_MISSED_BED), b.sickCares, b.zeroMin, b.sickMin);
+  }
+
+  // v1 -> v2, per animal: needs + poop copied, weight 20, sick/timers/bedtime 0,
+  // dead -> away (at grandma's), last-seen unknown.
+  void migrateV1(const PetSaveV1& v1) {
+    freshBlob();
+    s_blob.activeIdx = v1.activeIdx;
+    for (int i = 0; i < MAX_SP; i++) {
+      const CareBlockV1& o = v1.sp[i];
+      CareBlockV2 b = fullBlock();
+      b.hu = o.hu; b.th = o.th; b.fn = o.fn; b.hy = o.hy; b.poop = o.poop;
+      if (o.dead) b.flags |= F_AWAY;
+      s_blob.sp[i] = b;
+      if (i < speciesCount())
+        Serial.printf("[save] v1 %d %s H%u T%u F%u C%u poop%u dead%u\n",
+                      i, slotName(i), o.hu, o.th, o.fn, o.hy, o.poop, o.dead);
+    }
   }
 }
 
 void save::begin() { prefs.begin("giraffe", false); }   // NVS namespace
 
-void save::loadActive(Pet& pet, bool& dead) {
-  const CareBlock& b = s_blob.sp[activeSlot()];
-  pet.load(b.hu, b.th, b.fn, b.hy, b.poop);
-  dead = b.dead != 0;
+void save::loadActive(Pet& pet) {
+  pet.restore(toState(s_blob.sp[activeSlot()]));
 }
 
-void save::captureActive(const Pet& pet, bool dead) {
-  s_blob.sp[activeSlot()] = { pet.hunger(), pet.thirst(), pet.fun(),
-                              pet.hygiene(), pet.poopCount(), (uint8_t)dead };
+void save::captureActive(const Pet& pet) {
+  s_blob.sp[activeSlot()] = fromState(pet.state());
 }
 
-void save::restore(Pet& pet, bool& dead) {
-  const bool valid = prefs.getBytes("pet", &s_blob, sizeof(s_blob)) == sizeof(s_blob)
-                     && s_blob.magic == SAVE_MAGIC;
-  if (!valid) freshBlob();                    // no/stale save -> fresh (no boot-loop)
+void save::restore(Pet& pet) {
+  // Dispatch on the stored size + magic. Preferences::getBytes returns 0 when the
+  // stored blob is larger than the buffer, so read into one big enough for both.
+  union { PetSaveV1 v1; PetSaveV2 v2; uint8_t raw[sizeof(PetSaveV2)]; } buf;
+  const size_t len = prefs.getBytesLength("pet");
+  const size_t got = (len > 0 && len <= sizeof(buf)) ? prefs.getBytes("pet", &buf, sizeof(buf)) : 0;
+
+  bool migrated = false;
+  if (got == sizeof(PetSaveV2) && buf.v2.magic == SAVE_MAGIC) {
+    s_blob = buf.v2;
+    Serial.printf("[save] v2 load (last-seen %lu)\n", (unsigned long)s_blob.lastSeenUtc);
+  } else if (got == sizeof(PetSaveV1) && buf.v1.magic == SAVE_MAGIC_V1) {
+    migrateV1(buf.v1);
+    migrated = true;
+  } else {
+    Serial.printf("[save] no valid save (len %u) -> fresh\n", (unsigned)len);
+    freshBlob();                              // no/stale save -> fresh (no boot-loop)
+  }
 
   int idx = s_blob.activeIdx;
   if (idx < 0 || idx >= speciesCount()) idx = 0;   // unknown id -> default species (NFR7)
   setActiveSpecies(idx);
-  loadActive(pet, dead);
-  Serial.printf("[save] active=%s H%u T%u F%u C%u poop%u dead%u\n",
+  s_blob.activeIdx = idx;
+  if (migrated) {
+    prefs.putBytes("pet", &s_blob, sizeof(s_blob));   // write v2 now: the migration runs once
+    Serial.println("[save] migrated v1\xE2\x86\x92v2");
+  }
+  for (int i = 0; i < speciesCount() && i < MAX_SP; i++) logBlock(migrated ? "v2<-v1" : "v2", i, s_blob.sp[i]);
+  loadActive(pet);
+  Serial.printf("[save] active=%s H%u T%u F%u C%u poop%u w%u\n",
                 activeSpecies().name, pet.hunger(), pet.thirst(), pet.fun(),
-                pet.hygiene(), pet.poopCount(), dead);
+                pet.hygiene(), pet.poopCount(), pet.weight());
 }
 
-void save::writeNow(const Pet& pet, bool dead) {
-  captureActive(pet, dead);
+void save::writeNow(const Pet& pet) {
+  captureActive(pet);
   s_blob.activeIdx = activeSpeciesIndex();
   prefs.putBytes("pet", &s_blob, sizeof(s_blob));
 }
@@ -64,9 +163,9 @@ void save::writeNow(const Pet& pet, bool dead) {
 void save::markDirty() { s_dirty = true; }
 
 // Persist on change, throttled to spare the flash (<= once / 5 s).
-void save::tick(uint32_t now, const Pet& pet, bool dead) {
+void save::tick(uint32_t now, const Pet& pet) {
   if (s_dirty && now - s_lastSave >= 5000) {
-    writeNow(pet, dead);
+    writeNow(pet);
     s_lastSave = now;
     s_dirty    = false;
   }

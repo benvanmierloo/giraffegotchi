@@ -12,6 +12,21 @@ enum class Emotion {
 // Care stats, all 0..100. Order is the emotion tie-break order (earlier wins).
 enum class StatId : uint8_t { Hunger, Thirst, Fun, Hygiene };
 
+// Everything saved per animal (kind-care-rules D8). A POD mirror of the save
+// block; Pet::restore() clamps it, so corrupt NVS can't produce bad state.
+struct CareState {
+  uint8_t  hunger, thirst, fun, hygiene;  // 0..100
+  uint8_t  poop;                          // 0..MAX_POOP
+  uint8_t  weight;                        // WEIGHT_MIN..WEIGHT_MAX
+  bool     sick;                          // latched sickness
+  bool     away;                          // at grandma's
+  bool     tucked;                        // tucked in tonight
+  bool     missedBedtime;                 // grumpy morning pending
+  uint8_t  sickCares;                     // care actions toward recovery, 0..CURE_CARE_ACTIONS
+  uint16_t zeroMin;                       // sick-onset timer, minutes (<= ZERO_MIN_MAX)
+  uint16_t sickMin;                       // time sick, minutes (<= SICK_MIN_MAX)
+};
+
 class Pet {
 public:
   static constexpr uint8_t  STAT_COUNT         = 4;
@@ -34,11 +49,22 @@ public:
   static constexpr uint32_t POOP_INTERVAL_MS   = 900000; // 15 min => ~15 Hygiene/15min, on par with the 1/min decay
   static constexpr uint8_t  POOP_SPAWN_PENALTY = 15;    // Hygiene lost when a poop appears
 
+  static constexpr uint8_t  WEIGHT_MIN         = 10;    // weight is bounded and never punishes
+  static constexpr uint8_t  WEIGHT_MAX         = 40;
+  static constexpr uint8_t  WEIGHT_START       = 20;
+  static constexpr uint8_t  CURE_CARE_ACTIONS  = 2;     // care actions that cure a sick pet
+  static constexpr uint16_t ZERO_MIN_MAX       = 120;   // saved sick-onset timer cap (2 h)
+  static constexpr uint16_t SICK_MIN_MAX       = 1440;  // saved time-sick cap (24 h)
+
   Pet() = default;
   explicit Pet(uint8_t hunger, uint8_t thirst = 100, uint8_t fun = 100, uint8_t hygiene = 100);
 
-  // Restore persisted state (from NVS after a power loss). Values are clamped
-  // so corrupt saved data can't produce out-of-range stats.
+  // Saved per-animal state (D8). restore() clamps every field and touches only
+  // these fields: wall-clock inputs (night, ...) survive a species swap.
+  CareState state() const;
+  void restore(const CareState& s);
+
+  // Thin wrapper over restore(): sets needs + poop, keeps every other field.
   void load(uint8_t hunger, uint8_t thirst, uint8_t fun, uint8_t hygiene, uint8_t poop);
 
   uint8_t hunger()    const { return stats_[int(StatId::Hunger)];  }
@@ -46,6 +72,7 @@ public:
   uint8_t fun()       const { return stats_[int(StatId::Fun)];     }
   uint8_t hygiene()   const { return stats_[int(StatId::Hygiene)]; }
   uint8_t poopCount() const { return poop_; }
+  uint8_t weight()    const { return weight_; }
 
   // Current emotion, resolved by priority (see implementation).
   Emotion emotion() const;
@@ -78,4 +105,15 @@ private:
   uint32_t sinceRead_ = READING_MS; // ms since last read
   uint32_t sickTimer_ = 0;          // ms hunger or hygiene has been continuously 0
   bool     nightMode_ = false;      // set by main; true during the night window
+
+  // Saved care state (D8). Stored + round-tripped now; the rules that drive
+  // them (weight, lasting sickness, grandma, bedtime) arrive in later stories.
+  uint8_t  weight_        = WEIGHT_START;
+  bool     sick_          = false;
+  bool     away_          = false;
+  bool     tucked_        = false;
+  bool     missedBedtime_ = false;
+  uint8_t  sickCares_     = 0;
+  uint32_t zeroMs_        = 0;      // world ms with hunger or hygiene at 0 (sick onset)
+  uint32_t sickMs_        = 0;      // world ms spent sick
 };

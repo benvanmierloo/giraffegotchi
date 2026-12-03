@@ -11,12 +11,43 @@ Pet::Pet(uint8_t hunger, uint8_t thirst, uint8_t fun, uint8_t hygiene) {
   stats_[int(StatId::Hygiene)] = hygiene;
 }
 
+static uint8_t clampU8(uint8_t v, uint8_t lo, uint8_t hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+CareState Pet::state() const {
+  CareState s;
+  s.hunger = hunger(); s.thirst = thirst(); s.fun = fun(); s.hygiene = hygiene();
+  s.poop          = poop_;
+  s.weight        = weight_;
+  s.sick          = sick_;
+  s.away          = away_;
+  s.tucked        = tucked_;
+  s.missedBedtime = missedBedtime_;
+  s.sickCares     = sickCares_;
+  s.zeroMin       = (uint16_t)(zeroMs_ / 60000);
+  s.sickMin       = (uint16_t)(sickMs_ / 60000);
+  return s;
+}
+
+void Pet::restore(const CareState& s) {
+  stats_[int(StatId::Hunger)]  = clampU8(s.hunger,  0, 100);
+  stats_[int(StatId::Thirst)]  = clampU8(s.thirst,  0, 100);
+  stats_[int(StatId::Fun)]     = clampU8(s.fun,     0, 100);
+  stats_[int(StatId::Hygiene)] = clampU8(s.hygiene, 0, 100);
+  poop_          = clampU8(s.poop, 0, MAX_POOP);
+  weight_        = clampU8(s.weight, WEIGHT_MIN, WEIGHT_MAX);
+  sick_          = s.sick;
+  away_          = s.away;
+  tucked_        = s.tucked;
+  missedBedtime_ = s.missedBedtime;
+  sickCares_     = clampU8(s.sickCares, 0, CURE_CARE_ACTIONS);
+  zeroMs_        = (uint32_t)(s.zeroMin > ZERO_MIN_MAX ? ZERO_MIN_MAX : s.zeroMin) * 60000;
+  sickMs_        = (uint32_t)(s.sickMin > SICK_MIN_MAX ? SICK_MIN_MAX : s.sickMin) * 60000;
+}
+
 void Pet::load(uint8_t hunger, uint8_t thirst, uint8_t fun, uint8_t hygiene, uint8_t poop) {
-  stats_[int(StatId::Hunger)]  = hunger  > 100 ? 100 : hunger;
-  stats_[int(StatId::Thirst)]  = thirst  > 100 ? 100 : thirst;
-  stats_[int(StatId::Fun)]     = fun     > 100 ? 100 : fun;
-  stats_[int(StatId::Hygiene)] = hygiene > 100 ? 100 : hygiene;
-  poop_ = poop > MAX_POOP ? MAX_POOP : poop;
+  CareState s = state();
+  s.hunger = hunger; s.thirst = thirst; s.fun = fun; s.hygiene = hygiene; s.poop = poop;
+  restore(s);
 }
 
 void Pet::add(StatId s, uint8_t amount) {

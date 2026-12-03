@@ -1,19 +1,20 @@
 #pragma once
 #include <stdint.h>
 
-// NVS persistence (AD-8). Versioned fixed struct holding a PER-SPECIES care block
-// (stats + poop + prank-death) for every animal plus the active-species id, so
-// each animal keeps its own life across swaps and power loss (FR12). Throttled to
-// <= once / 5 s, restore-as-is (no decay advance).
+// NVS persistence (AD-8, kind-care-rules D8). Versioned fixed struct holding a
+// PER-SPECIES care block (needs, poop, weight, sick/away/bedtime flags, sick
+// timers) for every animal, plus the active-species id and a last-seen time.
+// Each animal keeps its own life across swaps and power loss (FR12). Throttled
+// to <= once / 5 s, restore-as-is. A v1 save (magic 0x69) is migrated once.
 
 class Pet;
 
 namespace save {
   void begin();                                       // open the NVS namespace
-  void restore(Pet& pet, bool& dead);                 // load blob, set active species, load its block
-  void captureActive(const Pet& pet, bool dead);      // store the active species' block (call before a swap)
-  void loadActive(Pet& pet, bool& dead);              // load the active species' block into pet (after a swap)
-  void writeNow(const Pet& pet, bool dead);           // capture active + persist immediately
+  void restore(Pet& pet);                             // load/migrate blob, set active species, load its block
+  void captureActive(const Pet& pet);                 // store the active species' block (call before a swap)
+  void loadActive(Pet& pet);                          // load the active species' block into pet (after a swap)
+  void writeNow(const Pet& pet);                      // capture active + persist immediately
   void markDirty();                                   // note state changed since last write
-  void tick(uint32_t now, const Pet& pet, bool dead); // throttled write (<= once / 5 s, only when dirty)
+  void tick(uint32_t now, const Pet& pet);            // throttled write (<= once / 5 s, only when dirty)
 }

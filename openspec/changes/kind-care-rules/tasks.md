@@ -32,15 +32,15 @@ Each numbered group is one story: implement it, run `bun native`, `bun upload`, 
 
 ## 2. Save v2 + migration (all new fields at once)
 
-- [ ] 2.1 In `src/pet.{h,cpp}`, add the `CareState` POD (needs, poop, weight, sick, away, tucked, missedBedtime, sickCares, zeroMin, sickMin). Add `Pet::state()` / `Pet::restore(const CareState&)` with clamping, and keep `load(...)` as a wrapper. Verify that the existing `test_load_*` tests pass in `bun native`.
-- [ ] 2.2 Rewrite `src/io/save.{h,cpp}` to the D8 layout:
+- [x] 2.1 In `src/pet.{h,cpp}`, add the `CareState` POD (needs, poop, weight, sick, away, tucked, missedBedtime, sickCares, zeroMin, sickMin). Add `Pet::state()` / `Pet::restore(const CareState&)` with clamping, and keep `load(...)` as a wrapper. Verify that the existing `test_load_*` tests pass in `bun native`.
+- [x] 2.2 Rewrite `src/io/save.{h,cpp}` to the D8 layout:
   - `CareBlockV2` and `PetSaveV2`, magic 0x6A, 104 bytes, with a `lastSeenUtc` field;
   - restore dispatches on `getBytesLength("pet")` plus the magic;
   - migrate v1 (50 bytes, 0x69): copy needs and poop, weight 20, `dead` → away flag, last-seen 0;
   - write v2 immediately and log `[save] migrated v1→v2`.
 
   Keep the `captureActive` / `loadActive` / `writeNow` / `tick` signatures, minus the `dead` argument.
-- [ ] 2.3 Verify on the device: flash over the current v1 save, and check that serial shows the migration and each animal's saved needs and poop. Reboot and check that `[save]` shows the v2 load with the same values.
+- [x] 2.3 Verify on the device: flash over the current v1 save, and check that serial shows the migration and each animal's saved needs and poop. Reboot and check that `[save]` shows the v2 load with the same values.
 
 ## 3. Slow needs + poop that counts at the cap
 

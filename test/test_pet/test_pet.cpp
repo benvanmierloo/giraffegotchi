@@ -256,6 +256,26 @@ void test_load_clamps_corrupt(void) {
   TEST_ASSERT_EQUAL_UINT8(Pet::MAX_POOP, p.poopCount());
 }
 
+void test_state_round_trip_and_clamp(void) {
+  Pet p;
+  CareState s = p.state();
+  TEST_ASSERT_EQUAL_UINT8(Pet::WEIGHT_START, s.weight);
+  s.hunger = 40; s.poop = 2; s.weight = 33; s.away = true; s.sickCares = 1; s.sickMin = 90;
+  p.restore(s);
+  const CareState r = p.state();
+  TEST_ASSERT_EQUAL_UINT8(40, r.hunger);
+  TEST_ASSERT_EQUAL_UINT8(33, r.weight);
+  TEST_ASSERT_TRUE(r.away);
+  TEST_ASSERT_EQUAL_UINT16(90, r.sickMin);
+  p.load(10, 10, 10, 10, 0);                 // load() keeps the non-need fields
+  TEST_ASSERT_TRUE(p.state().away);
+  s.weight = 0; s.sickCares = 9; s.sickMin = 60000;   // corrupt NVS
+  p.restore(s);
+  TEST_ASSERT_EQUAL_UINT8(Pet::WEIGHT_MIN, p.weight());
+  TEST_ASSERT_EQUAL_UINT8(Pet::CURE_CARE_ACTIONS, p.state().sickCares);
+  TEST_ASSERT_EQUAL_UINT16(Pet::SICK_MIN_MAX, p.state().sickMin);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_decay_tick);
@@ -295,5 +315,6 @@ int main(int, char**) {
   RUN_TEST(test_night_off_is_normal);
   RUN_TEST(test_load_restores_state);
   RUN_TEST(test_load_clamps_corrupt);
+  RUN_TEST(test_state_round_trip_and_clamp);
   return UNITY_END();
 }
