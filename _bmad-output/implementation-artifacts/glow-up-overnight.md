@@ -13,7 +13,7 @@ Nobody saw the screen or touched it. Touch/visual checks are listed under "Morni
 
 | Change | Status | Last commit | Notes |
 |---|---|---|---|
-| kind-care-rules | groups 1, 1b, 2 done (3-10 pending) | see `git log` | v1→v2 save migrated on the board, all 6 animals' stats kept (verified vs an NVS dump); `bun native` 50 tests; fw 1.34 MB (DEBUG_KEYS) / 2 MB; setup done free≈81.0 KB largest 19.4 KB (baseline 81.1/19.4) |
+| kind-care-rules | groups 1, 1b, 2 done (3-10 pending) | 9d86b5c | v1→v2 save migrated on the board, all 6 animals' stats kept (verified vs an NVS dump); `bun native` 50 tests; fw 1.34 MB (DEBUG_KEYS) / 2 MB; setup done free≈81.0 KB largest 19.4 KB (baseline 81.1/19.4) |
 
 ## Open questions for the user
 
