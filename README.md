@@ -32,7 +32,7 @@ Tap five buttons to keep your pet happy. Its mood is driven by four care meters,
 
 ### Quality-of-life
 - **Save state** per animal (stats + poop + the prank-death flag) in NVS.
-- **Auto-dim** backlight after 5 min idle. **180° mountable** (display + touch flipped in firmware).
+- **Auto-dim** backlight after 5 min idle.
 
 ### Easter egg 🥚
 Mash the care buttons fast and the pet "dies" (a prank — survives a power cycle). Mash **BOOK** fast to revive.
@@ -65,10 +65,8 @@ Requires [PlatformIO](https://platformio.org/) (`pio`) and, for the art pipeline
 | `bun setup` | one-time: create `.venv` + install Pillow + numpy (art pipeline) |
 | `bun compile` | build firmware |
 | `bun upload` | flash firmware |
-| `bun upload:flipped` | flash firmware for a screen mounted 180° from the default |
 | `bun uploadfs` | flash sprites (`data/`) to LittleFS |
 | `bun flash` | firmware **+** sprites |
-| `bun flash:flipped` | firmware **+** sprites, flipped orientation |
 | `bun native` | run the pet-logic unit tests (43, host-native) |
 | `bun monitor` | serial monitor |
 | `bun run cleanart <name>` | clean raw source art in `img/<name>/` (bg-remove + align frames) |
@@ -77,7 +75,7 @@ Requires [PlatformIO](https://platformio.org/) (`pio`) and, for the art pipeline
 
 Rule of thumb: **`bun upload`** for code-only changes; **`bun flash`** (or add `bun uploadfs`) whenever sprites in `data/` changed. Raw equivalents are plain `pio run -e esp32dev -t <target>`.
 
-**Screen orientation:** the same firmware ships two ways, exactly 180° apart. Default (`bun upload`) is upright; `bun upload:flipped` is for a unit turned the other way (`esp32dev_flipped` env, `SCREEN_FLIPPED` flag — flips display rotation + touch). If one command comes out upside-down on a given board, use the other.
+**Partitions / orientation:** the firmware is upright only. It uses the stock `no_ota.csv` table (2 MB app, 1.875 MB LittleFS, no OTA — the renderer is LVGL 9.6, built at `-O2`), so the **first flash after the repartition must be `bun flash`** (firmware + sprites; NVS saves survive).
 
 ## Art pipeline
 
@@ -149,7 +147,7 @@ To add one, say a flamingo:
 1. **Generate art** → use [`docs/PET_PROMPT.md`](docs/PET_PROMPT.md): fill its two `{{...}}` slots (animal + look) and paste it into ChatGPT to produce the 19 poses (`happy`, `happy2`, `hungry`, `sad`, `excited`, `sleepy`, `sick`, `reading`, `thirsty`, `bored`, `dirty`, `dead`, `blink`, `ears_up`, `ears_down`, `tail_left`, plus any signature-move poses), the `icon`, and an optional `food` item. Save them into `img/flamingo/` (props/food under `img/flamingo/objects/`).
 2. **Clean** → `bun run cleanart flamingo` (bg-remove + align frames; originals backed up to `img/flamingo/.backups/`, revert with `bun run cleanart:revert flamingo`).
 3. **Prep** → `bun prep flamingo` (keys + aligns + reports budget) → `data/flamingo/`.
-4. **Descriptor** → add `src/species/flamingo.cpp`: a `Species` (name, `displayName`, `assetFolder`, `geom`, `anchors`, `caps`, `anims`, `biome`, optional `food`, `icon`) plus its `AnimSet` and a `Biome`. Copy `groundhog.cpp` and edit the values — geometry `W/H/X/Y`, anchor points, the pose-name frame lists, the 8-phase palette, grass/stars/fireflies, and (optional) tree hook.
+4. **Descriptor** → add `src/species/flamingo.cpp`: a `Species` (name, `displayName`, `assetFolder`, `geom`, `anchors`, `caps`, `anims`, `biome`, optional `food`, `icon`) plus its `AnimSet` and a `Biome`. Copy `groundhog.cpp` and edit the values — geometry `W/H/X/Y`, anchor points, the pose-name frame lists, the 8-phase palette, grass/stars/fireflies, and (optional) tree hook — `void (*)(DrawCtx& dc, int x, int baseY)` drawing with the `draw::` helpers (`fillRect`/`fillCircle`/`fillEllipse`/`fillTriangle`/`line`/`pixel` from `src/render/draw.h`; see `drawAcaciaTree` in `ui.cpp`). They cull against the clip area, but a custom draw still runs per redraw chunk, so keep it cheap.
 5. **Register** → add `extern const Species FLAMINGO;` and `&FLAMINGO` to the `SPECIES[]` list in `src/species/registry.cpp`.
 6. **Build + flash** → `bun native && bun flash`. Hold BOOK → the flamingo tile appears in the picker.
 
@@ -164,7 +162,7 @@ Layered, one-way dependencies (`main → {render, anim, species, core} → hardw
 | `src/pet.{h,cpp}` + `src/core/sky.{h,cpp}` | Hardware-free core logic: `pet` (meters/emotions/decay/sleep) + `sky` (solar/phase math). Unit-tested on `native`. |
 | `src/species/` | The `Species`/`AnimSpec`/`Biome` data types (`species.h`), the `registry`, and each animal as a data file (`giraffe.cpp`, `groundhog.cpp`). |
 | `src/anim/` | `engine` — the data-driven animation player (pose floor, idle tics, foreground composers, per-species food). |
-| `src/ui.{h,cpp}` (render layer) | Pixels: biome scene, sun/moon arc, compositing band, sprite decode, meters/buttons/picker primitives. |
+| `src/ui.{h,cpp}` (render layer) | Pixels: LVGL scene object tree (biome sky/ground/trees/grass, sun/moon, critters), meters/buttons, procedural art. With `src/render/{display,draw,sprite}`: LVGL flush over TFT_eSPI, `DrawCtx` draw helpers, PNG → RGB565A8 decode. |
 | `src/io/` → `save.{h,cpp}` | NVS persistence: per-species care blocks + active-species id. |
 | `src/main.cpp` | Orchestration: `setup`/`loop`, touch, WiFi/NTP, the active-species pointer + atomic swap, backlight. |
 | `test/` | Unity tests (`test_pet`, `test_sky`). |
@@ -175,6 +173,6 @@ Layered, one-way dependencies (`main → {render, anim, species, core} → hardw
 
 - [`docs/architecture.md`](docs/architecture.md) — the post-refactor architecture: modules, invariants, and the swappable-species design.
 - [`docs/development-guide.md`](docs/development-guide.md) — build/flash/test, the art pipeline, adding an animal.
-- [`docs/STATUS.md`](docs/STATUS.md) — rendering internals, the compositing band, display/transparency gotchas.
+- [`docs/STATUS.md`](docs/STATUS.md) — rendering internals, the LVGL object tree, display/transparency gotchas.
 - [`docs/PET_PROMPT.md`](docs/PET_PROMPT.md) — the ChatGPT prompt for generating a new animal's sprite set.
 - `_bmad-output/planning-artifacts/` — the architecture spine (AD-1..15) + the epic/story backlog the refactor was built from.

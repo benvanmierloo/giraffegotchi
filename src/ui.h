@@ -1,42 +1,32 @@
 #pragma once
-#include <TFT_eSPI.h>
+#include <lvgl.h>
 #include "pet.h"
-#include "core/sky.h"        // SkyPhase enum + pure solar/phase math (native-tested)
-#include "species/registry.h" // active-species descriptor (geometry accessors below)
-#include "render/compositor.h"  // compositor::Clip (scene layers)
+#include "core/sky.h"          // SkyPhase enum + pure solar/phase math (native-tested)
+#include "species/registry.h"  // active-species descriptor (geometry accessors below)
+#include "render/draw.h"       // DrawCtx + primitives
 
-// Savanna scene (RGB565). Sky above the horizon, golden ground below. The
-// giraffe sprites use a magenta key for the WHOLE background, so the runtime
-// sky/ground show through behind the giraffe — both are swapped live by the
-// day/night cycle (setSkyPhase). BG_COLOR aliases the sky for meter labels.
+// The scene is an LVGL object tree (design D4), created ONCE at boot and only
+// moved / shown / invalidated afterwards. Back to front (spec "Layered scene
+// order"): sky+ground+stars layer, sun/moon, trees layer, clouds, birds,
+// critters, poop, grass layer — then (created by main/anim) the pet image and
+// the foreground effects — then the controls.
+
+// Live sky/ground colours for the current phase, from the active biome palette.
 extern uint16_t SKY_COLOR;
 extern uint16_t GROUND_COLOR;
-#define BG_COLOR     SKY_COLOR
 
-// Render-side day/night state (SkyPhase + the pure math live in core/sky.h).
-void setSkyPhase(SkyPhase p);                      // apply the sky/ground colours
+void setSkyPhase(SkyPhase p);   // restyle from the biome palette + invalidate the scene
 SkyPhase currentSkyPhase();
+void setCelestial(int cx, int cy, bool isSun);   // sun/moon centre (moved in animateScenery)
 
-// setCelestial stores the sun/moon screen position (from celestialPos); the
-// scenery pass latches it + marks it dirty, the compositor draws it (L2, behind
-// clouds, trees and the pet).
-void setCelestial(int cx, int cy, bool isSun);
-
-// Active-species geometry (AD-11) — read from the descriptor at runtime, so a
-// swap re-sizes placement, buffers and seams together. These replace the old
-// compile-time GIRAFFE_* / HORIZON_Y / BAND_H constants; no giraffe geometry
-// literal remains in code. The pet box (spriteX/Y/W/H) is re-composited every
-// frame by the compositor (render/compositor). boxL/boxR are the sprite's x-edges.
+// Active-species geometry (AD-11) — read from the descriptor at runtime.
 inline int spriteW()  { return activeSpecies().geom.w; }
 inline int spriteH()  { return activeSpecies().geom.h; }
 inline int spriteX()  { return activeSpecies().geom.x; }
 inline int spriteY()  { return activeSpecies().geom.y; }
 inline int horizonY() { return activeSpecies().geom.horizonY; }
-inline int bandH()    { return activeSpecies().geom.h; }
-inline int boxL()     { return activeSpecies().geom.x; }
-inline int boxR()     { return activeSpecies().geom.x + activeSpecies().geom.w; }
 
-// Simple axis-aligned rect with a hit-test, used for the touch feed zone.
+// Simple axis-aligned rect with a hit-test.
 struct Rect {
   int16_t x, y, w, h;
   bool contains(int px, int py) const {
@@ -44,41 +34,32 @@ struct Rect {
   }
 };
 
-// Touch hit-zones (screen coords, landscape 320x240) — a row across the bottom.
-extern const Rect FEED_BTN;
-extern const Rect DRINK_BTN;
-extern const Rect PLAY_BTN;
-extern const Rect CLEAN_BTN;
-extern const Rect BOOK_BTN;
+namespace ui {
 
-// Scene: full composited repaint, and the legacy-eraser bridge (restoreBg renders
-// the rect through the compositor immediately — sky, props, movers AND the pet).
-void drawScene(TFT_eSPI& tft);
-void restoreBg(TFT_eSPI& tft, int x, int y, int w, int h);
-void uiSetPhase(uint32_t now);      // set the breeze phase before animateScenery
-void animateScenery(TFT_eSPI& tft); // advance grass/clouds/birds/sun/critters + mark dirty (draws nothing)
+// --- scene ---
+void buildScene(lv_obj_t* screen);   // sceneRoot + every layer/mover up to the grass
+lv_obj_t* sceneRoot();               // parent for the pet + foreground (hidden while the picker is up)
+void onSpeciesChanged();             // re-latch per-biome state + repaint (after a swap)
+void repaint();                      // invalidate the whole scene (phase change, swap)
+void setPhase(uint32_t now);         // breeze phase for grass/clouds/birds/critters
+void animateScenery();               // move movers / sway grass (LVGL redraws what changed)
+void setPoops(uint8_t count);
 
-// Compositor scene layers L0..L7 (sky/ground, stars, sun/moon, trees, clouds,
-// birds, critters, poop+grass) for one rect — registered with the compositor.
-void drawSceneLayers(TFT_eSPI& c, const compositor::Clip& k);
+// --- controls (D6) ---
+enum Btn { BTN_FEED, BTN_DRINK, BTN_PLAY, BTN_CLEAN, BTN_BOOK, BTN_COUNT };
+extern const Rect BOOK_HIT;          // BOOK's generous hit container (x256..320, y182..240)
+void buildControls(lv_obj_t* screen);
+lv_obj_t* button(Btn b);             // the clickable object (BOOK: its hit container)
+void setMeters(uint8_t hunger, uint8_t thirst, uint8_t fun, uint8_t hygiene);
 
-void drawGiraffe(TFT_eSPI& tft, Emotion emotion);
-bool renderGiraffeToBuffer(uint16_t* dst, Emotion emotion);  // decode into the active spriteW()*spriteH() buffer
-bool renderSpriteToBuffer(uint16_t* dst, const char* path, int w = -1);  // decode a w-wide sprite PNG by path (w<0 => active width)
-bool renderPoseToBuffer(uint16_t* dst, const char* pose, int w = -1);    // decode a pose sprite for the active species (w<0 => active width)
+}  // namespace ui
 
-// Top row of four care meters, and the bottom row of five action buttons.
-void drawMeters(TFT_eSPI& tft, uint8_t hunger, uint8_t thirst, uint8_t fun, uint8_t hygiene);
-void drawButtons(TFT_eSPI& tft);
-
-// Set the poop count (drawn by the compositor's poop layer; slots marked dirty).
-void drawPoops(TFT_eSPI& tft, uint8_t count);
-
-// Action-animation primitives.
-void drawFood(TFT_eSPI& tft, int x, int y, int r);              // eating: apple
-void drawDrink(TFT_eSPI& tft, int cx, int cy, int fillPct);     // drinking: glass of water
-void drawBall(TFT_eSPI& tft, int x, int y, int r);             // playing: bouncing ball
-void drawSparkle(TFT_eSPI& tft, int x, int y, int s, uint16_t color);  // cleaning: twinkle
-void drawButterfly(TFT_eSPI& c, int x, int y, bool flapOpen);  // play: fluttering butterfly
-void drawBubble(TFT_eSPI& c, int x, int y, int r);             // play: rising soap bubble
-void drawKite(TFT_eSPI& c, int x, int y, int tailPhase);       // play: swooping kite
+// --- procedural art shared by scene + foreground (screen coords, DrawCtx) ---
+void drawAcaciaTree(DrawCtx& dc, int x, int baseY);           // giraffe biome tree hook
+void drawApple(DrawCtx& dc, int x, int y, int r);              // eat fallback (species with no food sprite)
+void drawDrink(DrawCtx& dc, int cx, int cy, int fillPct);      // drink: glass of water
+void drawSparkle(DrawCtx& dc, int x, int y, int s, uint16_t color);
+void drawButterfly(DrawCtx& dc, int x, int y, bool flapOpen);
+void drawBubble(DrawCtx& dc, int x, int y, int r);
+void drawKite(DrawCtx& dc, int x, int y, int tailPhase);
+void drawZ(DrawCtx& dc, int x, int y, int s, uint16_t color);  // sleep Z, s = 1..3

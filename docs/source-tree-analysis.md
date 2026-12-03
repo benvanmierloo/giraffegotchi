@@ -13,7 +13,11 @@ giraffegotchi/
 │   ├── pet.{h,cpp}         # ★ CORE (pure): stats, decay, poop, emotions, night sleep, load.
 │   │                       #   No hardware includes → native-tested. (Left in place by the refactor.)
 │   ├── ui.{h,cpp}          #   RENDER: biome scene (palette/grass/trees/stars/critters), sun/moon
-│   │                       #   arc, compositing band, sprite decode, meters/buttons/picker prims
+│   │                       #   arc, meters/buttons, procedural art (LVGL object tree)
+│   ├── render/
+│   │   ├── display.{h,cpp} #   LVGL display over TFT_eSPI: 320x24 draw buffer + the only panel flush
+│   │   ├── draw.{h,cpp}    #   DrawCtx + clip-culling primitives (fillRect/Circle/Triangle/line…) + obj/show
+│   │   └── sprite.{h,cpp}  #   PNGdec -> RGB565A8 SpriteBuf decode (key -> alpha), picker opaque decode
 │   ├── core/
 │   │   └── sky.{h,cpp}     #   CORE (pure): solar/phase math — native-tested
 │   ├── species/
@@ -52,7 +56,7 @@ descriptor (`species/<animal>.cpp`); render/anim/main read the *active* one via 
 ## Entry points
 
 - **Firmware:** `main.cpp::setup()` → TFT/backlight init → LittleFS + `save::restore` (sets the
-  active species) → size pose buffer (max species) + band → WiFi/NTP → first paint → touch. Then
+  active species) → size pose buffer (max species) → WiFi/NTP → LVGL init + object tree → first paint → touch indev. Then
   `loop()` runs the frame loop (~10 ms/frame), applying any latched swap at the top.
 - **Tests:** `test_pet` / `test_sky` under `env:native` — no board (compiles `pet.cpp` + `core/sky.cpp`).
 - **Build hook:** `tools/load_env.py` (`pre:`) injects `.env` every build.

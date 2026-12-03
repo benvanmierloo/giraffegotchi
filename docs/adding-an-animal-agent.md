@@ -87,13 +87,13 @@ Copy `groundhog.cpp` (has food, no caps) or `giraffe.cpp` (has caps + tree hook)
 | `name` | lowercase internal id + registry key + asset folder + save id | must equal the `img/`/`data/` folder name |
 | `displayName` | the pet's given name in the picker | **ASK the human — never invent it** (see Step 0). e.g. `"frances"`, lowercase; separate from `name` |
 | `assetFolder` | LittleFS root, `"/<name>"` | leading slash |
-| `geom` | `{ w, h, x, y, horizonY }` — pose-buffer/band size + screen placement | check a prepped sprite's real size (`data/<name>/happy.png`); reuse giraffe's `{150,160,85,34,165}` if same footprint |
+| `geom` | `{ w, h, x, y, horizonY }` — pose-buffer size + screen placement | check a prepped sprite's real size (`data/<name>/happy.png`); reuse giraffe's `{150,160,85,34,165}` if same footprint |
 | `anchors` | mouth / food-drop / sleep-Z / daydream screen points | copy the reference, then **refine on device** — these are visual |
 | `caps` | OR of `Capability` flags for signature moves | only flags whose **art + code** exist: `CAP_KICK` needs `kick` poses; `CAP_KITE` needs the kite. Omit → that code never runs |
 | `anims` | `&<X>_ANIMS` (idle rotation + tics) | frame lists are pose-name arrays; sizes are per-species |
 | `biome` | `&<X>_BIOME` — REQUIRED, see below | build a real world, don't borrow one |
 | `food` | `&<X>_FOOD` — REQUIRED, see below | define one even if the sprite art lands later |
-| `icon` | picker tile sprite name | `"icon"` (null → scaled `happy`) |
+| `icon` | picker tile sprite name | `"icon"` (null → name-only tile; icons are never scaled, must be 64×64) |
 | `dreamN` | count of daydream wish-objects (optional) | `0` = no daydreams, or N → loads `data/<name>/dream1..N.png` (source in `img/<name>/objects/`, flattened by prep). Safe to ship `0` or set N before the art exists |
 
 ### Food (required)
@@ -104,7 +104,7 @@ static const FoodItem <X>_FOOD = { "food", 40, 40 };   // sprite name in data/<n
 
 Pick a thematic food (flamingo → shrimp; that's why they're pink). It decodes from
 `data/<name>/food.png`. **If that sprite isn't on the FS yet, the eat animation safely draws
-nothing** — `renderPoseToBuffer` fails, the buffer is freed, `blitFoodToBand` no-ops. No crash.
+nothing** — `sprite::decode` fails, the buffer is released, nothing is shown. No crash.
 So you can commit the descriptor before the art exists; just flag the gap.
 
 ### Daydream objects (optional)
@@ -138,10 +138,14 @@ static const Biome <X>_BIOME = {
 - Palette is 8 `{sky, ground}` pairs indexed `NIGHT..DUSK`. Give the world a distinct identity
   (savanna = tan ground; meadow = green; lagoon = turquoise water + pink skies). RGB565 values are
   hard to eyeball — expect to **tune on device**.
-- Trees are a **draw hook** (`TreeDrawFn`), not data — acacia lives in `ui.cpp` as `drawAcaciaTree`.
-  A new tree shape is the ONE case that needs a render-layer function. Prefer `nullptr` (no trees)
-  unless a tree is core to the animal's world; if you add a hook, that's a flagged render-layer
-  change, not a silent one.
+- Trees are a **draw hook**, not data: `typedef void (*TreeDrawFn)(DrawCtx& dc, int x, int baseY);`
+  (`species.h`). Acacia lives in `ui.cpp` as `drawAcaciaTree` — copy it. Draw only with the
+  `draw::` helpers from `src/render/draw.h` (`fillRect`/`fillCircle`/`fillEllipse`/`fillTriangle`/
+  `line`/`pixel`; screen coords, RGB565, `dc` passed through) — species code never includes LVGL.
+  Every helper culls against the clip area, but a custom draw runs once per redraw chunk, so keep
+  it cheap (few primitives). A new tree shape is the ONE case that needs a render-layer function.
+  Prefer `nullptr` (no trees) unless a tree is core to the animal's world; if you add a hook,
+  that's a flagged render-layer change, not a silent one.
 - Keep every prop out of the pet box (x `85..235`) so it never fights the sprite.
 
 ## 4. Register — `src/species/registry.cpp`
@@ -178,12 +182,12 @@ Anchors and palette are the two things you'll almost always tweak here.
 
 - **Nothing species-specific outside the `Species` descriptor.** No paths/geometry/palette/food in
   render or engine code.
-- **Never `pushImage(...,key)` onto a sprite** — the transparent overload runs off-bounds and
-  **freezes the device**. Composite by hand (byte-swap + key-skip + bounds-clip) like
-  `composeSkyBand` / `blitFoodToBand`.
-- **All erases go through `restoreBg`** — never a flat fill (`readRect` is broken on this CYD).
-- **One pose-buffer writer per frame**, priority `dead > kick > tic > emotion`. Foreground anims
-  (eat/sleep/food) compose into the band and never touch the pose buffer.
+- **No direct panel draws.** Everything on screen is an LVGL object or a custom-draw callback
+  (`draw::` helpers, which cull against the clip area). Never write to the panel.
+- **One pose-buffer writer per frame**, priority `dead > kick > tic > emotion`. Foreground effects
+  (eat/sleep/food) are separate LVGL objects in front of the pet and never touch the pose buffer.
+- **Magenta `0xF81F` is the transparency key in PNGs** (never inside a silhouette); it's consumed at
+  decode time only (`render/sprite.cpp`) and is real alpha afterwards.
 - **Species swap is latched, applied only at the top of `loop()`** — atomic, no frame straddles two
   species. The pose buffer is allocated once at the max size; never realloc on swap.
 

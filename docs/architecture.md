@@ -1,6 +1,6 @@
 # Architecture — Giraffegotchi
 
-_Updated 2026-07-01 — as-built after the swappable-animals refactor (Epics 1–5)._
+_Updated 2026-12-03 — as-built after the swappable-animals refactor (Epics 1–5) and the LVGL renderer migration (branch `lvgl`)._
 
 The giraffe is no longer hardcoded: it's **one data descriptor in a registry**, and animals
 are switched on-device. Render and animation read the *active* descriptor, so a new animal is
@@ -17,11 +17,11 @@ main  →  { render, anim, species, core }  →  hardware libs
 | Layer | Files | Role |
 |---|---|---|
 | **core** | `pet.{h,cpp}`, `core/sky.{h,cpp}` | Pure logic, no hardware. `pet` (left at `src/pet.*` — already clean) = meters/emotions/decay/night-sleep. `sky` = solar/phase math. Compiles + unit-tests under `env:native`. |
-| **species** | `species/species.h`, `species/registry.{h,cpp}`, `species/<animal>.cpp` | The `Species`/`AnimSpec`/`Biome`/`FoodItem` **data types** + the registry + each animal as a data file. Hardware-free (a `TFT_eSPI` forward-decl only, for the biome prop-hook pointer). |
-| **anim** | `anim/engine.{h,cpp}` | Species-agnostic animation engine: the emotion-base pose floor, idle rotation/tics, foreground composers (eat/sleep/daydream/bubbles/butterfly), per-species food. Reads the active descriptor; writes the pose buffer / composes the band; never pushes to the panel. |
-| **render** | `ui.{h,cpp}` (the `render/` layer) | Pixels: biome scene (palette/grass/trees/stars/critters from the active biome), sun/moon arc, the compositing band, sprite decode, meters/buttons/picker primitives. Sole writer of `SKY_COLOR`/`GROUND_COLOR` + the sky-phase id. |
+| **species** | `species/species.h`, `species/registry.{h,cpp}`, `species/<animal>.cpp` | The `Species`/`AnimSpec`/`Biome`/`FoodItem` **data types** + the registry + each animal as a data file. Hardware-free (a `struct DrawCtx` forward-decl only, for the biome tree-hook pointer). |
+| **anim** | `anim/engine.{h,cpp}` | Species-agnostic animation engine: the emotion-base pose floor, idle rotation/tics, the foreground effect pool (eat/sleep Z's/daydream/bubbles/butterfly), per-species food. Reads the active descriptor; writes the pose buffer or shows/hides/moves pooled LVGL objects; never touches the panel. |
+| **render** | `ui.{h,cpp}`, `render/{display,draw,sprite}.{h,cpp}`, `include/lv_conf.h` | **LVGL 9.6 is the only renderer.** `ui` builds the scene object tree (biome sky/ground/stars/trees/grass layers, sun/moon, clouds, birds, critters, poop) + the meters/buttons, and holds the procedural art; sole writer of `SKY_COLOR`/`GROUND_COLOR` + the sky-phase id. `render/display` = LVGL display over TFT_eSPI (the only code that writes pixels to the panel). `render/draw` = `DrawCtx` + clip-culling primitives + `obj`/`show` helpers. `render/sprite` = PNG → RGB565A8 decode into owned buffers. |
 | **io** | `io/save.{h,cpp}` | NVS persistence: per-species care blocks + the active-species id. |
-| **orchestration** | `main.cpp` | `setup`/`loop`, timing, touch, WiFi/NTP driver, the **active-species pointer + atomic swap**, backlight, the picker UI. |
+| **orchestration** | `main.cpp` | `setup`/`loop`, timing, LVGL touch indev, WiFi/NTP driver, the **active-species pointer + atomic swap**, backlight, the picker UI. |
 
 ## 2. The species descriptor (single source of animal truth — AD-11)
 
@@ -40,25 +40,57 @@ render/anim/main:
 The registry (`registry.cpp`) holds the `SPECIES[]` list; `main` is the only module that swaps
 (`setActiveSpecies`), everyone else reads `activeSpecies()`.
 
-## 3. Runtime shape (single-threaded `loop()`, ~100 Hz)
+## 3. Runtime shape (single-threaded `loop()`, ~5 ms `delay` + LVGL)
 
 ```
 loop():
-  apply latched species swap  (top of loop only — AD-13)
+  apply latched species swap  (top of loop only — AD-13; lv_refr_now first so "swapping..." shows)
   pet.update(dt)              (skipped while dead)
   updateDayNight() [1/min]    (recompute sun pos + phase; setSkyPhase indexes the ACTIVE biome)
-  touch: care actions (press edge) · BOOK tap=read / hold=picker · fast-mash die/revive
-  picker modal (if open): render grid, route taps, else early-return
-  animateScenery(tft)         (biome grass/trees/critters + open-sky clouds/birds/sun/moon)
+  BOOK hold -> picker         (grace-tolerant tracker; the tap/press events come from LVGL buttons)
+  picker modal (if open): lv_timer_handler() + return (scene hidden, frozen)
+  ui::animateScenery()        (move pooled movers / sway grass; LVGL redraws only what changed)
   anim engine: resolve the one pose writer this frame (dead > kick > tic > emotion — AD-5)
-  composeSkyBand + foreground composers + pushSprite   (one atomic in-box push)
-  meters / poop redraw on change
-  save::tick(now)             (throttled ≤ once / 5 s)
+  anim::show*()               (position/show/hide the pooled foreground effects)
+  meters / poop update on change · save::tick(now) (throttled ≤ once / 5 s)
+  lv_timer_handler()          (indev read -> button events, then render what's invalid)
 ```
 
-The **compositing band** (`skyBand`, an off-screen `TFT_eSprite` sized to the active footprint)
-is the heart of the renderer: the panel isn't double-buffered, so in-box content is composited
-once and pushed atomically. Out-of-box content draws direct with a viewport pixel-clip.
+**The scene is an LVGL object tree**, created once at boot and only moved / shown / hidden /
+invalidated afterwards (`draw::obj`, `draw::show`). Back to front:
+
+```
+screen
+├─ scene root (ui::sceneRoot — hidden while the picker is up)
+│   ├─ sky layer      custom draw: sky / ground split at horizonY, stars
+│   ├─ celestial      sun/moon (moved along the arc)
+│   ├─ trees layer    custom draw: biome tree hook per TreePos
+│   ├─ clouds ×2, birds ×3, fireflies ×12, wandering butterfly, poops ×4   (pooled movers)
+│   ├─ grass layer    custom draw: swaying blades (behind the pet, so they show around its legs)
+│   ├─ pet            lv_image bound to the pose buffer
+│   ├─ foreground pool  food image, apple, glass, sleep Z's, dream cloud+image, play butterfly, bubbles
+│   └─ ball (rotating lv_image), kite, clean sparkles
+├─ controls: 4 × (label + lv_bar meter), 4 × lv_button + BOOK hit container (256,182 64×58)
+└─ lv_layer_top: the animal picker (built on open, deleted on close)
+```
+
+- **Custom-draw layers** (sky, trees, grass, and each small procedural mover) draw in
+  `LV_EVENT_DRAW_MAIN` through `DrawCtx` + the `draw::` primitives. LVGL calls them once per
+  invalidated area per 24-row chunk, so every primitive **culls against the clip area**
+  (spike: 185 ms → 45 ms busy frame). No hand-compositing: LVGL clips, blends and orders.
+- **Pooled movers/effects**: a fixed pool created at boot; "animating" = `lv_obj_set_pos` or a
+  hidden-flag toggle (LVGL invalidates old + new areas). Foreground objects are created after the
+  pet, so they cross the pet's area with no split code.
+- **Sprites** are PNGs decoded by PNGdec into owned **RGB565A8** buffers (colour plane then alpha
+  plane, 3 B/px) wrapped in an `lv_image_dsc_t`; the key colour becomes alpha 0 at decode time.
+  A rewrite goes through `sprite::decode` (`lv_image_cache_drop` + re-set src + invalidate).
+- **Display**: one 320×24 partial draw buffer (15 KB), blocking SPI flush via TFT_eSPI
+  (`setSwapBytes(true)`), millis() tick, `LV_DEF_REFR_PERIOD` 33 ms.
+- **Touch**: an LVGL pointer indev over the XPT2046 — raw pressed/released (no debounce, the
+  fast-mash die/revive needs distinct press edges), read timer 10 ms, wake-on-tap inside the read
+  callback so the tap still reaches the widget. Care actions fire on `LV_EVENT_PRESSED`.
+- **Boot order**: pose buffer allocated first (largest block), then WiFi/NTP (`syncTime`, driver
+  needs the heap), then LVGL init + object tree.
 
 ## 4. Live species swap (AD-13)
 
@@ -66,15 +98,15 @@ A swap request is **latched** and applied at exactly one point — the top of `l
 `pet.update()` — as an atomic sequence, so no frame straddles two species:
 
 1. cancel all in-flight animations + reset pose state,
-2. `save::captureActive` (animal A's stats), switch species, re-create the band to the new
-   footprint (the pose buffer is allocated **once at the max species size** in `setup`, never
+2. `save::captureActive` (animal A's stats), switch species, re-place the pet image at the new
+   geometry (the pose buffer is allocated **once at the max species size** in `setup`, never
    reallocated — this avoids the 2×-buffer heap peak that would otherwise fail/fragment),
 3. `save::loadActive` (animal B's own stats), decode B's sprites + reset anim indices,
-4. refresh the palette from B's biome + full-screen repaint (clears any out-of-box element),
-   then persist.
+4. restyle from B's biome (`setSkyPhase`, `ui::onSpeciesChanged`) + invalidate the scene (the layers
+   read the active biome on each draw, so no objects are created/freed), then persist.
 
 Triggered by the on-device picker (long-press BOOK → grid → tap). A dev serial trigger exists
-behind `-DDEBUG_SWAP` only.
+behind `-DDEBUG_KEYS` only.
 
 ## 5. Persistence (AD-8)
 
@@ -88,15 +120,15 @@ Throttled ≤ once / 5 s, plus immediate writes on swap/die/revive.
 
 1. **core stays hardware-free** — `pet`/`sky` compile under `env:native`; 43 tests are the safety net.
 2. **No species-specific literal outside the descriptor** (paths, geometry, anchors, palette, props).
-3. **Magenta `0xF81F` is the transparency key**, read at runtime from `giraffeBuf[0]`; never inside a silhouette. Keep `prep_sprite.py MAGENTA_RGB` in lockstep.
-4. **All erases go through `restoreBg`** (never a flat fill; `readRect` is broken on this CYD).
-5. **One pose-buffer writer per frame** by priority `dead > kick > tic > emotion` (AD-5); foreground anims compose into the band and never touch the pose buffer.
-6. **Anything crossing the box is split** into out-of-box direct (viewport clip) + in-box band composite — pixel-level, never whole-object skip.
-7. **`TFT_eSprite::pushImage` has no working transparent overload** — composite into the band by hand (byte-swap + key-skip + bounds-clip). `pushImage(..., key)` on a sprite can run off-bounds and freeze the device.
-8. **Display on HSPI, touch on VSPI** — separate buses.
+3. **Magenta `0xF81F` is the transparency key in the PNGs**, never inside a silhouette — consumed at **decode time only** (`render/sprite.cpp`: first pixel = key → alpha 0 in the RGB565A8 buffer); real alpha afterwards. Keep `prep_sprite.py MAGENTA_RGB` in lockstep.
+4. **No direct panel draws** — only the LVGL flush in `render/display.cpp` writes pixels. Objects are created once at boot (the picker, built on open, is the one exception) and only shown/hidden/moved.
+5. **One pose-buffer writer per frame** by priority `dead > kick > tic > emotion` (AD-5); foreground effects are separate LVGL objects in front of the pet and never touch the pose buffer.
+6. **Custom draw callbacks cull every primitive against the clip area** (`draw::` helpers do); after rewriting a sprite buffer `lv_image_cache_drop` + re-set src (`sprite::decode`).
+7. **Heap is tight (no PSRAM)** — no per-frame/per-animation big mallocs (the daydream borrows the kick-ball buffer); an LVGL assert logs `[lv-assert]` and restarts. Pose buffer (RGB565A8) allocated first at boot at max species size; WiFi/NTP runs before LVGL init.
+8. **Display on HSPI, touch on VSPI** — separate buses; upright only.
 9. **Every animal defines its own food + biome** (project rule — no drawn-apple fallback, no borrowed world). A missing food sprite safely no-ops, so a descriptor can ship before its food art.
 10. **The food-sprite cache keys on the `FoodItem*`, not the sprite name** (`engine.cpp` `s_foodItem`). Identical `"food"` string literals pool to one pointer across translation units, so keying on the name shows the previous species' food after a swap.
-11. **Picker icons are fixed 64×64** (`decodePng` copies each line at native width — no scaling). Tiles can't shrink below 64px; the grid is 4-across and adapts rows + back-bar + vertical centering to species count.
+11. **Picker icons are fixed 64×64** (`sprite::decodeOpaque` copies each line at native width — no scaling). Built on `lv_layer_top()` on open, deleted on close (~11 KB while up); scene hidden; icons decoded as opaque RGB565 (key → tile colour) into the pose-buffer arena (8 KB each, ≤ 8 per page, "more" paginates); on close the pose is re-decoded (`sprite::reload`). LVGL flex 4-column row-wrap grid.
 
 ## 7. Hardware (pinout)
 
@@ -107,12 +139,11 @@ Throttled ≤ once / 5 s, plus immediate writes on swap/die/revive.
 | Backlight PWM | GPIO 21 via `ledc` ch 0, 5 kHz, 8-bit | — |
 | Speaker (unused) | GPIO 26 | — |
 
-Touch is calibrated with raw bounds `TS_MINX/MAXX/MINY/MAXY` and inverted to match the 180°
-display flip only in the `SCREEN_FLIPPED` build (`setRotation(3)`; default upright is `setRotation(1)`).
+Touch is calibrated with raw bounds `TS_MINX/MAXX/MINY/MAXY`; the display is upright (`setRotation(1)`, 320×240) — there is no flipped build.
 
 ## 8. Art pipeline (AD-14)
 
 Per-species folders on LittleFS (`data/<species>/`, identical filenames). `tools/prep_sprite.py`
 keys transparent source → magenta, aligns frames, despeckles, sizes by asset type, and reports
-the flash budget (fails if over). Two full animals ≈ 320 KB (~21% of the partition). See the
+the flash budget (fails if over: `FS_BUDGET = 0x1E0000`, the 1.875 MB LittleFS partition of `no_ota.csv`). See the
 [development guide](./development-guide.md) and the README's "Adding an animal".
