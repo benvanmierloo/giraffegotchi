@@ -340,15 +340,28 @@ const Rect BOOK_HIT = { 256, 182, 64, 58 };
 static const Rect BTN_RECT[BTN_COUNT] = {
   {  4, 198, 60, 38}, { 68, 198, 60, 38}, {132, 198, 60, 38}, {196, 198, 60, 38}, {260, 198, 60, 38},
 };
-static const char*    BTN_LABEL[BTN_COUNT] = {"FEED", "DRINK", "PLAY", "CLEAN", nullptr};
+// Labels come from the NL/EN table (core/text.h); BOOK is art-only (Count = no label).
+static const TextId   BTN_TEXT[BTN_COUNT] = {TextId::BtnFeed, TextId::BtnDrink, TextId::BtnPlay, TextId::BtnClean, TextId::Count};
+static lv_obj_t* s_btnLbl[BTN_COUNT];
 static const uint16_t BTN_BG[BTN_COUNT]    = {C_DARKGREEN, 0x019F, 0xC300, 0x6810, C_NAVY};
 static lv_obj_t* s_btn[BTN_COUNT];
 
 static const int      METER_X[4]     = {2, 80, 158, 236};
 static const uint16_t METER_COLOR[4] = {C_GREEN, C_CYAN, C_YELLOW, C_MAGENTA};
-static const char*    METER_LABEL[4] = {"H", "T", "F", "C"};
+static const TextId   METER_TEXT[4]  = {TextId::MeterHunger, TextId::MeterThirst, TextId::MeterFun, TextId::MeterClean};
+static lv_obj_t* s_meterLbl[4];
 static lv_obj_t* s_bar[4];
 static int s_meterVal[4] = {-1, -1, -1, -1};
+
+// Set a button label's text and keep every letter inside the button: a word too
+// wide for Montserrat 14 (WASSEN is 63 px in a 60 px button) drops to 12.
+static void setFittedLabel(lv_obj_t* l, const char* text, int maxW) {
+  lv_label_set_text(l, text);
+  lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
+  lv_obj_update_layout(l);
+  if (lv_obj_get_width(l) > maxW) lv_obj_set_style_text_font(l, &lv_font_montserrat_12, 0);
+}
+static const int BTN_TEXT_MAX_W = 54;   // 60 px button - 1 px border each side - 2 px air each side
 
 static void bookGlyphDraw(lv_event_t* e) {
   DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e);
@@ -388,7 +401,8 @@ void buildControls(lv_obj_t* screen) {
   // Meters: label + bar per stat (D6). Value/colour set only on change.
   for (int i = 0; i < 4; i++) {
     lv_obj_t* l = lv_label_create(screen);
-    lv_label_set_text(l, METER_LABEL[i]);
+    lv_label_set_text(l, tr(METER_TEXT[i]));
+    s_meterLbl[i] = l;
     lv_obj_set_style_text_color(l, draw::col(C_WHITE), 0);
     lv_obj_set_pos(l, METER_X[i], 0);
     lv_obj_t* b = lv_bar_create(screen);
@@ -431,14 +445,21 @@ void buildControls(lv_obj_t* screen) {
     lv_obj_set_pos(b, r.x, r.y);
     lv_obj_set_size(b, r.w, r.h);
     lv_obj_t* l = lv_label_create(b);
-    lv_label_set_text(l, BTN_LABEL[i]);
+    s_btnLbl[i] = l;
     lv_obj_set_style_text_color(l, draw::col(C_WHITE), 0);
     lv_obj_center(l);
+    setFittedLabel(l, tr(BTN_TEXT[i]), BTN_TEXT_MAX_W);
     s_btn[i] = b;
   }
 }
 
 lv_obj_t* button(Btn b) { return s_btn[b]; }
+lv_obj_t* buttonLabel(Btn b) { return s_btnLbl[b]; }
+
+void relabel() {
+  for (int i = 0; i < 4; i++) if (s_meterLbl[i]) lv_label_set_text(s_meterLbl[i], tr(METER_TEXT[i]));
+  for (int i = 0; i < BTN_COUNT; i++) if (s_btnLbl[i]) setFittedLabel(s_btnLbl[i], tr(BTN_TEXT[i]), BTN_TEXT_MAX_W);
+}
 
 void setMeters(uint8_t hunger, uint8_t thirst, uint8_t fun, uint8_t hygiene) {
   const uint8_t v[4] = {hunger, thirst, fun, hygiene};

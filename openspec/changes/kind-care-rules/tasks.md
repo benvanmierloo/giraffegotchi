@@ -21,14 +21,14 @@ Each numbered group is one story: implement it, run `bun native`, `bun upload`, 
 
 ## 1b. Text table (NL default, EN fallback)
 
-- [ ] 1b.1 Add hardware-free `src/core/text.{h,cpp}` per design D13: the `Lang` and `TextId` enums, the EN/NL table with every row from the D13 table, `tr()` with the EN fallback, `setLanguage()` / `language()`, and a `static_assert` on the table size. Add `UI_DEFAULT_LANG` (default NL) to `include/care_config.h`, and `+<core/text.cpp>` to `env:native` in `platformio.ini`. Verify that `bun native` builds.
-- [ ] 1b.2 Add a small `test/test_text/test_text.cpp` with 3 tests:
+- [x] 1b.1 Add hardware-free `src/core/text.{h,cpp}` per design D13: the `Lang` and `TextId` enums, the EN/NL table with every row from the D13 table, `tr()` with the EN fallback, `setLanguage()` / `language()`, and a `static_assert` on the table size. Add `UI_DEFAULT_LANG` (default NL) to `include/care_config.h`, and `+<core/text.cpp>` to `env:native` in `platformio.ini`. Verify that `bun native` builds.
+- [x] 1b.2 Add a small `test/test_text/test_text.cpp` with 3 tests:
   - the default language is NL;
   - an empty NL text falls back to EN;
   - every table byte is ASCII (< 0x80), until candy-redesign's font lands.
 
   Verify that `bun native` passes.
-- [ ] 1b.3 Switch the existing labels to `tr()`: `BTN_LABEL` and `METER_LABEL` in `src/ui.cpp`, and the picker's "choose animal" / "back" / "more" / "swapping..." in `src/main.cpp` `buildPicker()`. Add `ui::relabel()`, and add a `DEBUG_KEYS` `L` key that toggles the language and calls it. Verify on the device: the buttons read ETEN/DRINK/SPELEN/WASSEN by default, `L` switches them to English, and no letters are missing.
+- [x] 1b.3 Switch the existing labels to `tr()`: `BTN_LABEL` and `METER_LABEL` in `src/ui.cpp`, and the picker's "choose animal" / "back" / "more" / "swapping..." in `src/main.cpp` `buildPicker()`. Add `ui::relabel()`, and add a `DEBUG_KEYS` `L` key that toggles the language and calls it. Verify on the device: the buttons read ETEN/DRINK/SPELEN/WASSEN by default, `L` switches them to English, and no letters are missing. _(serial/sim-verified; on-device visual/touch check pending)_
 
 ## 2. Save v2 + migration (all new fields at once)
 

@@ -1,0 +1,25 @@
+#pragma once
+#include <stdint.h>
+
+// Compiled NL/EN string table (ui-text, kind-care-rules D13). Hardware-free,
+// native-tested. Every user-visible string goes through tr(id); animal display
+// names are proper names and stay out of the table. Table text is ASCII-only
+// until a font with the Latin-1 range ships (today's Montserrat drops é/ë/ï).
+
+enum class Lang : uint8_t { NL, EN };
+
+enum class TextId : uint16_t {
+  BtnFeed, BtnDrink, BtnPlay, BtnClean,
+  MeterHunger, MeterThirst, MeterFun, MeterClean,
+  CtxHome, CtxMeds, CtxBed, CtxSnack,
+  MsgSchool, MsgGrandma, MsgNapped,
+  PickChoose, PickBack, PickMore, PickSwapping,
+  Count
+};
+
+const char* tr(TextId id);        // current language; empty/missing NL -> EN; never null
+void setLanguage(Lang l);         // runtime override (call ui::relabel() after)
+Lang language();                  // starts at UI_DEFAULT_LANG (care_config.h)
+
+// The lookup rule tr() uses, exposed so the EN fallback is testable.
+const char* pickText(Lang l, const char* en, const char* nl);

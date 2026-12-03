@@ -550,7 +550,7 @@ static void buildPicker() {
   lv_obj_set_flex_flow(s_pkBody, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(s_pkBody, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_row(s_pkBody, PK_GAP, 0);
-  label(s_pkBody, "choose animal");
+  label(s_pkBody, tr(TextId::PickChoose));
 
   lv_obj_t* grid = draw::obj(s_pkBody, 0, 0, PK_COLS * PK_TW + (PK_COLS - 1) * PK_GAP, LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
@@ -571,12 +571,12 @@ static void buildPicker() {
   lv_obj_set_style_pad_column(row, 10, 0);
   lv_obj_t* back = pickerButton(row, 120, 34, 0x4208, 8);
   lv_obj_add_event_cb(back, onPickerBack, LV_EVENT_PRESSED, nullptr);
-  lv_obj_center(label(back, "back"));
+  lv_obj_center(label(back, tr(TextId::PickBack)));
   s_pkMore = pickerButton(row, 80, 34, 0x4208, 8);
   lv_obj_add_event_cb(s_pkMore, onPickerMore, LV_EVENT_PRESSED, nullptr);
-  lv_obj_center(label(s_pkMore, "more"));
+  lv_obj_center(label(s_pkMore, tr(TextId::PickMore)));
 
-  s_pkSwapping = label(s_pk, "swapping...");
+  s_pkSwapping = label(s_pk, tr(TextId::PickSwapping));
   lv_obj_center(s_pkSwapping);
 }
 
@@ -762,6 +762,17 @@ void loop() {
     else if (c == 'P' && !s_pickerOpen) openPicker();
     else if (c == 'B' && s_pickerOpen) closePicker();
     else if (c == 'h') logHeap("probe");
+    else if (c == 'L' && !s_pickerOpen) {   // toggle NL/EN and relabel (picker re-reads tr() on open)
+      setLanguage(language() == Lang::NL ? Lang::EN : Lang::NL);
+      ui::relabel();
+      lv_obj_update_layout(lv_screen_active());
+      Serial.printf("[lang] %s:", language() == Lang::NL ? "NL" : "EN");
+      for (int b = 0; b < ui::BTN_BOOK; b++) {
+        lv_obj_t* l = ui::buttonLabel((ui::Btn)b);
+        Serial.printf(" %s(%dpx)", lv_label_get_text(l), (int)lv_obj_get_width(l));
+      }
+      Serial.println();
+    }
     else if (!s_pickerOpen && !s_dead) {
       if      (c == 'f') { pet.feed();  startEat(now, (int)Consume::Apple); }
       else if (c == 'd') { pet.drink(); startEat(now, (int)Consume::Water); }

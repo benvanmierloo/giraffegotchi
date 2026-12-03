@@ -33,3 +33,11 @@
 #ifndef CARE_BIRTHDAY_DAY
 #define CARE_BIRTHDAY_DAY 1
 #endif
+
+// UI language at boot (ui-text). UI_LANG_NL / UI_LANG_EN; Dutch by default.
+// first-time-setup persists a choice and calls setLanguage() at boot.
+#define UI_LANG_NL 0
+#define UI_LANG_EN 1
+#ifndef UI_DEFAULT_LANG
+#define UI_DEFAULT_LANG UI_LANG_NL
+#endif
