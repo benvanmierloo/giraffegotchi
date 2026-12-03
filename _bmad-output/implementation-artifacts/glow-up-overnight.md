@@ -13,7 +13,7 @@ Nobody saw the screen or touched it. Touch/visual checks are listed under "Morni
 
 | Change | Status | Last commit | Notes |
 |---|---|---|---|
-| kind-care-rules | groups 1, 1b, 2, 3, 4, 5, 6 done (6.3 skipped: rig not merged; 7-10 pending) | HEAD | Slow needs, meal/snack/weight, context button + status label, lasting sickness, grandma instead of death (prank removed). `bun native` 57 tests; fw 1,316,405 B release (62.8%) of 2 MB; setup done free≈79.8 KB largest 19.4 KB (was 81.0, -1.2 KB from the new button/label) |
+| kind-care-rules | groups 1, 1b, 2, 3, 4, 5, 6 done (6.3 skipped: rig not merged; 7-10 pending) | 7eefc78 | Slow needs, meal/snack/weight, context button + status label, lasting sickness, grandma instead of death (prank removed). `bun native` 57 tests; fw 1,316,405 B release (62.8%) of 2 MB; setup done free≈79.8 KB largest 19.4 KB (was 81.0, -1.2 KB from the new button/label) |
 
 ## Open questions for the user
 
