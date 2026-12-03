@@ -2,8 +2,9 @@
 
 Tamagotchi-style digital pet on an ESP32 **"Cheap Yellow Display" (CYD)**, ILI9341 240×320 +
 XPT2046 touch. PlatformIO / Arduino / C++. It's a **swappable-animal platform**: each animal is
-one data descriptor (sprites, animations, biome, food), switchable on-device. Ships four:
-giraffe (savanna), groundhog (meadow), flamingo/"frances" (lagoon), cheetah/"spot" (plains).
+one data descriptor (sprites, animations, biome, food), switchable on-device. Ships six:
+giraffe (savanna), groundhog (meadow), flamingo/"frances" (lagoon), cheetah/"spot" (plains),
+duck/"waddles" (marsh), panda/"oreo" (bamboo grove — the default species).
 
 ## Commands (bun scripts — `bun run help` lists them)
 
@@ -18,7 +19,7 @@ giraffe (savanna), groundhog (meadow), flamingo/"frances" (lagoon), cheetah/"spo
 ## Architecture (layered, one-way: `main → {render, anim, species, core} → hw`)
 
 - `src/pet.{h,cpp}` + `src/core/sky.{h,cpp}` — **core**: pure logic, no hardware, native-tested. (`pet` stayed at `src/`; only `sky` moved to `core/`.)
-- `src/species/` — `species.h` (Species/AnimSpec/Biome/FoodItem types + Capability), `registry.{h,cpp}`, and each animal as data (`giraffe.cpp`, `groundhog.cpp`, `flamingo.cpp`, `cheetah.cpp`).
+- `src/species/` — `species.h` (Species/AnimSpec/Biome/FoodItem types + Capability), `registry.{h,cpp}`, and each animal as data (`giraffe.cpp`, `groundhog.cpp`, `flamingo.cpp`, `cheetah.cpp`, `duck.cpp`, `panda.cpp`).
 - `src/anim/engine.{h,cpp}` — data-driven animation engine (pose floor, tics, foreground effect pool, food).
 - **render** (LVGL 9.6 is the only renderer): `src/ui.{h,cpp}` (scene object tree, procedural art, meters/buttons) + `src/render/{display,draw,sprite}` (LVGL display/flush over TFT_eSPI, `DrawCtx` draw helpers, PNG → RGB565A8 decode). `include/lv_conf.h` configures LVGL.
 - `src/io/save.{h,cpp}` — NVS per-species care blocks + active-species id (versioned, `SAVE_MAGIC` 0x69).
@@ -57,7 +58,7 @@ Data + art, **no engine changes**. Generate art (`docs/PET_PROMPT.md`) into `img
 - `bun native` — 43 Unity tests over `pet` + `sky` (hardware-free; the automated safety net). Keep core hardware-free.
 - render/anim/main are hardware-bound → verify on-device (Elliot flashes + watches; serial traces `[daynight]`/`[save]`/`[swap]`/`[prank]`/`[heap]`/`[png]`). Behavior-neutral A/B baseline: `_bmad-output/implementation-artifacts/epic1-baseline.md`.
 
-## State (2026-07-01)
+## State (2026-12-03)
 
 Swappable-animals refactor **complete**, all 5 epics on `main`. Four species shipping:
 giraffe, groundhog, **flamingo** ("frances", lagoon), **cheetah** ("spot", plains) — both added
@@ -68,6 +69,11 @@ centering), and **`docs/adding-an-animal-agent.md`** added — the AI-agent play
 animals (ask the human for the name; every animal defines its own food + biome). `sleepy` is the
 night-sleep pose (draw eyes-closed; prompt now specs a sleep mask + hat). All in the working tree
 is committed; next step is an on-device `bun flash` to verify the two new animals + picker + food.
+
+Since then: **duck** ("waddles", marsh, `440a954`) and **panda** (bamboo grove, `6608a34`) added —
+six species now. The panda is the **default species** (`registry.cpp` `s_active = &PANDA`) and
+was renamed "mochi" → **"oreo"** (`0dca156`, flashed). `displayName`s stay lowercase per the
+playbook.
 
 **LVGL migration** done: merged to `main` (`2790dfe`) and the OpenSpec change archived
 (`openspec/changes/archive/2026-12-03-migrate-render-to-lvgl/`). The custom compositor + direct
