@@ -18,7 +18,7 @@ One-time: `bun setup` creates `.venv/` and installs Pillow (Python 3.14 has no P
 | `bun compile` | `pio run -e esp32dev` |
 | `bun upload` | `pio run -e esp32dev -t upload` |
 | `bun uploadfs` | `pio run -e esp32dev -t uploadfs` |
-| `bun flash` | `pio run -e esp32dev -t upload -t uploadfs` |
+| `bun flash` | `pio run -e esp32dev -t upload && pio run -e esp32dev -t uploadfs` (two runs: one `pio run` with both `-t` targets uploads the FS image twice and skips the firmware) |
 | `bun native` | `pio test -e native` |
 | `bun monitor` | `pio device monitor -e esp32dev` |
 | `bun prep [name]` | `.venv/bin/python tools/prep_sprite.py [name]` |

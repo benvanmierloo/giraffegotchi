@@ -10,8 +10,8 @@
     "upload": "pio run -e esp32dev -t upload",
     "upload:flipped": "pio run -e esp32dev_flipped -t upload",
     "uploadfs": "pio run -e esp32dev -t uploadfs",
-    "flash": "pio run -e esp32dev -t upload -t uploadfs",
-    "flash:flipped": "pio run -e esp32dev_flipped -t upload -t uploadfs",
+    "flash": "pio run -e esp32dev -t upload && pio run -e esp32dev -t uploadfs",
+    "flash:flipped": "pio run -e esp32dev_flipped -t upload && pio run -e esp32dev_flipped -t uploadfs",
     "native": "pio test -e native",
     "monitor": "pio device monitor -e esp32dev",
     "prep": ".venv/bin/python tools/prep_sprite.py"
