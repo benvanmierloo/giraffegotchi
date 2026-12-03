@@ -45,7 +45,7 @@ Data + art, **no engine changes**. Generate art (`docs/PET_PROMPT.md`) into `img
 - **All erases go through `restoreBg`** (never flat fill; panel `readRect` is broken on this CYD).
 - **One pose-buffer writer per frame**, priority `dead > kick > tic > emotion`. Foreground anims compose into the band, never touch the pose buffer.
 - **Anything crossing the pet box** splits: out-of-box direct (viewport clip) + in-box band composite.
-- **Display on HSPI, touch on VSPI** (separate buses). Touch inverted for the 180° mount.
+- **Display on HSPI, touch on VSPI** (separate buses). Default is upright; `SCREEN_FLIPPED` (`bun upload:flipped`) rotates display + inverts touch for a 180° mount.
 - Species swap is **latched, applied only at the top of `loop()`** (atomic; no frame straddles two species). Pose buffer is allocated once at the max species size — never realloc on swap.
 
 ## Testing

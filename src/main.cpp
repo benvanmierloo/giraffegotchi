@@ -615,10 +615,10 @@ void setup() {
   Serial.begin(115200);
 
   tft.init();
-#ifdef SCREEN_UPRIGHT
-  tft.setRotation(1);            // landscape 320x240, upright mount (bun upload:upright)
+#ifdef SCREEN_FLIPPED
+  tft.setRotation(3);            // landscape 320x240, flipped 180° mount (bun upload:flipped)
 #else
-  tft.setRotation(3);            // landscape 320x240, flipped 180° for the mount (default)
+  tft.setRotation(1);            // landscape 320x240, upright (default)
 #endif
   tft.setSwapBytes(true);        // RGB565 byte order for pushImage (PNG decode)
 
@@ -755,7 +755,7 @@ void loop() {
       // the touch axes are swapped — map p.y to sx and p.x to sy instead.
       sx = constrain(map(p.x, TS_MINX, TS_MAXX, 0, tft.width()),  0, tft.width()  - 1);
       sy = constrain(map(p.y, TS_MINY, TS_MAXY, 0, tft.height()), 0, tft.height() - 1);
-#ifndef SCREEN_UPRIGHT
+#ifdef SCREEN_FLIPPED
       sx = tft.width()  - 1 - sx;   // touch inverted to match the 180° display flip
       sy = tft.height() - 1 - sy;
 #endif

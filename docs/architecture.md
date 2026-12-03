@@ -108,7 +108,7 @@ Throttled ≤ once / 5 s, plus immediate writes on swap/die/revive.
 | Speaker (unused) | GPIO 26 | — |
 
 Touch is calibrated with raw bounds `TS_MINX/MAXX/MINY/MAXY` and inverted to match the 180°
-display flip (`setRotation(3)`).
+display flip only in the `SCREEN_FLIPPED` build (`setRotation(3)`; default upright is `setRotation(1)`).
 
 ## 8. Art pipeline (AD-14)
 
