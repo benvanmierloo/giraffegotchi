@@ -161,7 +161,7 @@ Source art is **transparent-background**, in per-species folders:
 
 ```
 img/<species>/*.png          poses (one canvas size per animal) -> parts, via tools/parts/<species>.toml
-img/<species>/objects/*.png  props: food (40 px), beach_ball (80 px), dream1..N (64 px)
+img/<species>/objects/*.png  props: food (40 px), snack (32 px), beach_ball (80 px), dream1..N (64 px)
 ```
 
 `bun run cleanart <species>` (`tools/clean_art.py`) comes first: it floods the background from the border (including ChatGPT's fake checkerboard), aligns the body poses to a reference, backs the originals up to `img/<species>/.backups/` (`bun run cleanart:revert <species>` restores them), and pads frames to a common size. Re-run it after adding a pose. Then `bun run cutparts <species>` turns the clean poses into compiled-in parts and props.
@@ -182,7 +182,7 @@ cp tools/parts/panda.toml /tmp/x.toml && bun run cutparts panda --config /tmp/x.
 
 - **Writes:**
   - `src/art/<species>_parts.{c,h}`: the generated `const PartSet <SPECIES>_PARTSET` plus the image data. Never edit these by hand; commit them.
-  - `src/art/<species>_props.{c,h}` when the config has `[[prop]]` entries: one `const lv_image_dsc_t <SPECIES>_PROP_<ROLE>` per prop, plus `<SPECIES>_PROP_DREAMS[]` / `<SPECIES>_PROP_DREAM_N`. Unreferenced props are dropped by the linker, so they cost no flash until a descriptor uses them. The firmware sizes are food 40, ball 80 (copied into the 80×80 ball buffer), dreams 64.
+  - `src/art/<species>_props.{c,h}` when the config has `[[prop]]` entries: one `const lv_image_dsc_t <SPECIES>_PROP_<ROLE>` per prop, plus `<SPECIES>_PROP_DREAMS[]` / `<SPECIES>_PROP_DREAM_N`. Unreferenced props are dropped by the linker, so they cost no flash until a descriptor uses them. The firmware sizes are food 40, snack 32, ball 80 (copied into the 80×80 ball buffer), dreams 64.
   - `img/<species>/.parts/`: one preview PNG per part, plus `_recomposite.png` (the parts put back together, resting appendages included) next to `_reference.png` (the voted `happy`). Also `_bob.png` (the rest pose with the head 2 px up, for a `line`/`neck` split or resting appendages), `_tic.png` (every appendage at its tic offset), and `prop_<role>.png` (4x). This folder is gitignored.
 - **Prints:**
   - each pose's alignment to the reference (shift, scale and a % score);
@@ -221,7 +221,7 @@ cp tools/parts/panda.toml /tmp/x.toml && bun run cutparts panda --config /tmp/x.
 | `[masks.<name>]` | a helper mask (not a part), same keys as a `feature` part. `face` is built in |
 | `[patch_colour]` | which masks give the eye-patch colour (`masks`, `exclude`, `exclude_dilate`) |
 | `[[part]]` | one part: `role` (a `PartRole` from `src/rig/part_role.h`, lower case), `method`, `source`, `ram`, optional `attach` (`head`/`body`) and `nudge = [dx, dy]` |
-| `[[prop]]` | one prop: `role` (`food`, `ball` or `dream1`..`dream9`), `source` (a file stem in `img/<species>/objects/`; default the role, `beach_ball` for `ball`), `size` (px, or `[w, h]`: the uncropped output box), optional `margin` (px kept clear, default 2) and `keep_largest`. The firmware sizes are food 40, ball 80 (copied into the 80×80 ball buffer), dreams 64 |
+| `[[prop]]` | one prop: `role` (`food`, `snack`, `ball` or `dream1`..`dream9`), `source` (a file stem in `img/<species>/objects/`; default the role, `beach_ball` for `ball`), `size` (px, or `[w, h]`: the uncropped output box), optional `margin` (px kept clear, default 2) and `keep_largest`. The firmware sizes are food 40, snack 32, ball 80 (copied into the 80×80 ball buffer), dreams 64. `tools/pixel_props.py` draws the snacks and the giraffe's acacia in code (`--preview out.png` to look) |
 
 Part methods:
 - **`base`** makes `body` and `head` from the reference pose.

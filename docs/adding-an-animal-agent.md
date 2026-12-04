@@ -6,7 +6,7 @@ rules so you don't relearn them the painful way. The README has the human-facing
 file is the one to load into an agent's context.
 
 Every animal is drawn by the **pet rig** from parts cut out of its pose PNGs by
-`tools/cut_parts.py`, and its props (food, ball, daydream objects) are compiled into the firmware.
+`tools/cut_parts.py`, and its props (food, snack, ball, daydream objects) are compiled into the firmware.
 There is no filesystem, sprite decode or `data/` folder: `bun upload` ships everything.
 
 **Golden rule: an animal is _data + art_. You add art, ONE cut config (`tools/parts/<name>.toml`)
@@ -63,9 +63,9 @@ tail, at most 16 flat colours.
 
 Poses the cut reads: `happy blink excited happy3 sad hungry thirsty bored reading sleepy sick dirty`
 (+ `ears_up`, `tail_left` if the animal has ears/crest/tail, + `kick1`, `kick2` for `CAP_KICK`).
-`happy2` and `ears_down` are optional. **No `dead`, no `icon`.** Props in `objects/`: `food`,
-`beach_ball` (only with `CAP_KICK`), optional `dream1` … `dreamN` (food 40×40, ball 80×80, dreams
-64×64 on the device).
+`happy2` and `ears_down` are optional. **No `dead`, no `icon`.** Props in `objects/`: `food`, `snack`,
+`beach_ball` (only with `CAP_KICK`), optional `dream1` … `dreamN` (food 40×40, snack 32×32, ball
+80×80, dreams 64×64 on the device).
 
 A single-frame blink is fine — the engine is variable-length. Never hardcode "3 frames".
 
@@ -101,8 +101,8 @@ bun run cutparts <name>             # writes src/art/<name>_parts.{c,h}, <name>_
 Look at the previews in `img/<name>/.parts/` (`_recomposite.png` next to `_reference.png`,
 `_bob.png`, `_tic.png`) — the exit status only proves the tool ran. It fails, writing nothing,
 when a base role is missing, a selector finds nothing, or the RAM-tier parts exceed the 72,000 B
-arena. The config needs `[[prop]]` entries for `food` (40), `ball` (80, if it kicks) and
-`dream1..N` (64).
+arena. The config needs `[[prop]]` entries for `food` (40), `snack` (32), `ball` (80, if it
+kicks) and `dream1..N` (64).
 
 Then **look-check on the desktop simulator** (no board needed):
 
@@ -129,6 +129,7 @@ for external linkage. Fill every field:
 | `anims` | `&<X>_ANIMS` (idle rotation + tics) | frame lists are pose-name arrays the rig plays (`happy2`, `happy3`, `blink`, `ears_up`/`ears_down`, `tail_left`); sizes are per-species |
 | `biome` | `&<X>_BIOME` — REQUIRED, see below | build a real world, don't borrow one |
 | `food` | `&<X>_FOOD` — REQUIRED, see below | define one even if the art lands later |
+| `snack` | `&<X>_SNACK` — REQUIRED, see below | a treat that is NOT the meal (32×32) |
 | `ball` | `&<X>_PROP_BALL`, or `nullptr` | the kick ball from `src/art/<name>_props.h`; `nullptr` = the kick plays without a ball |
 | `dreams`, `dreamN` | `<X>_PROP_DREAMS`, `<X>_PROP_DREAM_N` | from `src/art/<name>_props.h`; `nullptr, 0` = no daydreams |
 | `parts` | `&<X>_PARTSET` | `extern "C" const PartSet <X>_PARTSET;` — REQUIRED (non-null) |
@@ -145,13 +146,30 @@ cut from `img/<name>/objects/food.png` (the `food` `[[prop]]`). With no art yet,
 `img = nullptr`: the eat animation safely draws nothing, no crash. So you can commit the
 descriptor before the art exists; just flag the gap.
 
+### Snack (required)
+
+```cpp
+static const FoodItem <X>_SNACK = { &<X>_PROP_SNACK, 32, 32 };   // the treat: smaller, never the meal
+```
+
+The SNACK button (and the `x` debug key) drops this, the FEED button drops the food, so they must
+look different at a glance: panda apple (meal bamboo), groundhog strawberry (clover), giraffe carrot
+(acacia), flamingo watermelon (shrimp), cheetah fish (steak), duck corn (bread). Cut from
+`img/<name>/objects/snack.png` (the `snack` `[[prop]]`, size 32). The six shipped snacks (and the
+giraffe's acacia) are drawn in code by `tools/pixel_props.py`: add a function there and run
+`.venv/bin/python tools/pixel_props.py` (`--preview out.png` to look), or generate the art like the
+food. Drawn art must fill the prop box minus the 2 px margin exactly (28 px for a snack, 36 for a
+food), so the cut downscales by a whole number and keeps every pixel.
+
 ### Daydream objects (optional)
 
 While idle + content, the pet floats a thought bubble that cycles through `dreamN` wish-objects —
 one per thing the animal daydreams about (a treat, a toy, a heart). Source PNGs go in
 `img/<name>/objects/dream1.png` … `dreamN.png`, with a `[[prop]]` each (64×64) in the cut config;
 the cut writes `<X>_PROP_DREAMS[]` and `<X>_PROP_DREAM_N`. Pass `nullptr, 0` to opt out (no
-bubble). The bubble draws the object straight from flash.
+bubble). The bubble draws the object straight from flash. Wishes are **happy things only**: never
+prey, never a hurt or X-eyed creature (the pet never dies; this is a gift for a child). The
+cheetah's (yarn, sun, medal) and the duck's (water lily) are drawn by `tools/pixel_props.py`.
 
 ### Biome (required)
 

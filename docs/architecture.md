@@ -40,6 +40,7 @@ render/anim/main:
 - `anims` — `AnimSet` (idle rotation + variable-length tics).
 - `biome` — `Biome` (8-phase palette table + grass/stars/trees/fireflies + a tree draw-hook).
 - `food` — its own `FoodItem` (a const image compiled in by the cut tool + size); `img == nullptr` draws nothing.
+- `snack` — its own treat (`FoodItem`, 32 px), never the meal: SNACK drops it, FEED drops `food`.
 - `ball`, `dreams`/`dreamN` — the kick ball and daydream objects, const images from `src/art/<species>_props.h`.
 - `parts` — the generated `PartSet` the rig draws (required). The picker tile is its head, so there is no icon field.
 
@@ -74,7 +75,7 @@ screen
 │   ├─ clouds ×2, birds ×3, fireflies ×12, wandering butterfly, poops ×4   (pooled movers)
 │   ├─ grass layer    custom draw: swaying blades (behind the pet, so they show around its legs)
 │   ├─ pet rig        container + slot lv_images (the active species' parts)
-│   ├─ foreground pool  food image, apple, glass, sleep Z's, dream cloud+image, play butterfly, bubbles
+│   ├─ foreground pool  food / snack image, glass (ui/drink), sleep Z's, dream cloud+image, play butterfly, bubbles
 │   └─ ball (rotating lv_image), kite, clean sparkles
 ├─ controls: 4 × (label + lv_bar meter), 4 × lv_button + BOOK hit container (256,182 64×58)
 └─ lv_layer_top: the animal picker (built on open, deleted on close)
@@ -144,7 +145,7 @@ append-only (the blobs index by slot). A factory reset erases the whole NVS.
 6. **Custom draw callbacks cull every primitive against the clip area** (`draw::` helpers do); after rewriting a RAM image buffer (the kick ball) `lv_image_cache_drop` + re-set src.
 7. **Heap is tight (no PSRAM)** — no per-frame/per-animation big mallocs; an LVGL assert logs `[lv-assert]` and restarts. The parts arena is allocated first at boot; WiFi/NTP runs before LVGL init.
 8. **Display on HSPI, touch on VSPI** — separate buses; upright only.
-9. **Every animal defines its own food + biome** (project rule — no drawn-apple fallback, no borrowed world). A missing food image (`img == nullptr`) draws nothing, so a descriptor can ship before its food art.
+9. **Every animal defines its own food, snack + biome** (project rule — no drawn-apple fallback, no borrowed world). A missing food image (`img == nullptr`) draws nothing, so a descriptor can ship before its food art.
 10. **The picker tile is the animal's face**, drawn from its part set (`rig/face_icon`, scaled, straight from flash). Built on `lv_layer_top()` on open, deleted on close; scene hidden; LVGL flex 4-column row-wrap grid, "more" paginates.
 
 ## 7. Hardware (pinout)
@@ -162,7 +163,7 @@ Touch is calibrated with raw bounds `TS_MINX/MAXX/MINY/MAXY`; the display is upr
 
 `img/<species>/*.png` (clean, transparent poses; `tools/clean_art.py` preps them) is cut by
 `tools/cut_parts.py` per `tools/parts/<species>.toml` into const LVGL images and a part table in
-`src/art/<species>_parts.{c,h}`, plus the props (food, kick ball, daydream objects) in
+`src/art/<species>_parts.{c,h}`, plus the props (food, snack, kick ball, daydream objects) in
 `src/art/<species>_props.{c,h}`. All of it is compiled into the app partition (`max_app_4MB.csv`, no
 filesystem); the cut tool prints the flash total against the app budget. See the
 [development guide](./development-guide.md#cut-parts-rig-species),

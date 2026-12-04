@@ -93,11 +93,15 @@ object centred in a square image with a small margin. They go to `objects/`.
 19. A small **food** sprite (the item it eats — e.g. a carrot for a groundhog). Name it `food`.
     Shown at 40×40 on the device.
 
+19b. A small **snack** sprite: a treat that is clearly NOT the food (e.g. a strawberry when the food
+    is clover). Name it `snack`. Shown at 32×32 on the device.
+
 20. A **beach ball** sprite, only if the animal kicks (poses 17–18). Name it `beach_ball`. Shown at
     80×80 (it spins).
 
 21. **(Optional) Daydream objects.** A few small **wish** sprites — things this animal daydreams
     about while it's happy (a favorite treat, a toy, a heart, its food, a butterfly). Name them
     `dream1`, `dream2`, `dream3`, … (as few or as many as you like). They appear one at a time
-    inside a floating thought bubble above the pet, shown at 64×64. Skip this if the animal has no
+    inside a floating thought bubble above the pet, shown at 64×64. Happy things only: never
+    prey, never a hurt, knocked-out or X-eyed creature. Skip this if the animal has no
     daydreams — the bubble just won't show.
