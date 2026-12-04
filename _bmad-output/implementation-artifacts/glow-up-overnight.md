@@ -14,7 +14,7 @@ Nobody saw the screen or touched it. Touch/visual checks are listed under "Morni
 | Change | Status | Last commit | Notes |
 |---|---|---|---|
 | kind-care-rules | all groups done (6.3/8.3 n/a: rig lands later), archived (2026-12-04-kind-care-rules) | 933bd01 | + school mode (1/4 clock, call home early), bedtime/lights out/grumpy morning, boot catch-up + heartbeat + offline nap. `bun native` 60 tests; fw 1,319,541 B release (62.9%) of 2 MB; setup done free≈80.0 KB largest 19.4 KB (unchanged) |
-| pet-parts-rig | groups 1–4 done (cut tool; rig + sim; panda on the rig via `pet_view`, heap gate passed; expressions for all 11 emotions, every panda part cut) | 4819256, 98f7d9d, ab2f7b0, 55cdf24, f645273 (+ follow-up) | fw 1,540,637 B release (73.5 % of 2 MB); setup done free 76,140 largest 17,396 (was 80,032 / 19,444 before group 3: −3.9 KB / −2 KB, see measurements.md); 62 tests; sim `bun run sim:shots` |
+| pet-parts-rig | groups 1–4 done (cut tool; rig + sim; panda on the rig via `pet_view`, heap gate passed; expressions for all 11 emotions, every panda part cut) | 4819256, 98f7d9d, ab2f7b0, 55cdf24, f645273, 4261da2 | fw 1,540,637 B release (73.5 % of 2 MB); setup done free 75,680 largest 17,396 (was 80,032 / 19,444 before group 3; ~460 B of that is the first slot placement moving into setup, steady state unchanged — see measurements.md); 62 tests; sim `bun run sim:shots` |
 
 ## Open questions for the user
 
