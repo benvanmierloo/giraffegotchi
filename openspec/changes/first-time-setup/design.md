@@ -284,6 +284,24 @@ The chosen set is the picker's gear button plus the physical BOOT button. The 5 
 - **Gate (story 1):** ≥ 40 KB free and a ≥ 16 KB largest block at every `logHeap` point through join → page → rescan → save → STA check.
 - **Flash (estimate):** WebServer + DNSServer about 30–40 KB, the gzipped page about 6–10 KB, `lv_qrcode` about 5 KB, and the sky city table under 1 KB. Check against the build output's app-slot use.
 
+**Measured (story 1, 2026-12-04, DEBUG_KEYS build, board on serial only; `[heap] setup …` lines, free / largest 8-bit block):**
+
+| Point | free | largest |
+|---|---|---|
+| boot (setup mode entered) | 233,684 | 110,580 |
+| Wi-Fi STA up, async scan started | 182,556 | 110,580 |
+| LVGL display + language screen | 158,988 | 94,196 |
+| scan done (cached) | 161,260 | 94,196 |
+| AP up (`ImagiGotchi-XXXX`, WPA2, 2 clients) | 155,176 | 94,196 |
+| DNSServer + WebServer started | 148,672 | 94,196 |
+| join screen with the Wi-Fi QR | 143,520 | 90,100 |
+| rescan (AP+STA, back to AP) | 143,748 (min 138,356) | 90,100 |
+| page load, 2 phones connected | _pending (needs a phone; morning check)_ | |
+
+- The gate (≥ 40 KB free, ≥ 16 KB largest) passes with a wide margin at every point measured: about 100 KB of headroom left for the phones' TCP connections.
+- Normal boot after the gate (release build): `[heap] setup done` free 76,192 / largest 17,396 (before: 76,808 / 18,420). The settings blob (288 B) is the only new static RAM; the scan cache, servers and screens exist only in setup mode.
+- Flash: 1,606,261 B (76.6 % of the 2 MB slot), +64 KB over 1,542,197 B (WebServer, DNSServer, QR, canvas).
+
 ## Risks / Trade-offs
 
 - **[A phone doesn't show the sign-in sheet]** (some Android builds stay silent when the network has no internet) → The second QR and the typed address are always on the screen.

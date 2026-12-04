@@ -14,6 +14,8 @@ enum class TextId : uint16_t {
   CtxHome, CtxMeds, CtxBed, CtxSnack,
   MsgSchool, MsgGrandma, MsgNapped,
   PickChoose, PickBack, PickMore, PickSwapping,
+  // first-time-setup screens (the language screen's two names are fixed, D12)
+  SetupNext, SetupWait, SetupJoin1, SetupJoin2, SetupPassword, SetupJoin3, SetupOpenPage,
   Count
 };
 

@@ -15,6 +15,10 @@
 #include "render/display.h"
 #include "render/sprite.h"
 #include "core/care.h"
+#include "core/setup_rules.h"
+#include "care_config.h"
+#include "io/settings.h"
+#include "setup/setup_mode.h"
 
 // Injected from .env by tools/load_env.py. Fallbacks keep the build working
 // without a .env (firmware just stays in daytime — no WiFi/time).
@@ -731,17 +735,22 @@ static void onContext(lv_event_t*) {
 // widget under the finger.
 static bool s_touchDown = false;
 static int  s_tx = 0, s_ty = 0;
+
+// Raw XPT2046 read mapped to screen pixels (shared with setup mode via its Hooks).
+static bool touchPoint(int& x, int& y) {
+  if (!ts.touched()) return false;
+  const TS_Point p = ts.getPoint();
+  if (p.z <= 0) return false;   // ignore ghost / zero-pressure reads
+  x = constrain(map(p.x, TS_MINX, TS_MAXX, 0, SCR_W), 0, SCR_W - 1);
+  y = constrain(map(p.y, TS_MINY, TS_MAXY, 0, SCR_H), 0, SCR_H - 1);
+  return true;
+}
+
 static void touchRead(lv_indev_t*, lv_indev_data_t* d) {
-  s_touchDown = false;
-  if (ts.touched()) {
-    const TS_Point p = ts.getPoint();
-    if (p.z > 0) {   // ignore ghost / zero-pressure reads
-      s_tx = constrain(map(p.x, TS_MINX, TS_MAXX, 0, SCR_W), 0, SCR_W - 1);
-      s_ty = constrain(map(p.y, TS_MINY, TS_MAXY, 0, SCR_H), 0, SCR_H - 1);
-      s_touchDown = true;
-      wakeScreen(millis());
-      if (pet.napping()) { pet.setNap(false); Serial.println("[care] nap over (touch)"); }
-    }
+  s_touchDown = touchPoint(s_tx, s_ty);
+  if (s_touchDown) {
+    wakeScreen(millis());
+    if (pet.napping()) { pet.setNap(false); Serial.println("[care] nap over (touch)"); }
   }
   if (!s_touchDown && s_lightsOutPending) lightsOut();   // BED tap released: lights out
   d->point.x = s_tx;
@@ -764,9 +773,53 @@ static void onButton(lv_event_t* e) {
   }
 }
 
+// Display + touch bring-up, shared by the pet boot and setup mode (setupmode::Hooks).
+static void displayBegin() {
+  tft.init();
+  tft.setRotation(1);            // landscape 320x240, upright (the only orientation)
+  // Backlight PWM AFTER tft.init() — init() drives TFT_BL in digital mode.
+  ledcAttach(TFT_BL, 5000, 8);
+  backlight(BL_FULL);
+  display::begin(tft);
+}
+static void touchBegin() {
+  touchSPI.begin(XPT2046_CLK, XPT2046_MISO, XPT2046_MOSI, XPT2046_CS);
+  ts.begin(touchSPI);
+  ts.setRotation(1);
+}
+
+// Developer seed (first-time-setup D16, minimal until task 7.2): with SETUP_SKIP=1
+// in .env and no stored settings, write the .env network/timezone/location as
+// complete settings, so a dev board boots straight into the pet.
+static void devSeed() {
+#if defined(SETUP_SKIP) && SETUP_SKIP
+  if (settings::present()) return;
+  setup_rules::SetupValues v = setup_rules::emptyValues();
+  strlcpy(v.ssid, WIFI_SSID, sizeof(v.ssid));
+  strlcpy(v.pass, WIFI_PW, sizeof(v.pass));
+  strlcpy(v.tzPosix, TZ, sizeof(v.tzPosix));
+  v.lat100 = (int16_t)lroundf((float)LAT * 100.0f);
+  v.lon100 = (int16_t)lroundf((float)LON * 100.0f);
+  v.lang = UI_DEFAULT_LANG;
+  if (settings::save(v) && settings::setSeeded(true) && settings::setComplete(true))
+    Serial.println("[setup] settings: seeded from .env (SETUP_SKIP)");
+#endif
+}
+
 void setup() {
   Serial.begin(115200);
   logHeap("boot");
+
+  // Boot gate (first-time-setup D2), before anything heavy: no completed settings
+  // or a request to open settings -> setup mode, which never builds the pet and
+  // always leaves by restart.
+  settings::begin();
+  devSeed();
+  const setupmode::Intent intent = setupmode::takeBootIntent();
+  if (!settings::complete() || intent != setupmode::Intent::None) {
+    static const setupmode::Hooks hw = {displayBegin, touchBegin, touchPoint};
+    setupmode::run(hw, !settings::complete() || intent == setupmode::Intent::FirstTime);
+  }
 
   // Pose buffer FIRST, while the heap is least fragmented: one ~72 KB block.
   int pw, ph; maxPose(pw, ph);
@@ -785,14 +838,7 @@ void setup() {
 #endif
   logHeap("wifi off");
 
-  tft.init();
-  tft.setRotation(1);            // landscape 320x240, upright (the only orientation)
-
-  // Backlight PWM AFTER tft.init() — init() drives TFT_BL in digital mode.
-  ledcAttach(TFT_BL, 5000, 8);
-  backlight(BL_FULL);
-
-  display::begin(tft);
+  displayBegin();
   logHeap("lvgl display");
 
   // Filesystem + persisted state: save::restore sets the ACTIVE species.
@@ -832,9 +878,7 @@ void setup() {
   applyContext();
   logHeap("objects built");
 
-  touchSPI.begin(XPT2046_CLK, XPT2046_MISO, XPT2046_MOSI, XPT2046_CS);
-  ts.begin(touchSPI);
-  ts.setRotation(1);
+  touchBegin();
   lv_indev_t* indev = lv_indev_create();
   lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(indev, touchRead);
@@ -884,6 +928,8 @@ void loop() {
     else if (c == 'P' && !s_pickerOpen) openPicker();
     else if (c == 'B' && s_pickerOpen) closePicker();
     else if (c == 'h') logHeap("probe");
+    else if (c == 'G') { save::writeNow(pet); setupmode::restartInto(setupmode::Intent::Settings); }
+    else if (c == 'U') { save::writeNow(pet); setupmode::restartInto(setupmode::Intent::FirstTime); }
     else if (c == 'L' && !s_pickerOpen) {   // toggle NL/EN and relabel (picker re-reads tr() on open)
       setLanguage(language() == Lang::NL ? Lang::EN : Lang::NL);
       ui::relabel();

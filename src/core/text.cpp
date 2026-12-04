@@ -25,6 +25,13 @@ const Entry kText[] = {
   /* PickBack     */ {"back", "terug"},
   /* PickMore     */ {"more", "meer"},
   /* PickSwapping */ {"swapping...", "wisselen..."},
+  /* SetupNext    */ {"Next", "Verder"},
+  /* SetupWait    */ {"One moment...", "Even geduld..."},
+  /* SetupJoin1   */ {"1. Scan this code with your phone camera", "1. Scan deze code met de camera van je gsm"},
+  /* SetupJoin2   */ {"2. Or join this Wi-Fi:", "2. Of kies deze wifi:"},
+  /* SetupPassword*/ {"Password:", "Wachtwoord:"},
+  /* SetupJoin3   */ {"3. The setup page opens", "3. De instelpagina gaat open"},
+  /* SetupOpenPage*/ {"Open the page that popped up, or scan this code", "Open de pagina die verscheen, of scan deze code"},
 };
 static_assert(sizeof(kText) / sizeof(kText[0]) == (unsigned)TextId::Count,
               "kText must have exactly one row per TextId");

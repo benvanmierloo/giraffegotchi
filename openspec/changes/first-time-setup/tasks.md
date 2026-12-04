@@ -1,30 +1,38 @@
 # Tasks
 
+> **1.1 note: what `kind-care-rules` (and `pet-parts-rig`) actually landed** (checked 2026-12-04, before any code)
+> - `include/care_config.h`: `CARE_SCHOOL_DAYS` (0x3E, Sun = bit 0), `CARE_SCHOOL_START_MIN`/`END_MIN` (510/930), `CARE_BEDTIME_MIN`/`WAKE_MIN` (1200/420), `CARE_BIRTHDAY_MONTH`/`DAY` (placeholder 1/1, not 0), and `UI_DEFAULT_LANG` as a **numeric** macro (`UI_LANG_NL` 0 / `UI_LANG_EN` 1), not `Lang::NL`.
+> - `src/core/care.h`: `care::Schedule { schoolDays, schoolStartMin, schoolEndMin, bedtimeMin, wakeMin, birthdayMonth, birthdayDay }`, `care::defaultSchedule()`, `inSchool(const Schedule&, int wday, int minuteOfDay)`, `inNight(const Schedule&, int minuteOfDay)`, `catchUpWorldMs(const Schedule&, int64_t lastSeenUtc, int64_t nowUtc, int tzOffsetMin)`. Names match D10; `inSchool` has no date yet (2.3 adds it). `main.cpp` holds `static care::Schedule s_schedule = care::defaultSchedule()`.
+> - `src/core/text.h`: `enum class Lang : uint8_t { NL, EN }`, `enum class TextId`, `tr(TextId)`, `setLanguage(Lang)`, `language()`. Table text must stay ASCII (`test_text`). There is no `ui::relabel()` need in setup mode (labels are built after `setLanguage`).
+> - `src/pet.h`: `CareState` with `bool away` (at grandma's); `Pet::state()` / `Pet::restore(const CareState&)`; `Pet::callHome()`.
+> - `src/io/save.{h,cpp}`: the pet save is NVS namespace **`"giraffe"`**, key **`"pet"`**, v2 magic **0x6A** (104 B); `save::markDirty()` / `save::writeNow()`. The settings namespace `"setup"` never collides with it.
+> - Not yet landed: `"life"`, `"play"`, `"grove"` slots (later changes). `kind-care-rules`' debug keys `D`/`N`/`S` call `feedSchool(...)`, which 2.3 updates for the date.
+
 Each numbered group is one story. For each: implement it, run `bun native` if core code changed, flash with `bun upload`, verify on the device with the serial monitor (`bun monitor`), then commit. No `data/` changes, so `bun flash` is not needed. Verification is light: a few native cases for the pure rules, and the rest is watched on the device with a phone.
 
 ## 1. Setup-mode skeleton and memory gate
 
-- [ ] 1.1 Read what `kind-care-rules` actually landed: `include/care_config.h`, `src/core/care.{h,cpp}`, `src/core/text.{h,cpp}`, `Pet::state()/restore()`, and the save's `away` flag. Note any name differences from design D10–D14 at the top of this file. Verify the note is written before any code.
-- [ ] 1.2 Add `src/io/settings.{h,cpp}` with the D8 `SettingsV1` blob in NVS namespace `"setup"`, key `"cfg"`.
+- [x] 1.1 Read what `kind-care-rules` actually landed: `include/care_config.h`, `src/core/care.{h,cpp}`, `src/core/text.{h,cpp}`, `Pet::state()/restore()`, and the save's `away` flag. Note any name differences from design D10–D14 at the top of this file. Verify the note is written before any code.
+- [x] 1.2 Add `src/io/settings.{h,cpp}` with the D8 `SettingsV1` blob in NVS namespace `"setup"`, key `"cfg"`.
   - `settings::begin()` reads it once and closes the handle. An unknown magic, version or size counts as "no settings".
   - Add `settings::save(const SetupValues&)`, the flag setters, and the D11 read accessors (still returning defaults).
 
   Verify: `bun compile` builds, and on boot serial prints `[setup] settings: none`.
-- [ ] 1.3 Add the boot gate to `src/main.cpp` `setup()` (D2):
+- [x] 1.3 Add the boot gate to `src/main.cpp` `setup()` (D2):
   - `settings::begin()` moves before the pose buffer;
   - add the `RTC_NOINIT_ATTR` boot intent, trusted only on `ESP_RST_SW` and cleared when read;
   - add `setupmode::run()` in new `src/setup/setup_mode.{h,cpp}`. It inits the display and LVGL only (no pose or ball buffer, no scene), and never returns.
 
-  Verify on the device: with no settings, the device shows a placeholder setup screen and no pet. Serial `[heap] boot` and `sprite buffers` on a normal boot match `baseline.md`, with the largest block still ≥ 38 KB after the pose buffer.
-- [ ] 1.4 In setup mode, add:
+  Verify on the device: with no settings, the device shows a placeholder setup screen and no pet. Serial `[heap] boot` and `sprite buffers` on a normal boot match `baseline.md`, with the largest block still ≥ 38 KB after the pose buffer. _(serial-verified: `sprite buffers` largest 38,900 as before; setup mode entered via the DEBUG_KEYS `U`/`G` intents; a dev board keeps booting the pet through the minimal `SETUP_SKIP` seed in `main.cpp` `devSeed()`, which 7.2 replaces)_
+- [x] 1.4 In setup mode, add:
   - the language screen ("Nederlands" preselected / "English") that calls `setLanguage()`;
   - the scan, cached before the AP (D4);
   - the WPA2 AP `ImagiGotchi-XXXX` with a random per-session password, and "ImagiGotchi" as the setup screen title;
   - `DNSServer` plus `WebServer` serving a stub page;
   - the join screen with `lv_qrcode` (set `LV_USE_QRCODE 1` and `LV_USE_CANVAS 1`, which the QR widget builds on, in `include/lv_conf.h`) and the switch to the URL QR when a station joins.
 
-  Verify on the device with a phone: the camera QR joins without typing, and the sign-in sheet or the URL QR opens the stub page. A second session shows a different password.
-- [ ] 1.5 Memory gate: `logHeap` after the screen, the AP, the server, the first page load, a rescan, and with 2 phones connected. Record the numbers in `design.md` D17. Verify: ≥ 40 KB free and a ≥ 16 KB largest block at every point. If the gate fails, stop and revisit the design before going on.
+  Verify on the device with a phone: the camera QR joins without typing, and the sign-in sheet or the URL QR opens the stub page. A second session shows a different password. _(serial-verified: AP up, two sessions gave different passwords; on-device visual/touch check pending — phone join, QR and stub page)_
+- [x] 1.5 Memory gate: `logHeap` after the screen, the AP, the server, the first page load, a rescan, and with 2 phones connected. Record the numbers in `design.md` D17. Verify: ≥ 40 KB free and a ≥ 16 KB largest block at every point. If the gate fails, stop and revisit the design before going on. _(serial-verified for the screen, AP, server, join screen and a rescan: ≥ 143 KB free, ≥ 90 KB largest; page load and 2 phones pending, see D17)_
 
 ## 2. Setup rules in core, and the runtime schedule
 

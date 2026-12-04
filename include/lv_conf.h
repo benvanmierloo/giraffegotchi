@@ -40,7 +40,7 @@
 #define LV_USE_TJPGD 0
 #define LV_USE_BMP 0
 #define LV_USE_GIF 0
-#define LV_USE_QRCODE 0
+#define LV_USE_QRCODE 1   // first-time-setup: the join + page QR codes (setup mode only)
 #define LV_USE_LZ4_INTERNAL 0
 #define LV_USE_FS_STDIO 0
 #define LV_USE_FS_ARDUINO_ESP_LITTLEFS 0
@@ -87,7 +87,7 @@
 #define LV_USE_ARCLABEL 0
 #define LV_USE_BUTTONMATRIX 0
 #define LV_USE_CALENDAR 0
-#define LV_USE_CANVAS 0
+#define LV_USE_CANVAS 1   // the QR code widget is built on the canvas
 #define LV_USE_CHART 0
 #define LV_USE_CHECKBOX 0
 #define LV_USE_DROPDOWN 0
