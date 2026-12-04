@@ -29,11 +29,27 @@ int        s_feetOvX = 0, s_feetOvY = 0;
 bool       s_trickOn = false;          // a trick overlay is running (play-and-games 8)
 play::Trick s_trick = play::Trick::Flip;
 uint32_t   s_trickT0 = 0;
+uint8_t    s_trickKey = 0xFF;          // the pose key last applied (a new key fires its cue)
+bool       s_trickSpark = false;       // a spark cue waiting for takeTrickSpark()
 constexpr uint32_t HOP_MS = 380;
 constexpr int      HOP_PX = 14;
 #ifdef DEBUG_KEYS
 bool       s_baby = false;
-uint32_t   s_trickFrames = 0;     // frames of the running trick (8.1 spike: avg frame time)
+uint32_t   s_trickFrames = 0;     // loops of the running trick / hop (8.1 spike: avg frame time)
+uint32_t   s_mRenders = 0, s_mRenderUs = 0, s_mMaxUs = 0;   // refreshes that drew during it (onRefr)
+uint8_t    s_mTrace[64], s_mTraceKey[64];                    // per-render ms + pose key of the running trick / hop (the [rig]   renders line)
+const char* motionName() { return s_trickOn ? (s_trick == play::Trick::Flip ? "trick flip" : "trick dance") : "hop"; }
+void motionStart() { s_trickFrames = 0; s_mRenders = s_mRenderUs = s_mMaxUs = 0; }
+void motionReport(uint32_t ms) {
+  if (!s_trickFrames) return;
+  Serial.printf("[rig] %s: %u frames, avg %.1f ms/frame; %u renders, render avg %.1f ms, max %.1f ms\n",
+                motionName(), (unsigned)s_trickFrames, (double)ms / s_trickFrames, (unsigned)s_mRenders,
+                s_mRenders ? s_mRenderUs / 1000.0 / s_mRenders : 0.0, s_mMaxUs / 1000.0);
+  Serial.print("[rig]   renders (key:ms):");
+  for (uint32_t i = 0; i < s_mRenders && i < 64; i++) Serial.printf(" %u:%u", (unsigned)s_mTraceKey[i], (unsigned)s_mTrace[i]);
+  Serial.println();
+  s_trickFrames = 0;
+}
 uint32_t   s_sweepT0 = 0, s_sweepMs = 0;
 uint32_t   s_anchorNext = 0;      // next [rig] head anchor line
 #endif
@@ -146,13 +162,22 @@ void lookAt(int x, int y, uint8_t prio) {
 
 bool tricking() { return s_trickOn; }
 
+bool takeTrickSpark(int& x, int& y) {
+  if (!s_trickSpark) return false;
+  s_trickSpark = false;
+  int hw = 0;
+  return petHeadAnchor(x, y, hw);
+}
+
 bool trick(play::Trick t, uint32_t now) {
   if (!s_rigOn || !s_visible || s_feetOvOn || s_trickOn) return false;
   s_trickOn = true;
   s_trick = t;
   s_trickT0 = now ? now : 1;
+  s_trickKey = 0xFF;
+  s_trickSpark = false;
 #ifdef DEBUG_KEYS
-  s_trickFrames = 0;
+  motionStart();
 #endif
   s_hopOn = false;
   return true;
@@ -162,6 +187,9 @@ void hop(uint32_t now) {
   if (!s_rigOn || !s_visible || s_trickOn) return;
   s_hopOn = true;
   s_hopT0 = now;
+#ifdef DEBUG_KEYS
+  motionStart();
+#endif
 }
 
 void setFeetOverride(bool on, int x, int y) {
@@ -186,10 +214,7 @@ void tick(uint32_t now, bool touchDown, int tx, int ty) {
     play::TrickPose tp;
     if (s_feetOvOn || !play::trickPose(s_trick, now - s_trickT0, tp)) {
 #ifdef DEBUG_KEYS
-      if (s_trickFrames) Serial.printf("[rig] trick %s: %u frames, avg %.1f ms/frame (flip rotates: %d)\n",
-                                       s_trick == play::Trick::Flip ? "flip" : "dance", (unsigned)s_trickFrames,
-                                       (double)(now - s_trickT0) / s_trickFrames, (int)play::FLIP_ROTATES);
-      s_trickFrames = 0;
+      motionReport(now - s_trickT0);
 #endif
       s_trickOn = false;
       s_rig.clearMotion();
@@ -198,9 +223,15 @@ void tick(uint32_t now, bool touchDown, int tx, int ty) {
       s_trickFrames++;
 #endif
       PetRig::Motion m;
-      m.dx = tp.dx; m.dy = tp.dy; m.angle10 = tp.angle10;
-      m.sx256 = tp.sx256; m.sy256 = tp.sy256; m.pivotUp = tp.pivotUp;
+      m.dx = tp.dx; m.dy = tp.dy; m.headDx = tp.headDx; m.headDy = tp.headDy; m.look = tp.look;
+      m.ears = tp.flags & play::POSE_EARS; m.tail = tp.flags & play::POSE_TAIL;
+      m.grin = tp.flags & play::POSE_GRIN; m.shut = tp.flags & play::POSE_SHUT;
+      m.upsideDown = tp.flags & play::POSE_UPSIDE;
       s_rig.setMotion(m);
+      if (tp.key != s_trickKey) {   // a new pose: its one-shot cue
+        s_trickKey = tp.key;
+        if (tp.flags & play::POSE_SPARK) s_trickSpark = true;
+      }
     }
   }
   if (s_feetOvOn) {
@@ -208,6 +239,9 @@ void tick(uint32_t now, bool touchDown, int tx, int ty) {
     s_rig.setFeet(s_feetOvX, s_feetOvY);
   } else if (s_hopOn) {                       // feet follow a half sine; land exactly back on the rest placement
     const uint32_t t = now - s_hopT0;
+#ifdef DEBUG_KEYS
+    if (t >= HOP_MS) motionReport(t); else s_trickFrames++;
+#endif
     if (t >= HOP_MS) { s_hopOn = false; s_rig.setFeet(s_feetX, s_feetY); }
     else s_rig.setFeet(s_feetX, s_feetY - (int)(HOP_PX * sinf(3.14159265f * (float)t / (float)HOP_MS)));
   }
@@ -274,6 +308,10 @@ void onRefr(lv_event_t* e) {
         if (us > s_maxUs) s_maxUs = us;
         s_rigSumUs += s_rigFrameUs;
         if (s_rigFrameUs > s_rigMaxUs) s_rigMaxUs = s_rigFrameUs;
+        if (s_trickOn || s_hopOn) {
+          if (s_mRenders < 64) { s_mTrace[s_mRenders] = (uint8_t)(us / 1000 > 255 ? 255 : us / 1000); s_mTraceKey[s_mRenders] = s_trickKey; }
+          s_mRenders++; s_mRenderUs += us; if (us > s_mMaxUs) s_mMaxUs = us;
+        }
       }
       break;
     default: break;

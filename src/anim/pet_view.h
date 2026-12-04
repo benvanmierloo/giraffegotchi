@@ -57,6 +57,9 @@ void hop(uint32_t now);
 // hidden, in game steering, or while another trick runs. A hop is dropped while a trick runs.
 bool trick(play::Trick t, uint32_t now);
 bool tricking();
+// A trick pose asked for a spark burst (play::POSE_SPARK) this tick: true once, with the head's
+// top-centre. The caller fires the burst (ui/fx sits above this layer).
+bool takeTrickSpark(int& x, int& y);
 
 // Game steering (play-and-games 6.2, catch): while on, the feet stand at (x, y) instead of the
 // resting placement (a hop is suppressed). Off restores the rest placement. Feet move only.

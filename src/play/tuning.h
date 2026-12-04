@@ -61,7 +61,7 @@ constexpr uint32_t MEM_MISMATCH_MS   = 800;
 // --- tricks (D9) ---
 constexpr int      TRICK_FLIP_PTS    = 3;     // play points that teach flip
 constexpr int      TRICK_DANCE_PTS   = 7;     // ... and dance
-constexpr uint32_t TRICK_FLIP_MS     = 1000;
+constexpr uint32_t TRICK_FLIP_MS     = 1100;
 constexpr uint32_t TRICK_DANCE_MS    = 1600;
 
 }  // namespace play_tune

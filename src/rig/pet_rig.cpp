@@ -63,7 +63,11 @@ void PetRig::create(lv_obj_t* parent) {
 void PetRig::resetCache() {
   for (int s = 0; s < S_COUNT; s++) {
     last_[s] = {INT32_MIN, INT32_MIN, INT32_MIN, INT32_MIN, false, false, 0, 0, 0};
-    if (slot_[s]) { lv_image_set_pivot(slot_[s], 0, 0); lv_image_set_rotation(slot_[s], 0); }
+    if (slot_[s]) {
+      lv_image_set_pivot(slot_[s], 0, 0);
+      lv_image_set_rotation(slot_[s], 0);
+      lv_image_set_antialias(slot_[s], antialias);
+    }
   }
 }
 
@@ -240,32 +244,32 @@ void PetRig::show(Slot s, int role, float ox, float oy, float scale, float sy_mu
   lv_obj_t* o = slot_[s];
   Placed& l = last_[s];
   int32_t rot = 0;
-  if (motion_on_) {
-    // Overlay about the shared pivot: squash/stretch the offset from it, then rotate it, then move.
-    const Motion& m = motion_;
-    const float px = (float)feet_x_, py = (float)feet_y_ - m.pivotUp;
-    const float msx = m.sx256 / 256.f, msy = m.sy256 / 256.f;
-    const float rx = (cx - px) * msx, ry = (cy - py) * msy;
-    const float a = m.angle10 * (3.1415927f / 1800.f), ca = cosf(a), sa = sinf(a);
-    cx = px + rx * ca - ry * sa + m.dx;
-    cy = py + rx * sa + ry * ca + m.dy;
-    sx *= msx;
-    sy *= msy;
-    rot = ((m.angle10 % 3600) + 3600) % 3600;
+  if (motion_on_ && motion_.upsideDown) {   // half a turn about the pet's centre
+    cx = 2.f * piv_x_ - cx;
+    cy = 2.f * piv_y_ - cy;
+    rot = 1800;
   }
   const int32_t zx = (int32_t)lroundf(sx * 256.f), zy = (int32_t)lroundf(sy * 256.f);
   int32_t x, y;
-  if (motion_on_) {   // turn / scale about the image's own centre; the box stays unscaled
+  if (rot) {   // turn (and scale) about the image's own centre, nearest-neighbour; the box stays unscaled
     x = (int32_t)floorf(cx - d.w * 0.5f + 0.5f);
     y = (int32_t)floorf(cy - d.h * 0.5f + 0.5f);
     if (!l.centre || l.pw != d.w || l.ph != d.h) {
       lv_image_set_pivot(o, d.w / 2, d.h / 2);
+      lv_image_set_antialias(o, false);
       l.centre = true; l.pw = d.w; l.ph = d.h;
     }
   } else {
     x = (int32_t)floorf(cx - d.w * sx * 0.5f + 0.5f);
     y = (int32_t)floorf(cy - d.h * sy * 0.5f + 0.5f);
-    if (l.centre) { lv_image_set_pivot(o, 0, 0); l.centre = false; l.pw = l.ph = 0; }
+    if (l.centre) {
+      // Untwist before moving the pivot: a pivot change while still turned would swing the image
+      // about its corner for a moment and invalidate a mirrored box far from the pet.
+      if (l.rot) { lv_image_set_rotation(o, 0); l.rot = 0; }
+      lv_image_set_pivot(o, 0, 0);
+      lv_image_set_antialias(o, antialias);
+      l.centre = false; l.pw = l.ph = 0;
+    }
   }
   if (rot != l.rot) { lv_image_set_rotation(o, rot); l.rot = rot; }
   if (zx != l.sx) { lv_image_set_scale_x(o, (uint32_t)zx); l.sx = zx; }
@@ -309,8 +313,9 @@ void PetRig::update(const RigInput& in) {
 
   // Breathing: a whole-pixel head bob (no per-frame scaling on the grown-up).
   // The phase advances by dt so a slower expression never jumps.
+  // A motion (trick) pauses it: its poses are held still, and each bob step is a head redraw.
   const float period = BREATH_MS * 100.f / (x.breathPct ? x.breathPct : 100);
-  breath_ph_ += dt / period;
+  if (!motion_on_) breath_ph_ += dt / period;
   breath_ph_ -= floorf(breath_ph_);
   const float bob = roundf((1.f - cosf(breath_ph_ * 6.2831853f)) * 0.5f * BREATH_PX);
 
@@ -323,10 +328,15 @@ void PetRig::update(const RigInput& in) {
     else hop_t0_ = 0;
   }
 
-  // Rig space = the grown-up canvas. Feet are pinned to the screen, the neck
-  // rides on the (scaled) body, and the face hangs off the neck.
-  const float neck_x = feet_x_ + (p.neckX - p.feetX) * sb;
-  const float neck_y = feet_y_ + (p.neckY - p.feetY) * sb;
+  // Rig space = the grown-up canvas. Feet are pinned to the screen (a motion
+  // offsets the whole pet), the neck rides on the (scaled) body, and the face
+  // hangs off the neck.
+  const Motion& mo = motion_;
+  const bool mon = motion_on_;
+  const float feet_x = (float)(feet_x_ + (mon ? mo.dx : 0));
+  const float feet_y = (float)(feet_y_ + (mon ? mo.dy : 0));
+  const float neck_x = feet_x + (p.neckX - p.feetX) * sb;
+  const float neck_y = feet_y + (p.neckY - p.feetY) * sb;
 
   // Gaze: finger (held POINTER_HOLD_MS after it lifts), else the animation
   // target, else centre. An expression that doesn't follow looks ahead.
@@ -354,17 +364,27 @@ void PetRig::update(const RigInput& in) {
   } else if (follow && idle_look_) {
     tx = (float)idle_look_;   // idle glance to one side (happy2)
   }
-  const float k = 1.f - expf(-dt / (LOOK_SMOOTH_MS * (x.slowLook ? SLOW_LOOK_MUL : 1.f)));
+  if (mon && mo.look) { tx = (float)mo.look; ty = 0.f; }   // a trick's glance
+  // During a motion the eyes jump with the pose (no smoothing: one redraw per pose change).
+  const float k = mon ? 1.f : 1.f - expf(-dt / (LOOK_SMOOTH_MS * (x.slowLook ? SLOW_LOOK_MUL : 1.f)));
   look_x_ += (tx - look_x_) * k;
   look_y_ += (ty - look_y_) * k;
 
   // Placement context for show(): head leans toward the target + the bob,
   // sits lower for a sad / sagging look, hops when excited.
-  body_x_ = (float)feet_x_;
-  body_y_ = (float)feet_y_;
+  body_x_ = feet_x;
+  body_y_ = feet_y;
   const float lean_x = p.leanPx > 0 ? (float)p.leanPx : HEAD_LEAN_X;
   head_x_ = neck_x + roundf(look_x_ * lean_x) * sh;
   head_y_ = neck_y + (roundf(look_y_ * HEAD_LEAN_Y) - bob + x.headDrop - hop + idle_head_dy_) * sh;
+  if (mon) {   // the trick's head offsets, whole pixels at any scale
+    head_x_ += roundf(mo.headDx * sh);
+    head_y_ += roundf(mo.headDy * sh);
+    // The pet's centre: halfway between the feet and the top of the head.
+    const float head_top = head_y_ + (p.parts[R_HEAD].y - p.neckY) * sh;
+    piv_x_ = feet_x;
+    piv_y_ = roundf((feet_y + head_top) * 0.5f);
+  }
   sb_ = sb;
   sh_ = sh;
 
@@ -379,6 +399,8 @@ void PetRig::update(const RigInput& in) {
   int blink = 0;
   if (in.force_blink >= 0) {
     blink = in.force_blink;
+  } else if (mon && mo.shut) {
+    blink = 2;   // squeezed shut (the closed arcs)
   } else if (pupils && (x.blink || watching)) {
     if (!blinking_ && now >= next_blink_) { blinking_ = true; blink_t0_ = now; }
     if (blinking_) {
@@ -431,7 +453,7 @@ void PetRig::update(const RigInput& in) {
   int mouth = has(x.mouth) ? x.mouth : R_MOUTH_SMILE;
   if (in.force_mouth == 2) mouth = R_MOUTH_SMILE;
   else if (open && has(R_MOUTH_OPEN)) mouth = R_MOUTH_OPEN;
-  else if (idle_grin_ && mouth == R_MOUTH_SMILE && has(R_MOUTH_GRIN)) mouth = R_MOUTH_GRIN;
+  else if ((idle_grin_ || (mon && mo.grin)) && mouth == R_MOUTH_SMILE && has(R_MOUTH_GRIN)) mouth = R_MOUTH_GRIN;
   show(S_MOUTH, mouth, 0, 0, sh, 1.f);
 
   // Extras: each overlay role has its own slot (z-order, design D8).
@@ -461,9 +483,10 @@ void PetRig::update(const RigInput& in) {
     const bool rest_tail = has(R_TAIL) && p.parts[R_TAIL].atRest;
     int role = -1;
     float ox = 0.f, oy = 0.f;
-    if (idle_tail_ && has(R_TAIL_ALT)) {
+    const bool flick = idle_tail_ || (mon && mo.tail);
+    if (flick && has(R_TAIL_ALT)) {
       role = R_TAIL_ALT;
-    } else if (idle_tail_ && has(R_TAIL)) {
+    } else if (flick && has(R_TAIL)) {
       role = R_TAIL;
       if (rest_tail) {
         const PartDef& d = p.parts[R_TAIL];
@@ -488,7 +511,7 @@ void PetRig::update(const RigInput& in) {
     if (!has(a.role)) { hideSlot(a.slot); continue; }
     const PartDef& d = p.parts[a.role];
     const float s = d.attach == PART_ATTACH_HEAD ? sh : sb;
-    if (idle_ear_) {
+    if (idle_ear_ || (mon && mo.ears)) {
       float ox = d.ticDx, oy = d.ticDy;
       if (!d.ticDx && !d.ticDy && d.atRest) oy = -EAR_TIC_PX;
       show(a.slot, a.role, ox, oy, s, 1.f);

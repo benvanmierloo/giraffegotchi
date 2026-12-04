@@ -101,6 +101,8 @@ PetRig s_rig;
 bool s_trickOn = false;
 play::Trick s_trick = play::Trick::Flip;
 uint32_t s_trickT0 = 0;
+uint8_t s_trickKey = 0xFF;
+bool s_trickSpark = false;
 lv_obj_t* s_prop = nullptr;   // stand-in for the food / ball / bubble
 enum Anim { A_NONE, A_EAT, A_KICK, A_DREAM };
 Anim s_anim = A_NONE;
@@ -275,12 +277,21 @@ void tick(const RigInput& in0) {
   if (s_trickOn) {
     play::TrickPose tp;
     if (play::trickPose(s_trick, in.now_ms - s_trickT0, tp)) {
-      PetRig::Motion m;
-      m.dx = tp.dx; m.dy = tp.dy; m.angle10 = tp.angle10; m.sx256 = tp.sx256; m.sy256 = tp.sy256; m.pivotUp = tp.pivotUp;
+      PetRig::Motion m;   // as pet_view::tick does it
+      m.dx = tp.dx; m.dy = tp.dy; m.headDx = tp.headDx; m.headDy = tp.headDy; m.look = tp.look;
+      m.ears = tp.flags & play::POSE_EARS; m.tail = tp.flags & play::POSE_TAIL;
+      m.grin = tp.flags & play::POSE_GRIN; m.shut = tp.flags & play::POSE_SHUT;
+      m.upsideDown = tp.flags & play::POSE_UPSIDE;
       s_rig.setMotion(m);
+      if (tp.key != s_trickKey) { s_trickKey = tp.key; s_trickSpark = (tp.flags & play::POSE_SPARK) != 0; }
     } else { s_trickOn = false; s_rig.clearMotion(); }
   }
   s_rig.update(in);
+  if (s_trickSpark) {   // main.cpp fires it from pet_view::takeTrickSpark
+    s_trickSpark = false;
+    RigAnchors a;
+    if (s_rig.anchors(a)) fx::burst(fx::Particle::Spark, a.headX, a.headY + 20, 4, 70);
+  }
   gift::tick(in.now_ms);
   decor::tick(in.now_ms, true);
   fx::tick(in.now_ms);
@@ -491,7 +502,7 @@ void swapRoundTrip() {
 void playEat(uint32_t now_ms) { s_anim = A_EAT; s_animT0 = now_ms; printf("[sim] eat\n"); }
 void playKick(uint32_t now_ms) { s_anim = A_KICK; s_animT0 = now_ms; printf("[sim] kick\n"); }
 void playDaydream(uint32_t now_ms) { s_anim = A_DREAM; s_animT0 = now_ms; printf("[sim] daydream\n"); }
-void playTrick(int kind, uint32_t now) { s_trickOn = true; s_trick = (play::Trick)kind; s_trickT0 = now; }
+void playTrick(int kind, uint32_t now) { s_trickOn = true; s_trick = (play::Trick)kind; s_trickT0 = now; s_trickKey = 0xFF; }
 void playIdle(const char* name) { s_rig.playIdle(name); printf("[sim] idle %s\n", name); }
 
 }  // namespace app

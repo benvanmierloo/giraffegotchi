@@ -10,25 +10,31 @@ void tearDown(void) {}
 
 void test_trick_tables(void) {
   const Trick all[2] = {Trick::Flip, Trick::Dance};
+  const int wholePetBudget[2] = {2, 2};   // whole-pet steps redraw the pet's whole box: keep them few
   for (Trick t : all) {
-    TrickPose p;
-    TEST_ASSERT_TRUE(trickPose(t, 0, p));                          // starts at identity
-    TEST_ASSERT_EQUAL(0, p.dx + p.dy + p.angle10);
-    TEST_ASSERT_EQUAL(256, p.sx256); TEST_ASSERT_EQUAL(256, p.sy256);
+    TrickPose p, prev;
+    TEST_ASSERT_TRUE(trickPose(t, 0, prev));
+    int wholeSteps = 0, poses = 1, upside = 0;
     bool moved = false;
     for (uint32_t ms = 0; ms < trickDurationMs(t); ms += 10) {
       TEST_ASSERT_TRUE(trickPose(t, ms, p));
-      TEST_ASSERT_TRUE(p.sx256 > 0 && p.sy256 > 0);
-      moved |= p.dx || p.dy || p.sx256 != 256;
+      TEST_ASSERT_TRUE(p.headDx >= -6 && p.headDx <= 6 && p.headDy >= -6 && p.headDy <= 6);
+      moved |= p.dx || p.dy || p.headDx || p.headDy;
+      if (p.key != prev.key) {
+        poses++;
+        if (p.dx != prev.dx || p.dy != prev.dy) wholeSteps++;
+        if (p.flags & POSE_UPSIDE) upside++;
+      }
+      prev = p;
     }
     TEST_ASSERT_TRUE(moved);
+    TEST_ASSERT_TRUE(poses >= 5);                                  // held poses, not a tween per frame
+    TEST_ASSERT_TRUE(wholeSteps <= wholePetBudget[(int)t]);
+    TEST_ASSERT_TRUE(upside <= (t == Trick::Flip && FLIP_UPSIDE_DOWN ? 1 : 0));   // the one transformed pose
+    TEST_ASSERT_EQUAL(0, prev.dx + prev.dy);                       // lands where it started
     TEST_ASSERT_FALSE(trickPose(t, trickDurationMs(t), p));       // over: identity
-    TEST_ASSERT_EQUAL(0, p.dx + p.dy + p.angle10);
-    TEST_ASSERT_EQUAL(256, p.sx256);
+    TEST_ASSERT_EQUAL(0, p.dx + p.dy + p.headDx + p.headDy + p.look + p.flags);
   }
-  TrickPose p;                                                     // the flip turns once, a whole circle
-  trickPose(Trick::Flip, 990, p);
-  if (FLIP_ROTATES) TEST_ASSERT_TRUE(p.angle10 > 3300);
 }
 
 void test_pick_trick(void) {

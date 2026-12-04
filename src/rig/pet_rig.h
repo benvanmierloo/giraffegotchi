@@ -102,15 +102,17 @@ class PetRig {
   void playIdle(const char* name);
   void blinkNow() { next_blink_ = 0; }
 
-  // A whole-pet motion overlay (a trick, play-and-games D9), applied per part about one shared
-  // pivot: offset, rotation, squash/stretch. Face, blink and eye-follow keep running. While it
-  // is set each slot turns about its own centre (no layer buffer). clearMotion() restores the
-  // normal top-left placement.
+  // A whole-pet motion overlay (a trick, play-and-games D9). Cheap on purpose: whole-pixel
+  // offsets of the whole pet and of the head group, plus switches for parts the rig already has
+  // (ear tic, tail flick, grin, shut eyes); no per-frame scale. The one transform is upsideDown:
+  // every slot turned 180 degrees about the pet's centre (nearest-neighbour), meant to be held
+  // still (breathing pauses while a motion is set). Face, blink and eye-follow keep running.
   struct Motion {
-    int16_t dx = 0, dy = 0;           // px
-    int16_t angle10 = 0;              // 0.1 degree, clockwise
-    int16_t sx256 = 256, sy256 = 256; // squash / stretch about the pivot
-    int16_t pivotUp = 0;              // pivot px above the feet
+    int16_t dx = 0, dy = 0;           // whole pet, screen px
+    int16_t headDx = 0, headDy = 0;   // the head and everything on it, grown-up px (scaled, rounded)
+    int8_t look = 0;                  // eyes glance -1 left / 1 right (wins over the finger)
+    bool ears = false, tail = false, grin = false, shut = false;
+    bool upsideDown = false;
   };
   void setMotion(const Motion& m) { motion_ = m; motion_on_ = true; }
   void clearMotion() { motion_on_ = false; }
@@ -175,6 +177,7 @@ class PetRig {
   int32_t feet_x_ = 160, feet_y_ = 194;
   // Per-frame placement context (set in update, used by show()).
   float body_x_ = 0, body_y_ = 0, head_x_ = 0, head_y_ = 0, sb_ = 1, sh_ = 1;
+  float piv_x_ = 0, piv_y_ = 0;           // the pet's centre (upsideDown turns about it)
 
   Expression expr_;
   int16_t body_role_ = -1;              // kick body override (-1 = R_BODY)

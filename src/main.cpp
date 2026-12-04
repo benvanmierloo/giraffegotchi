@@ -1817,6 +1817,7 @@ void loop() {
       Serial.printf("[play] DEBUG: trick %s\n", performTrick(now, nextTrick) ? "ok" : "refused");
       nextTrick ^= 1;
     }
+    else if (c == 'Q') pet_view::hop(now);   // the tap hop alone (frame-time reference for the tricks)
     else if (c == 's' && !s_pickerOpen && !s_eggOn && !namepad::isOpen()) s_pendingSwap = (activeSpeciesIndex() + 1) % speciesCount();
     else if (c == 'P' && !s_pickerOpen && !s_eggOn && !namepad::isOpen()) openPicker();
     else if (c == 'B' && s_pickerOpen) closePicker();
@@ -2202,6 +2203,7 @@ void loop() {
   save::tick(now, pet);   // persist on change, throttled (≤ once / 5 s)
 
   pet_view::tick(now, s_touchDown, s_tx, s_ty);   // rig: breathe, blink, eyes follow the finger
+  { int sx, sy; if (pet_view::takeTrickSpark(sx, sy)) fx::burst(fx::Particle::Spark, sx, sy + 20, 4, 70); }   // a trick's "wow"
   gift::tick(now);                // the worn accessory follows the head (after the rig moved it)
 #ifdef DEBUG_KEYS
   pet_view::debugStats(now);
