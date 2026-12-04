@@ -126,6 +126,18 @@ public:
   void setNap(bool nap) { napMode_ = nap; }
   bool napping() const { return napMode_; }
 
+  // Stage care (hatch-and-grow D13). Q8 multiplier (256 = x1) on the decay and poop
+  // INTERVALS only (they get shorter by the factor): the world clock itself is not sped
+  // up, so the sick and grandma timers, the school slowdown and the night pause compose
+  // unchanged. catchUp() uses the same intervals. Clamped to 256..1024.
+  void setStageRateQ8(uint16_t q8) { rateQ8_ = q8 < 256 ? 256 : (q8 > 1024 ? 1024 : q8); }
+  uint16_t stageRateQ8() const { return rateQ8_; }
+  // A baby's/kid's short daytime nap (not the clock-unknown setNap): pauses the world like
+  // night sleep and shows as Sleepy. Any care action ends it (careHook); main also ends it on
+  // a touch and when the nap runs out. Not saved.
+  void setStageNap(bool nap) { stageNap_ = nap; }
+  bool stageNapping() const { return stageNap_; }
+
   // Driven by main from the configured bedtime..wake window (care::inNight).
   // While night-asleep, decay/poop/sickness pause. The first call after boot only
   // sets the level; later changes are edges (bedtime resets tonight's tuck-in,
@@ -148,6 +160,8 @@ public:
 
 private:
   void add(StatId s, uint8_t amount);   // clamp to 100 (no side effects)
+  uint32_t decayInterval() const { return (uint32_t)((uint64_t)DECAY_INTERVAL_MS * 256 / rateQ8_); }
+  uint32_t poopInterval() const { return (uint32_t)((uint64_t)POOP_INTERVAL_MS * 256 / rateQ8_); }
   void careHook();                      // shared by every care action: Excited window (+ recovery, later stories)
   void recover();                       // clear sick + both timers + the care counter
   void addWeight(int delta);            // clamp to WEIGHT_MIN..WEIGHT_MAX
@@ -160,6 +174,8 @@ private:
   uint32_t sinceRead_ = READING_MS; // ms since last read
   bool     nightMode_ = false;      // set by main; true during the night window
   bool     napMode_      = false;   // offline nap (clock unknown); not saved
+  uint16_t rateQ8_       = 256;     // stage care rate (not saved; main sets it from the stage)
+  bool     stageNap_     = false;   // a baby's/kid's daytime nap (not saved)
   bool     nightKnown_   = false;   // a first setNight() has set the level (later calls are edges)
   uint32_t nightElapsed_ = 0;       // real ms since bedtime without a tuck-in (not saved)
   uint32_t grumpyMs_     = 0;       // real awake ms of grumpy mood left (not saved)
