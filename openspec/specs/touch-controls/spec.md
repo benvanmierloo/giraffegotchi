@@ -28,17 +28,6 @@ The bottom of the screen SHALL show five buttons: FEED, DRINK, PLAY, CLEAN and B
 - **WHEN** the user presses PLAY repeatedly
 - **THEN** successive presses run the next supported play animation in rotation for the active animal
 
-### Requirement: Fast-mash death and revival
-Six fast taps in a row on care buttons SHALL kill the pet. While the pet is dead, care buttons SHALL do nothing, and six fast taps in a row on BOOK SHALL revive it.
-
-#### Scenario: Mash kills
-- **WHEN** the user taps care buttons six times in a row, each within the fast-tap window of the previous one
-- **THEN** the pet dies and shows its dead pose
-
-#### Scenario: Mash revives
-- **WHEN** the pet is dead and the user taps BOOK six times in a row within the fast-tap window
-- **THEN** the pet revives
-
 ### Requirement: BOOK tap and hold
 While the pet is alive, a BOOK tap SHALL start reading immediately. Holding BOOK for the long-press duration SHALL open the species picker. Brief touch dropouts during a hold, as at the flaky panel edge, SHALL NOT cancel it.
 
