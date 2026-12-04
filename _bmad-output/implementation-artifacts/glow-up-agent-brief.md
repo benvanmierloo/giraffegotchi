@@ -51,3 +51,10 @@ slice of task groups at a time. The user (Ben; the project docs call the tester 
 Groups/tasks done, commits (hashes), firmware size, `[heap] setup done` numbers, anything left unticked,
 open questions you logged, and anything the next agent must know.
 Also update the Progress table row for your change in the overnight log.
+
+## Background shells (added 2026-12-04 morning)
+- Never leave wait loops behind. Don't poll with `while pgrep -f serial_capture` — the loop's own
+  command line contains the pattern, so it matches itself and never ends. Prefer running
+  `bun run serial:capture` in the foreground (it is time-bounded) or `run_in_background` with a
+  completion notification. Before you report, make sure none of your background shells are still running.
+- `bun flash`/`uploadfs`/`prep` no longer exist: `bun upload` ships everything (art is compiled in).
