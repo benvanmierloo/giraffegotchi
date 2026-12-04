@@ -30,6 +30,7 @@ struct Expression {
   bool mouthOnTouch = true;   // the mouth opens while the pet itself is touched
   bool hop = false;           // a small hop when the expression starts (excited)
   bool flyBuzz = false;       // the fly extra buzzes around (dirty)
+  bool tint = false;          // the part set's skin tint shows, if it has one (sick)
 };
 
 // The expression for `e` given the roles the part set has.

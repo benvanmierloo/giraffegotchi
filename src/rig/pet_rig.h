@@ -94,8 +94,10 @@ class PetRig {
   void setBody(int role) { body_role_ = (int16_t)role; }
 
   // Idle looks and tics by pose name (design D7): happy (neutral), happy2 (a
-  // lean + glance to one side), happy3 (grin), blink, ears_up / ears_down (ears
-  // if the set has them, else a small head hop), tail_left (tail flick).
+  // lean + glance to one side), happy3 (grin), blink, ears_up / ears_down (the
+  // ears / crest go to their tic offset and settle back, a tic-only crest
+  // shows meanwhile; a set without them does a small head hop), tail_left (the
+  // tail flick: the alternative tail, or the resting tail at its tic offset).
   // Unknown names are ignored. setExpression() clears them.
   void playIdle(const char* name);
   void blinkNow() { next_blink_ = 0; }
@@ -126,7 +128,7 @@ class PetRig {
  private:
   // Draw order, back to front (design D8). Expressions only re-point a slot.
   enum Slot : uint8_t {
-    S_TAIL, S_BODY, S_DIRT_BODY, S_BOOK, S_EAR_L, S_EAR_R, S_HEAD, S_SICK_FACE, S_DIRT_FACE,
+    S_TAIL, S_BODY, S_DIRT_BODY, S_BOOK, S_EAR_L, S_EAR_R, S_CREST, S_HEAD, S_SICK_FACE, S_DIRT_FACE,
     S_EYE_L, S_EYE_R, S_MOUTH, S_SWEAT, S_SLEEP_GEAR, S_FLY, S_COUNT
   };
   struct Placed { int32_t x, y, sx, sy; bool vis; };
@@ -140,6 +142,7 @@ class PetRig {
     return ram_of_[role] >= 0 ? &ram_dsc_[ram_of_[role]] : set_->parts[role].img;
   }
   void clearIdle();
+  void setTint(bool on);   // the part set's sickRecolor on the skin slots
 
   // Only the RAM-tier roles need a descriptor of their own (pointing into the
   // arena); flash-tier roles use the part set's const descriptor directly.
@@ -165,7 +168,8 @@ class PetRig {
   bool idle_grin_ = false, idle_tail_ = false;
   int8_t idle_look_ = 0;                // glance side: -1 left, 1 right
   int8_t idle_head_dy_ = 0;             // ear tic without ears: head hop px
-  int8_t idle_ear_dy_ = 0;              // ear tic with ears
+  bool idle_ear_ = false;               // ear tic with ears / crest: at their tic offset
+  bool tinted_ = false;                 // skin slots carry the sick recolor
   int8_t glance_side_ = 1;
   bool hop_pending_ = false;
   uint32_t hop_t0_ = 0;

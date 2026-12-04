@@ -22,8 +22,9 @@ typedef enum PartRole {
   R_SWEAT, R_SICK_FACE, R_DIRT_FACE, R_DIRT_BODY, R_FLY, R_BOOK, R_SLEEP_GEAR, R_TAIL,
   // alternative bodies (kick wind-up / kick)
   R_BODY_KICK1, R_BODY_KICK2,
-  // reserved: parts-all-animals cuts ears where the art allows
-  R_EAR_L, R_EAR_R,
+  // appendages (parts-all-animals): ears, a head crest / tuft, and the tail
+  // tic's alternative tail (the tail_left pose)
+  R_EAR_L, R_EAR_R, R_CREST, R_TAIL_ALT,
   R_COUNT
 } PartRole;
 

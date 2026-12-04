@@ -60,6 +60,7 @@ Expression expressionFor(Emotion e, RoleMask m) {
       extras(x, m, R_SICK_FACE);
       x.breathPct = 65;
       x.slowLook = true;
+      x.tint = true;   // a set with sickRecolor tints its skin (giraffe); others use sick_face
       break;
     case Emotion::Dirty:
       extras(x, m, R_DIRT_BODY, R_DIRT_FACE, R_FLY);

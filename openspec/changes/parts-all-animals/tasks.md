@@ -4,7 +4,7 @@ Each numbered group is one story: one commit, verified before the next starts. V
 
 ## 1. Cut-tool generalization and art touch-ups
 
-- [ ] 1.1 Add the following to `tools/cut_parts.py` (design D2):
+- [x] 1.1 Add the following to `tools/cut_parts.py` (design D2):
   - `split = "line" | "neck"`, alongside the existing outline split;
   - the `appendage` method, with parent join fill and `tic_source`;
   - `sick = "recolor"` (`{colour, opa}` written into the `PartSet`);
@@ -13,7 +13,7 @@ Each numbered group is one story: one commit, verified before the next starts. V
   - `bun run cutparts all`, with the grand total and an 85% budget warning.
 
   Verify: `bun run cutparts panda` still produces the same part pixel arrays and sizes in `src/art/panda_parts.c`; the only diff is the new `PartSet` fields, set to their defaults.
-- [ ] 1.2 Add the rig additions from design D1b in `src/rig/`:
+- [x] 1.2 Add the rig additions from design D1b in `src/rig/`:
   - roles `R_CREST` and `R_TAIL_ALT`, appended;
   - ear and crest slots;
   - `PartDef.ticDx/ticDy` for the ear/crest tic, and the tail-alt tic;
@@ -21,21 +21,24 @@ Each numbered group is one story: one commit, verified before the next starts. V
   - `PartSet.leanPx` (0 means 2).
 
   Verify: the panda behaves the same in `bun run sim` and on the device, and `bun native` passes.
-- [ ] 1.3 Add `[[prop]]` support (food, ball, dreamN), generating `src/art/<sp>_props.{c,h}`. It is not wired into the firmware yet. Verify: `bun run cutparts panda` writes the panda props and prints their sizes (food ~4.8 KB, ball ~19.2 KB, dreams ~12.3 KB each).
+  (2026-12-04: sim shots byte-identical and `bun native` passes; the device check is pending.)
+- [x] 1.3 Add `[[prop]]` support (food, ball, dreamN), generating `src/art/<sp>_props.{c,h}`. It is not wired into the firmware yet. Verify: `bun run cutparts panda` writes the panda props and prints their sizes (food ~4.8 KB, ball ~19.2 KB, dreams ~12.3 KB each).
 - [ ] 1.4 Interim partition (design D5):
   - `board_build.partitions = huge_app.csv`;
   - `tools/prep_sprite.py` `FS_BUDGET = 0xE0000`, skipping pose PNGs for species that have a `tools/parts/<sp>.toml` (props kept).
+
+  Not done yet (2026-12-04 overnight): it needs `platformio.ini` and a board flash, which the group-1 agent was not allowed to touch. Land the partition line, the `prep_sprite.py` change and the flash together.
 
   Note every animal's meters, then `bun prep && bun flash`. Verify:
   - `bun prep`'s FS total is under budget, and `bun compile`'s app is ≤ 90% of 3 MB;
   - the same animal boots with the same meters;
   - the panda's food, ball and dreams still show.
-- [ ] 1.5 Art touch-ups (design D6):
+- [x] 1.5 Art touch-ups (design D6):
   - `bun run cleanart duck`, so `kick2.png` gets real alpha;
   - `git mv img/groundhog/kick.png img/groundhog/kick1.png`.
 
   Verify: `.venv/bin/python -c` reports duck `kick2.png` with a transparent fraction > 0.3, and `bun native` passes.
-- [ ] 1.6 Document the new config keys (`split`, `appendage`, `sick`, `sources`, `[[prop]]`, `leanPx`) in `docs/development-guide.md`. Verify: each key in the doc is used by at least one `tools/parts/*.toml` by the end of group 6. Re-check in 6.2. Also document the interim partition and the prep skip rule.
+- [ ] 1.6 Document the new config keys (`split`, `appendage`, `sick`, `sources`, `[[prop]]`, `leanPx`) in `docs/development-guide.md`. Verify: each key in the doc is used by at least one `tools/parts/*.toml` by the end of group 6. Re-check in 6.2. Also document the interim partition and the prep skip rule. (2026-12-04: the config keys are documented; the partition and prep-skip paragraph waits for 1.4.)
 
 ## 2. Duck on the rig
 

@@ -9214,4 +9214,6 @@ const PartSet PANDA_PARTSET = {
   .lookR = {2, 11, 7, 2},
   .ramBytes = 65556u,
   .totalBytes = 211668u,
+  .leanPx = 0,   /* head lean toward the gaze, px (0 = the rig's 2) */
+  .sickRecolor = {0x000000u, 0},   /* Sick tint on the skin (opa 0 = none) */
 };
