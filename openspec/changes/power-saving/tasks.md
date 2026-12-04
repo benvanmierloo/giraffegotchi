@@ -120,7 +120,7 @@ Each numbered group is one story. For each story: build it, `bun upload`, verify
   
   Verify: the serial log is saved and the results noted in `measurements.md`.
 - [ ] 7.2 Final current per stage (bright, doze, dim, dark), plus an estimated runtime on the PKCELL capacity against the baseline. Verify: the before/after table is in `measurements.md`.
-- [ ] 7.3 `bun native` and `openspec validate power-saving --strict` both pass. Verify: both commands are green.
+- [x] 7.3 `bun native` and `openspec validate power-saving --strict` both pass. Verify: both commands are green.
 
 ## Workflow follow-up
 
