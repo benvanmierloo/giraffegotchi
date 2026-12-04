@@ -158,6 +158,14 @@ void buildForeground(lv_obj_t* parent) {
   }
 }
 
+const lv_image_dsc_t* foodImage(int* w, int* h) {
+  const FoodItem* fi = activeSpecies().food;
+  if (!fi || !fi->img) return nullptr;
+  if (w) *w = fi->w;
+  if (h) *h = fi->h;
+  return (const lv_image_dsc_t*)fi->img;
+}
+
 void showEat(bool active, uint32_t t, Consume kind) {
   const bool water = active && kind == Consume::Water;
   const bool food  = active && kind == Consume::Apple;

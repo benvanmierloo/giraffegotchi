@@ -34,6 +34,9 @@ bool showDaydream(bool show, int icon);                   // thought bubble; fal
 void showButterfly(bool active, uint32_t t, uint32_t period);
 void showBubbles(bool active, uint32_t t);
 void onSpeciesChanged();                                  // hide everything
+// The active species' own food image (const lv_image_dsc_t*) + size; nullptr when it has no food art
+// (the giraffe): the catch game then drops stars only. Never another animal's food.
+const lv_image_dsc_t* foodImage(int* w = nullptr, int* h = nullptr);
 }
 
 // The data-driven animation engine (AD-12). Species-agnostic: it plays the

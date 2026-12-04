@@ -42,4 +42,12 @@ bool updateBest(uint8_t& best, int count);
 
 uint8_t addPoint(uint8_t points);          // saturating +1
 
+// Catch (D6). One caught item's score; a spawn delay / fall speed from a random word; a steering
+// step toward a target at a capped speed; a Fisher-Yates shuffle (memory) from a seed.
+int      catchScore(bool star);
+uint32_t catchSpawnDelay(uint32_t r);      // CATCH_SPAWN_MIN_MS..MAX_MS
+int      catchFallSpeed(uint32_t r);       // CATCH_FALL_MIN..MAX px/s
+int      steerStep(int cur, int target, uint32_t dtMs, int maxPxPerS);   // never overshoots the target
+void     shuffle(uint8_t* a, int n, uint32_t seed);
+
 }  // namespace play

@@ -23,6 +23,8 @@ pet_view::Mouth s_mouth = pet_view::Mouth::Auto;
 int        s_feetX = 0, s_feetY = 0;   // the resting feet placement (the hop offsets from it)
 uint32_t   s_hopT0 = 0;                // millis() of the hop's start; 0 = none
 bool       s_hopOn = false;
+bool       s_feetOvOn = false;         // a game steers the feet (catch): overrides the rest placement
+int        s_feetOvX = 0, s_feetOvY = 0;
 constexpr uint32_t HOP_MS = 380;
 constexpr int      HOP_PX = 14;
 #ifdef DEBUG_KEYS
@@ -68,6 +70,7 @@ void onSpeciesChanged() {
     s_feetX = sp.geom.x + fx;
     s_feetY = sp.geom.y + fy;
     s_hopOn = false;
+    s_feetOvOn = false;
     s_rig.setFeet(s_feetX, s_feetY);
     attachRig();
   } else {
@@ -139,6 +142,13 @@ void hop(uint32_t now) {
   s_hopT0 = now;
 }
 
+void setFeetOverride(bool on, int x, int y) {
+  s_feetOvOn = on;
+  s_feetOvX = x;
+  s_feetOvY = y;
+  if (s_rigOn && s_visible) s_rig.setFeet(on ? x : s_feetX, on ? y : s_feetY);   // off: back to the rest placement at once
+}
+
 void mouthCue(Mouth m) { s_mouth = m; }
 
 void tick(uint32_t now, bool touchDown, int tx, int ty) {
@@ -150,7 +160,10 @@ void tick(uint32_t now, bool touchDown, int tx, int ty) {
   s_lookPrio = 0;
   s_mouth = Mouth::Auto;
   if (!s_rigOn || !s_visible) return;
-  if (s_hopOn) {                       // feet follow a half sine; land exactly back on the rest placement
+  if (s_feetOvOn) {
+    s_hopOn = false;
+    s_rig.setFeet(s_feetOvX, s_feetOvY);
+  } else if (s_hopOn) {                       // feet follow a half sine; land exactly back on the rest placement
     const uint32_t t = now - s_hopT0;
     if (t >= HOP_MS) { s_hopOn = false; s_rig.setFeet(s_feetX, s_feetY); }
     else s_rig.setFeet(s_feetX, s_feetY - (int)(HOP_PX * sinf(3.14159265f * (float)t / (float)HOP_MS)));

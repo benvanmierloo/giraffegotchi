@@ -51,6 +51,10 @@ void tick(uint32_t now, bool touchDown, int tx, int ty);
 // ~380 ms. Moves the rig's feet placement only; no pose write. No-op while hidden.
 void hop(uint32_t now);
 
+// Game steering (play-and-games 6.2, catch): while on, the feet stand at (x, y) instead of the
+// resting placement (a hop is suppressed). Off restores the rest placement. Feet move only.
+void setFeetOverride(bool on, int x, int y);
+
 bool onRig();   // is a part set attached? (always, for a shipped species)
 
 // The life-stage proportions (hatch-and-grow D8, life::stageProfile): body / head /
