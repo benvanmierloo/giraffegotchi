@@ -27,13 +27,20 @@ leanPx      = 3
 palette_sources = ["happy", "blink", "excited"]
 palette_extra = ["sick", "dirty", "reading", "kick2", "thirsty", "sleepy", "hungry"]
 
+# The reading pose twice: `reading` (the body, for the book) stands where
+# happy stands; `reading_face` (the eyes) is the same file aligned on its face.
+[sources]
+reading_face = "reading"
+
 # Poses whose face is drawn elsewhere in the head (source px, aligning the
 # beak on the happy beak): the reading face looks down at the book, and the
 # sleepy head slumps under its cap (aligned so the mask sits on the eyes and
-# the cap isn't clipped at the canvas top).
+# the cap isn't clipped at the canvas top). `reading` itself is pinned to the
+# legs: the head-window search drifts on the lowered face.
 [register]
-reading = [27, -68]
-sleepy  = [21, -36]
+reading      = [0, 0]
+reading_face = [27, -68]
+sleepy       = [21, -36]
 
 # ---------------------------------------------------------------------------
 [base]
@@ -209,7 +216,7 @@ box    = [342, 150, 412, 248]
 
 [[part]]
 role   = "eyes_read_l"                # just the eye ([register] moved the face up)
-source = "reading"
+source = "reading_face"
 method = "feature"
 within = "eyezone_l"
 select = "(L < 80) | (L > 225)"
@@ -218,7 +225,7 @@ fill_holes = true
 
 [[part]]
 role   = "eyes_read_r"
-source = "reading"
+source = "reading_face"
 method = "feature"
 within = "eyezone_r"
 select = "(L < 80) | (L > 225)"

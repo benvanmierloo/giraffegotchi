@@ -8,7 +8,7 @@ extern "C" {
 #endif
 
 #define FLAMINGO_PARTS_RAM_BYTES   33540u   /* everyday tier, padded (arena) */
-#define FLAMINGO_PARTS_TOTAL_BYTES 123987u   /* every part's pixels (flash) */
+#define FLAMINGO_PARTS_TOTAL_BYTES 122106u   /* every part's pixels (flash) */
 
 extern const PartSet FLAMINGO_PARTSET;
 

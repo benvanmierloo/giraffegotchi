@@ -7,8 +7,8 @@
 extern "C" {
 #endif
 
-#define CHEETAH_PARTS_RAM_BYTES   56516u   /* everyday tier, padded (arena) */
-#define CHEETAH_PARTS_TOTAL_BYTES 186126u   /* every part's pixels (flash) */
+#define CHEETAH_PARTS_RAM_BYTES   56620u   /* everyday tier, padded (arena) */
+#define CHEETAH_PARTS_TOTAL_BYTES 186228u   /* every part's pixels (flash) */
 
 extern const PartSet CHEETAH_PARTSET;
 
