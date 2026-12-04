@@ -73,6 +73,11 @@ Nobody saw the screen or touched it. Touch/visual checks are listed under "Morni
 - [first-time-setup/3] Password rules: WPA2 needs 8–63 characters (`passlen` error); an empty password on a scanned secured network is refused (`pass`), on a typed (hidden) network it means open — decided for now: as D6 says. A phone's smart apostrophe ’ in a name is stored as ' (the candy font has no U+2019).
 - [first-time-setup/3] In settings mode the page shows the stored timezone ("Opgeslagen:") instead of re-detecting from the phone — decided for now: keeps "every field pre-filled"; the advanced field still allows a change.
 - [first-time-setup/3] A valid Save in group 3 only writes the blob (`[setup] saved …`) and stays in setup mode — decided for now: the reply → AP off → Wi-Fi check → restart is group 4 (`portal::Context::onSaved` is the hook).
+- [parts-all-animals/1] Sick tint covers tail/ear/crest slots too (whole-body green) — decided for now: yes.
+- [parts-all-animals/1] `join_fill` defaults to "source" (rest pose pixel-exact; moved tail leaves a small stub); design's parent-colour fill is the "parent" option — decided for now: "source" default.
+- [parts-all-animals/1] New `atRest` flag on PartDef so the panda's tic-only tail stays unchanged; `ears_down` now means "settle to rest" — decided for now: as implemented.
+- [parts-all-animals/1] One tic offset per part (design mentions ears_up and ears_down offsets) — decided for now: one.
+- [parts-all-animals/1] Group 1 ran in a parallel worktree (no board); 1.4 (interim partition + flash) deferred to the groups 2–6 slice.
 
 ## Morning checks (need eyes/fingers on the device)
 
