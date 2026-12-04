@@ -1,5 +1,12 @@
 #include "draw.h"
 
+#include <math.h>
+
+#if __has_include("src/draw/lv_draw_private.h")
+#include "src/draw/lv_draw_private.h"   // lv_draw_task_t (state / next): the direct-fill fast path
+#define DRAW_DIRECT_FILL 1
+#endif
+
 namespace draw {
 
 static inline int mn(int a, int b) { return a < b ? a : b; }
@@ -22,8 +29,113 @@ bool visible(const DrawCtx& dc, int x, int y, int w, int h) {
          y <= dc.clip.y2 && y + h - 1 >= dc.clip.y1;
 }
 
+#ifdef DRAW_DIRECT_FILL
+// Solid fills straight into the RGB565 draw buffer. Each lv_draw_rect is a draw task
+// (allocated, dispatched, freed): ~50-90 us on this board whatever its size, more with a
+// radius (no circle cache: the mask is rebuilt every time), and the procedural art issues
+// hundreds of small ones per area (a grass blade is ~10 runs, a drift is two pills).
+// Plain rects are pixel-identical (RGB565 in, RGB565 out); pills / circles get their own
+// anti-aliased edge, visually the same as LVGL's. Only taken when nothing can reorder it:
+// the target is a plain RGB565 layer (no opacity, no recolor) and every task already
+// queued on it has finished (without an OS the software renderer draws each task as it
+// is added, so this is the norm). Otherwise the LVGL path below runs as before.
+struct Target { uint8_t* data; uint32_t stride; lv_area_t buf; };
+
+static bool target(const DrawCtx& dc, Target& t) {
+  lv_layer_t* L = dc.layer;
+  if (!L || !L->draw_buf || !L->draw_buf->data || L->color_format != LV_COLOR_FORMAT_RGB565 ||
+      L->opa != LV_OPA_COVER || L->recolor.alpha != 0)
+    return false;
+  for (const lv_draw_task_t* k = L->draw_task_head; k; k = k->next)
+    if (k->state != LV_DRAW_TASK_STATE_FINISHED) return false;
+  // the clip (the area being drawn) must lie inside the buffer
+  if (dc.clip.x1 < L->buf_area.x1 || dc.clip.x2 > L->buf_area.x2 || dc.clip.y1 < L->buf_area.y1 ||
+      dc.clip.y2 > L->buf_area.y2)
+    return false;
+  t.data = L->draw_buf->data;
+  t.stride = L->draw_buf->header.stride;
+  t.buf = L->buf_area;
+  return true;
+}
+
+static inline uint16_t* px(const Target& t, int x, int y) {
+  return reinterpret_cast<uint16_t*>(t.data + (uint32_t)(y - t.buf.y1) * t.stride + (uint32_t)(x - t.buf.x1) * 2);
+}
+
+// a (0..255) of c over the pixel already there
+static inline void blend(uint16_t* p, uint16_t c, int a) {
+  if (a >= 255) { *p = c; return; }
+  if (a <= 0) return;
+  const uint16_t d = *p;
+  const int r = ((c >> 11) * a + (d >> 11) * (255 - a)) / 255;
+  const int g = (((c >> 5) & 63) * a + ((d >> 5) & 63) * (255 - a)) / 255;
+  const int b = ((c & 31) * a + (d & 31) * (255 - a)) / 255;
+  *p = (uint16_t)((r << 11) | (g << 5) | b);
+}
+
+static bool directFill(DrawCtx& dc, int x, int y, int w, int h, uint16_t c) {
+  Target t;
+  if (!target(dc, t)) return false;
+  const int x0 = mx(x, dc.clip.x1), y0 = mx(y, dc.clip.y1);
+  const int x1 = mn(x + w - 1, dc.clip.x2), y1 = mn(y + h - 1, dc.clip.y2);
+  if (x1 < x0 || y1 < y0) return true;
+  const int n = x1 - x0 + 1;
+  for (int yy = y0; yy <= y1; yy++) {
+    uint16_t* p = px(t, x0, yy);
+    for (int i = 0; i < n; i++) p[i] = c;
+  }
+  return true;
+}
+
+// A rect whose radius is half its short side (draw::fillCircle / fillEllipse: a circle
+// or a pill), with a one-pixel anti-aliased edge. Continuous geometry: the shape spans
+// [x, x + w) x [y, y + h), the corner circles have radius rho = min(w, h) / 2.
+static bool directPill(DrawCtx& dc, int x, int y, int w, int h, uint16_t c) {
+  Target t;
+  if (!target(dc, t)) return false;
+  const int y0 = mx(y, dc.clip.y1), y1 = mn(y + h - 1, dc.clip.y2);
+  const int cx0 = dc.clip.x1, cx1 = dc.clip.x2;
+  const float rho = (w < h ? w : h) * 0.5f;
+  const float top = y + rho, bot = y + h - rho;          // the corner centres' rows
+  const float lft = x + rho, rgt = x + w - rho;          // ... and columns
+  const int edge = (int)rho + 1;                          // columns per side that can be partial
+  for (int yy = y0; yy <= y1; yy++) {
+    const float fy = yy + 0.5f;
+    const float dy = fy < top ? top - fy : fy > bot ? fy - bot : 0.f;
+    // fully covered span of this row: |dx| <= sqrt((rho - 0.5)^2 - dy^2)
+    const float in = rho - 0.5f;
+    int fullL = x + w, fullR = x - 1;                     // empty unless the row has a solid core
+    if (dy <= in) {
+      const float hx = sqrtf(in * in - dy * dy);          // half-width past the corner centre
+      fullL = (int)ceilf(lft - hx - 0.5f);
+      fullR = (int)floorf(rgt + hx - 0.5f);
+      if (fullL < x) fullL = x;
+      if (fullR > x + w - 1) fullR = x + w - 1;
+    }
+    uint16_t* row = px(t, t.buf.x1, yy);                 // index with xx - buf.x1
+    auto aa = [&](int xa, int xb) {                        // edge pixels: coverage from the nearest corner
+      for (int xx = mx(xa, cx0); xx <= mn(xb, cx1); xx++) {
+        const float fx = xx + 0.5f;
+        const float dx = fx < lft ? lft - fx : fx > rgt ? fx - rgt : 0.f;
+        const float d = sqrtf(dx * dx + dy * dy);
+        blend(row + (xx - t.buf.x1), c, (int)((rho - d + 0.5f) * 255.f));
+      }
+    };
+    if (fullL > fullR) { aa(x, x + w - 1); continue; }   // the outermost row(s): no solid core
+    aa(mx(x, fullL - edge), fullL - 1);
+    aa(fullR + 1, mn(x + w - 1, fullR + edge));
+    for (int xx = mx(fullL, cx0); xx <= mn(fullR, cx1); xx++) row[xx - t.buf.x1] = c;
+  }
+  return true;
+}
+#endif
+
 static void rect(DrawCtx& dc, int x, int y, int w, int h, int radius, uint16_t c, bool fill) {
   if (!visible(dc, x, y, w, h)) return;
+#ifdef DRAW_DIRECT_FILL
+  if (fill && radius == 0 && directFill(dc, x, y, w, h, c)) return;
+  if (fill && radius == LV_RADIUS_CIRCLE && directPill(dc, x, y, w, h, c)) return;
+#endif
   lv_draw_rect_dsc_t d;
   lv_draw_rect_dsc_init(&d);
   d.radius = radius;
