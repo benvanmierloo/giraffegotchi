@@ -11,17 +11,17 @@ is the as-built summary. See [STATUS.md](./STATUS.md) for rendering internals.
 ## 1. Layers (one-way dependencies)
 
 ```
-main  →  { render, anim, species, core }  →  hardware libs
-              anim/pet_view → { render/sprite, rig }   (rig → LVGL only)
+main  →  { render, anim, rig, species, core }  →  hardware libs
+              anim/pet_view → rig                      (rig → LVGL only)
 ```
 
 | Layer | Files | Role |
 |---|---|---|
 | **core** | `pet.{h,cpp}`, `core/sky.{h,cpp}` | Pure logic, no hardware. `pet` (left at `src/pet.*` — already clean) = meters/emotions/decay/night-sleep. `sky` = solar/phase math. Compiles + unit-tests under `env:native`. |
 | **species** | `species/species.h`, `species/registry.{h,cpp}`, `species/<animal>.cpp` | The `Species`/`AnimSpec`/`Biome`/`FoodItem` **data types** + the registry + each animal as a data file. Hardware-free (a `struct DrawCtx` forward-decl only, for the biome tree-hook pointer). |
-| **anim** | `anim/engine.{h,cpp}`, `anim/pet_view.{h,cpp}` | Species-agnostic animation engine: the emotion-base pose floor, idle rotation/tics, the foreground effect pool (eat/sleep Z's/daydream/bubbles/butterfly), per-species food. Reads the active descriptor; shows/hides/moves pooled LVGL objects; never touches the panel. **`pet_view`** is the one seam every pose write goes through: it branches on `activeSpecies().parts` to a sprite decode into the pose buffer or to the pet rig. |
-| **rig** | `rig/part_set.h`, `rig/pet_rig.{h,cpp}`, generated `art/<species>_parts.{c,h}` | The pet rig (pet-parts-rig): an animal with a part set is drawn from separate parts (body, head, eyes, mouths, extras) as one transparent container + slot `lv_image`s created once; breathing, blink, eye-follow, mouth-on-touch, proportions. LVGL + libc only (no Arduino), so the Mac simulator (`tools/sim/`) builds the same files. Its RAM-tier parts live in the **pose buffer, reused as the parts arena** (no new heap); the rest draw from flash. |
-| **render** | `ui.{h,cpp}`, `render/{display,draw,sprite}.{h,cpp}`, `include/lv_conf.h` | **LVGL 9.6 is the only renderer.** `ui` builds the scene object tree (biome sky/ground/stars/trees/grass layers, sun/moon, clouds, birds, critters, poop) + the meters/buttons, and holds the procedural art; sole writer of `SKY_COLOR`/`GROUND_COLOR` + the sky-phase id. `render/display` = LVGL display over TFT_eSPI (the only code that writes pixels to the panel). `render/draw` = `DrawCtx` + clip-culling primitives + `obj`/`show` helpers. `render/sprite` = PNG → RGB565A8 decode into owned buffers. |
+| **anim** | `anim/engine.{h,cpp}`, `anim/pet_view.{h,cpp}` | Species-agnostic animation engine: the emotion-base pose floor, idle rotation/tics, the foreground effect pool (eat/sleep Z's/daydream/bubbles/butterfly), per-species food (a const image in flash). Reads the active descriptor; shows/hides/moves pooled LVGL objects; never touches the panel. **`pet_view`** is the one seam every pet write goes through: it attaches the active species' part set to the pet rig and owns the parts arena. |
+| **rig** | `rig/part_set.h`, `rig/pet_rig.{h,cpp}`, `rig/face_icon.{h,cpp}`, generated `art/<species>_{parts,props}.{c,h}` | The pet rig: every animal is drawn from separate parts (body, head, eyes, mouths, extras, appendages) as one transparent container + slot `lv_image`s created once; breathing, blink, eye-follow, mouth-on-touch, proportions. LVGL + libc only (no Arduino), so the Mac simulator (`tools/sim/`) builds the same files. The generated art is const flash data; the RAM-tier parts are copied into the **parts arena** (one 72,000 B block). `face_icon` builds the picker tile from a part set. |
+| **render** | `ui.{h,cpp}`, `render/{display,draw}.{h,cpp}`, `include/lv_conf.h` | **LVGL 9.6 is the only renderer.** `ui` builds the scene object tree (biome sky/ground/stars/trees/grass layers, sun/moon, clouds, birds, critters, poop) + the meters/buttons, and holds the procedural art; sole writer of `SKY_COLOR`/`GROUND_COLOR` + the sky-phase id. `render/display` = LVGL display over TFT_eSPI (the only code that writes pixels to the panel). `render/draw` = `DrawCtx` + clip-culling primitives + `obj`/`show` helpers. |
 | **io** | `io/save.{h,cpp}` | NVS persistence: per-species care blocks + the active-species id. |
 | **orchestration** | `main.cpp` | `setup`/`loop`, timing, LVGL touch indev, WiFi/NTP driver, the **active-species pointer + atomic swap**, backlight, the picker UI. |
 
@@ -30,14 +30,15 @@ main  →  { render, anim, species, core }  →  hardware libs
 `Species` (in `species.h`) carries **everything** animal-specific, so no giraffe-ism leaks into
 render/anim/main:
 
-- `name` (internal id / asset key), `displayName` (picker label), `assetFolder`.
+- `name` (internal id / `img/` folder / save key), `displayName` (picker label).
 - `geom` — `w,h,x,y` + `horizonY` (buffers are sized from this; nothing assumes 150×160).
 - `anchors` — mouth / food-drop / sleep-Z / daydream positions.
 - `caps` — `Capability` flags (CAP_KITE/CAP_KICK): opt-in signature moves.
 - `anims` — `AnimSet` (idle rotation + variable-length tics).
 - `biome` — `Biome` (8-phase palette table + grass/stars/trees/fireflies + a tree draw-hook).
-- `food` — optional `FoodItem` (sprite + size); absent → the drawn apple.
-- `icon` — picker icon pose name (absent → name-only tile).
+- `food` — its own `FoodItem` (a const image compiled in by the cut tool + size); `img == nullptr` draws nothing.
+- `ball`, `dreams`/`dreamN` — the kick ball and daydream objects, const images from `src/art/<species>_props.h`.
+- `parts` — the generated `PartSet` the rig draws (required). The picker tile is its head, so there is no icon field.
 
 The registry (`registry.cpp`) holds the `SPECIES[]` list; `main` is the only module that swaps
 (`setActiveSpecies`), everyone else reads `activeSpecies()`.
@@ -52,7 +53,7 @@ loop():
   BOOK hold -> picker         (grace-tolerant tracker; the tap/press events come from LVGL buttons)
   picker modal (if open): lv_timer_handler() + return (scene hidden, frozen)
   ui::animateScenery()        (move pooled movers / sway grass; LVGL redraws only what changed)
-  anim engine: resolve the one pose writer this frame (dead > kick > tic > emotion — AD-5)
+  anim engine: resolve the one pet writer this frame (kick > tic > emotion — AD-5)
   anim::show*()               (position/show/hide the pooled foreground effects)
   meters / poop update on change · save::tick(now) (throttled ≤ once / 5 s)
   lv_timer_handler()          (indev read -> button events, then render what's invalid)
@@ -69,8 +70,7 @@ screen
 │   ├─ trees layer    custom draw: biome tree hook per TreePos
 │   ├─ clouds ×2, birds ×3, fireflies ×12, wandering butterfly, poops ×4   (pooled movers)
 │   ├─ grass layer    custom draw: swaying blades (behind the pet, so they show around its legs)
-│   ├─ pet            lv_image bound to the pose buffer (sprite species)
-│   ├─ pet rig        container + 15 slot lv_images (parts species; hidden otherwise)
+│   ├─ pet rig        container + slot lv_images (the active species' parts)
 │   ├─ foreground pool  food image, apple, glass, sleep Z's, dream cloud+image, play butterfly, bubbles
 │   └─ ball (rotating lv_image), kite, clean sparkles
 ├─ controls: 4 × (label + lv_bar meter), 4 × lv_button + BOOK hit container (256,182 64×58)
@@ -84,15 +84,16 @@ screen
 - **Pooled movers/effects**: a fixed pool created at boot; "animating" = `lv_obj_set_pos` or a
   hidden-flag toggle (LVGL invalidates old + new areas). Foreground objects are created after the
   pet, so they cross the pet's area with no split code.
-- **Sprites** are PNGs decoded by PNGdec into owned **RGB565A8** buffers (colour plane then alpha
-  plane, 3 B/px) wrapped in an `lv_image_dsc_t`; the key colour becomes alpha 0 at decode time.
-  A rewrite goes through `sprite::decode` (`lv_image_cache_drop` + re-set src + invalidate).
+- **Art** is const **RGB565A8** `lv_image_dsc_t`s in flash (colour plane then alpha plane, 3 B/px),
+  generated by `tools/cut_parts.py`; nothing is decoded at runtime. The only RAM image is the 80×80
+  kick ball (it rotates every frame): `reloadBall()` copies the active animal's ball into it, then
+  `lv_image_cache_drop` + re-sets the src.
 - **Display**: one 320×24 partial draw buffer (15 KB), blocking SPI flush via TFT_eSPI
   (`setSwapBytes(true)`), millis() tick, `LV_DEF_REFR_PERIOD` 33 ms.
 - **Touch**: an LVGL pointer indev over the XPT2046 — raw pressed/released (no debounce, the
   fast-mash die/revive needs distinct press edges), read timer 10 ms, wake-on-tap inside the read
   callback so the tap still reaches the widget. Care actions fire on `LV_EVENT_PRESSED`.
-- **Boot order**: pose buffer allocated first (largest block), then WiFi/NTP (`syncTime`, driver
+- **Boot order**: the parts arena allocated first (largest block), then WiFi/NTP (`syncTime`, driver
   needs the heap), then LVGL init + object tree.
 
 ## 4. Live species swap (AD-13)
@@ -102,9 +103,10 @@ A swap request is **latched** and applied at exactly one point — the top of `l
 
 1. cancel all in-flight animations + reset pose state,
 2. `save::captureActive` (animal A's stats), switch species, re-place the pet image at the new
-   geometry (the pose buffer is allocated **once at the max species size** in `setup`, never
-   reallocated — this avoids the 2×-buffer heap peak that would otherwise fail/fragment),
-3. `save::loadActive` (animal B's own stats), decode B's sprites + reset anim indices,
+   geometry (the parts arena is a fixed 72,000 B block allocated **once** in `setup`, never
+   reallocated — this avoids a heap peak that would otherwise fail/fragment),
+3. `save::loadActive` (animal B's own stats), attach B's part set to the rig (copy its RAM tier
+   into the arena) + copy B's ball + reset anim indices,
 4. restyle from B's biome (`setSkyPhase`, `ui::onSpeciesChanged`) + invalidate the scene (the layers
    read the active biome on each draw, so no objects are created/freed), then persist.
 
@@ -123,15 +125,14 @@ Throttled ≤ once / 5 s, plus immediate writes on swap/die/revive.
 
 1. **core stays hardware-free** — `pet`/`sky`/`care`/`text` and `rig/expression` compile under `env:native`; 62 tests are the safety net.
 2. **No species-specific literal outside the descriptor** (paths, geometry, anchors, palette, props).
-3. **Magenta `0xF81F` is the transparency key in the PNGs**, never inside a silhouette — consumed at **decode time only** (`render/sprite.cpp`: first pixel = key → alpha 0 in the RGB565A8 buffer); real alpha afterwards. Keep `prep_sprite.py MAGENTA_RGB` in lockstep.
+3. **Art is compiled in as const LVGL images** (RGB565A8, in flash) by `tools/cut_parts.py`: no filesystem, no PNG decode, no transparency key. Never hand-edit `src/art/*`; fix the cut config or the art and re-cut.
 4. **No direct panel draws** — only the LVGL flush in `render/display.cpp` writes pixels. Objects are created once at boot (the picker, built on open, is the one exception) and only shown/hidden/moved.
-5. **One pose writer per frame** by priority `kick > tic > emotion` (AD-5), always through `pet_view` (the only caller of `sprite::decode*` for the pet). `Species::parts` selects the renderer (rig vs whole-pose sprite); away = `pet_view::setVisible(false)`. For a parts species the pose buffer is the rig's parts arena: never decode a pose into it, and anything that borrows it (the picker) ends with `pet_view::restoreAfterArena()`. Foreground effects are separate LVGL objects in front of the pet and never touch the pose buffer.
-6. **Custom draw callbacks cull every primitive against the clip area** (`draw::` helpers do); after rewriting a sprite buffer `lv_image_cache_drop` + re-set src (`sprite::decode`).
-7. **Heap is tight (no PSRAM)** — no per-frame/per-animation big mallocs (the daydream borrows the kick-ball buffer); an LVGL assert logs `[lv-assert]` and restarts. Pose buffer (RGB565A8) allocated first at boot at max species size; WiFi/NTP runs before LVGL init.
+5. **One pet writer per frame** by priority `kick > tic > emotion` (AD-5), always through `pet_view`. Every species has a part set (`Species::parts` is non-null); away = `pet_view::setVisible(false)`. The rig's RAM tier lives in the parts arena, which only a species swap rewrites (the picker no longer borrows it). Foreground effects are separate LVGL objects in front of the pet and never touch its parts.
+6. **Custom draw callbacks cull every primitive against the clip area** (`draw::` helpers do); after rewriting a RAM image buffer (the kick ball) `lv_image_cache_drop` + re-set src.
+7. **Heap is tight (no PSRAM)** — no per-frame/per-animation big mallocs; an LVGL assert logs `[lv-assert]` and restarts. The parts arena is allocated first at boot; WiFi/NTP runs before LVGL init.
 8. **Display on HSPI, touch on VSPI** — separate buses; upright only.
-9. **Every animal defines its own food + biome** (project rule — no drawn-apple fallback, no borrowed world). A missing food sprite safely no-ops, so a descriptor can ship before its food art.
-10. **The food-sprite cache keys on the `FoodItem*`, not the sprite name** (`engine.cpp` `s_foodItem`). Identical `"food"` string literals pool to one pointer across translation units, so keying on the name shows the previous species' food after a swap.
-11. **Picker icons are fixed 64×64** (`sprite::decodeOpaque` copies each line at native width — no scaling). Built on `lv_layer_top()` on open, deleted on close (~11 KB while up); scene hidden; icons decoded as opaque RGB565 (key → tile colour) into the pose-buffer arena (8 KB each, ≤ 8 per page, "more" paginates); on close the pose is re-decoded (`sprite::reload`). LVGL flex 4-column row-wrap grid.
+9. **Every animal defines its own food + biome** (project rule — no drawn-apple fallback, no borrowed world). A missing food image (`img == nullptr`) draws nothing, so a descriptor can ship before its food art.
+10. **The picker tile is the animal's face**, drawn from its part set (`rig/face_icon`, scaled, straight from flash). Built on `lv_layer_top()` on open, deleted on close; scene hidden; LVGL flex 4-column row-wrap grid, "more" paginates.
 
 ## 7. Hardware (pinout)
 
@@ -146,17 +147,20 @@ Touch is calibrated with raw bounds `TS_MINX/MAXX/MINY/MAXY`; the display is upr
 
 ## 8. Art pipeline (AD-14)
 
-Per-species folders on LittleFS (`data/<species>/`, identical filenames). `tools/prep_sprite.py`
-keys transparent source → magenta, aligns frames, despeckles, sizes by asset type, and reports
-the flash budget (fails if over: `FS_BUDGET = 0x1E0000`, the 1.875 MB LittleFS partition of `no_ota.csv`). See the
-[development guide](./development-guide.md) and the README's "Adding an animal".
+`img/<species>/*.png` (clean, transparent poses; `tools/clean_art.py` preps them) is cut by
+`tools/cut_parts.py` per `tools/parts/<species>.toml` into const LVGL images and a part table in
+`src/art/<species>_parts.{c,h}`, plus the props (food, kick ball, daydream objects) in
+`src/art/<species>_props.{c,h}`. All of it is compiled into the app partition (`max_app_4MB.csv`, no
+filesystem); the cut tool prints the flash total against the app budget. See the
+[development guide](./development-guide.md#cut-parts-rig-species),
+[part-friendly-art.md](./part-friendly-art.md) and the README's "Adding an animal".
 
 ## 9. Pet rig (pet-parts-rig)
 
-An animal whose descriptor has a part set (`Species::parts`, a generated
-`art/<species>_parts.{c,h}` `PartSet`) is drawn by `rig/pet_rig` from separate parts instead of
-whole-pose sprites. Today that is the panda; the other five animals still use their sprites
-through the same `pet_view` seam.
+Every animal's descriptor has a part set (`Species::parts`, a generated
+`art/<species>_parts.{c,h}` `PartSet`) and is drawn by `rig/pet_rig` from separate parts, through
+the `pet_view` seam. The panda is the reference cut (`tools/parts/panda.toml`); the others differ
+in anatomy only (see the development guide's cut-config notes).
 
 **Roles and slots.** A part has a stable `PartRole` id (`rig/part_role.h`; appended, never
 renumbered), a rectangle in rig space (the grown-up canvas), an `attach` (moves and scales with
@@ -219,19 +223,18 @@ Animation cues are per frame (`pet_view::lookAt(x, y, prio)`, `pet_view::mouthCu
 look target. While an animation watches its prop, the open pupils show even over drawn-in eyes
 (eating and playing happen while Excited, whose star eyes cannot follow anything).
 
-**The arena.** While a parts species is active nothing draws the 72,000 B pose buffer, so the
-rig borrows it: `attach()` copies the RAM-tier parts (base parts plus the promoted star eyes and
+**The arena.** The rig owns one 72,000 B block: `attach()` copies the RAM-tier parts (base parts plus the promoted star eyes and
 grin, 65,556 B for the panda) into it, largest first, 4-byte aligned, ~9.5 ms. Everything else
-draws straight from the const flash arrays. The picker's icons overwrite the buffer, so
-`closePicker()` → `pet_view::restoreAfterArena()` re-copies; a swap re-attaches or detaches.
+draws straight from the const flash arrays. Only a swap touches the arena: it detaches and
+re-attaches. The picker draws its faces from flash and leaves the arena alone.
 If the RAM tier does not fit, the rig logs `[rig] arena too small` and draws everything from
 flash (slower, still correct).
 
 **Anchors.** `pet_view::anchors()` returns the live mouth (the smile's centre on the head) and
 derives the food drop, sleep-Z path and daydream bubble from the live head top and half-width,
-so they track breathing, lean and proportions; sprite species get their descriptor's fixed
-anchors. `petHeadAnchor(x, y, halfW)` (in `anim/pet_view.h`) is the public head anchor for later
-changes; it returns false for a sprite species or while the pet is hidden.
+so they track breathing, lean and proportions; the descriptor's fixed anchors are the fallback
+while the rig is not placed. `petHeadAnchor(x, y, halfW)` (in `anim/pet_view.h`) is the public head
+anchor; it returns false while the pet is hidden.
 
 **Proportions.** `setProportions({body, head, eye}, tweenMs)` tweens with smoothstep, feet
 planted; at exactly 1.0 every part is a plain blit again. The baby preset is a `DEBUG_KEYS` dev

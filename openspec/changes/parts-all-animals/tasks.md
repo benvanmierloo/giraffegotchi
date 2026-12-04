@@ -150,15 +150,15 @@ Each numbered group is one story: one commit, verified before the next starts. V
 
 ## 8. Docs and the part-friendly art guideline
 
-- [ ] 8.1 Write `docs/part-friendly-art.md` (design D7): one canvas, the face template with centred pupils and lids, a clear chin/neck line, separate appendages, minimum device sizes, the mouth and eye sets, extras as separate items, and the palette rules. Verify: each rule names the cut-tool method or rig behavior it enables.
-- [ ] 8.2 Update `docs/PET_PROMPT.md`:
+- [x] 8.1 Write `docs/part-friendly-art.md` (design D7): one canvas, the face template with centred pupils and lids, a clear chin/neck line, separate appendages, minimum device sizes, the mouth and eye sets, extras as separate items, and the palette rules. Verify: each rule names the cut-tool method or rig behavior it enables.
+- [x] 8.2 Update `docs/PET_PROMPT.md`:
   - one canvas for every pose, including kicks; the face-template rules;
   - drop `dead`, drop `icon`, make `happy2` optional;
   - keep the object sizes.
 
   Verify: the prompt's pose list matches the `sources` the cut configs read.
-- [ ] 8.3 Rewrite `docs/adding-an-animal-agent.md` steps 2–5 for the parts flow: cleanart → toml (copy the nearest anatomy) → cutparts → sim shots → descriptor (`parts`, `food`, `ball`, `dreams`) → register → `bun upload`. Replace its invariants section. Verify: a dry read-through by Elliot, or an agent, finds no reference to `data/`, `prep` or magenta.
-- [ ] 8.4 Update `CLAUDE.md`:
+- [x] 8.3 Rewrite `docs/adding-an-animal-agent.md` steps 2–5 for the parts flow: cleanart → toml (copy the nearest anatomy) → cutparts → sim shots → descriptor (`parts`, `food`, `ball`, `dreams`) → register → `bun upload`. Replace its invariants section. Verify: a dry read-through by Elliot, or an agent, finds no reference to `data/`, `prep` or magenta.
+- [x] 8.4 Update `CLAUDE.md`:
   - remove the sprite-only invariants: magenta key, LANCZOS/palette prep, the `FoodItem*` food cache, 64×64 picker icons, `uploadfs`/`flash`/`prep`;
   - remove the pre-LVGL compositor invariants (`pushImage`, `restoreBg`, band split);
   - reword the pose buffer as the parts arena;

@@ -2,7 +2,7 @@
 
 <img width="523" height="388" alt="image" src="https://github.com/user-attachments/assets/f9c86c1c-1b28-4a17-929a-1d7cde17333a" />
 
-A Tamagotchi-style digital pet running on an ESP32 **"Cheap Yellow Display" (CYD)**. It began as a giraffe and is now a **swappable-animal platform**: each animal is one *data descriptor* — its own sprites, animations, biome, and food — and you switch between them right on the device. Ships with four: a **giraffe** (savanna), a **groundhog** (meadow), a **flamingo** ("frances", lagoon), and a **cheetah** ("spot", plains). Feed, water, play, and clean up on a 240×320 touchscreen, in a hand-drawn world that follows the real sun.
+A Tamagotchi-style digital pet running on an ESP32 **"Cheap Yellow Display" (CYD)**. It began as a giraffe and is now a **swappable-animal platform**: each animal is one *data descriptor* plus a set of art parts — its own animations, biome, and food — and you switch between them right on the device. Ships with six: a **giraffe** (savanna), a **groundhog** (meadow), a **flamingo** ("frances", lagoon), a **cheetah** ("spot", plains), a **duck** ("waddles", marsh), and a **panda** ("oreo", bamboo grove — the default). Feed, water, play, and clean up on a 240×320 touchscreen, in a hand-drawn world that follows the real sun.
 
 ## What it does
 
@@ -11,13 +11,13 @@ Tap five buttons to keep your pet happy. Its mood is driven by four care meters,
 ### Care model
 - **Four meters:** Hunger, Thirst, Fun, Hygiene. Hunger/Thirst/Fun drain slowly (~1 pt/min); Hygiene drops when the pet poops.
 - **Five actions:** FEED, DRINK, PLAY, CLEAN, BOOK (read).
-- **10 emotion sprites** — happy, hungry, thirsty, bored, dirty, sad, sick, sleepy, excited, reading — resolved by priority from the meters.
+- **10 emotions** — happy, hungry, thirsty, bored, dirty, sad, sick, sleepy, excited, reading — resolved by priority from the meters, each drawn by the pet rig (eyes that follow your finger, a mouth that opens when you touch it).
 - **Poop** spawns on a timer and must be cleaned.
 - **Rotating PLAY mini-games:** butterfly, bubbles, and per-animal signature moves (the giraffe kicks a ball / flies a kite).
 
 ### Multiple animals
 - **Switch on-device:** hold **BOOK** (~0.8 s) to open a full-screen picker grid, tap an animal's tile to swap.
-- **Each animal is its own world:** its sprites, animation set, and **biome** (sky palette, ground, grass, trees, critters) all change with it.
+- **Each animal is its own world:** its parts, animation set, and **biome** (sky palette, ground, grass, trees, critters) all change with it.
 - **Independent lives:** every animal keeps its **own** care state — swapping never resets or shares stats. Each pet runs on its own clock.
 - **Persistent:** the chosen animal and every animal's state survive power loss (NVS); the device boots straight back into your pet.
 
@@ -64,26 +64,27 @@ Requires [PlatformIO](https://platformio.org/) (`pio`) and, for the art pipeline
 | `bun run help` | list these commands |
 | `bun setup` | one-time: create `.venv` + install Pillow + numpy (art pipeline) |
 | `bun compile` | build firmware |
-| `bun upload` | flash firmware |
-| `bun uploadfs` | flash sprites (`data/`) to LittleFS |
-| `bun flash` | firmware **+** sprites |
-| `bun native` | run the pet-logic unit tests (43, host-native) |
+| `bun upload` | flash firmware **and all art** (everything is compiled in; there is no separate sprite flash) |
+| `bun upload:gift` | the gift build (no `.env` credentials; `bun erase` first) |
+| `bun native` | run the unit tests (host-native, no board) |
 | `bun monitor` | serial monitor |
 | `bun run cleanart <name>` | clean raw source art in `img/<name>/` (bg-remove + align frames) |
 | `bun run cleanart:revert <name>` | restore originals from `img/<name>/.backups/` |
-| `bun prep [name]` | process art (all species, or one: `bun prep giraffe`) |
-| `bun run cutparts <name>` | cut a rig species' poses into compiled-in parts (`tools/parts/<name>.toml`) |
+| `bun run cutparts <name>` | cut a species' poses and props into compiled-in art (`tools/parts/<name>.toml` → `src/art/<name>_{parts,props}.{c,h}`); `all` prints the flash total |
+| `bun run sim` / `bun run sim:shots [name]` | desktop simulator / headless look-check PNGs (no board needed) |
 
-Rule of thumb: **`bun upload`** for code-only changes; **`bun flash`** (or add `bun uploadfs`) whenever sprites in `data/` changed. Raw equivalents are plain `pio run -e esp32dev -t <target>`.
+Every animal's art is compiled into the firmware, so **`bun upload`** is the only flash step. Raw equivalents are plain `pio run -e esp32dev -t <target>`.
 
-**Partitions / orientation:** the firmware is upright only. It uses the stock `no_ota.csv` table (2 MB app, 1.875 MB LittleFS, no OTA — the renderer is LVGL 9.6, built at `-O2`), so the **first flash after the repartition must be `bun flash`** (firmware + sprites; NVS saves survive).
+**Partitions / orientation:** the firmware is upright only. It uses the stock `max_app_4MB.csv` table (3.875 MB app, no filesystem, no OTA — the renderer is LVGL 9.6, built at `-O2`). NVS keeps its offset, so saves survive a partition change.
 
 ## Art pipeline
 
-Animals are illustrated art, not procedural. Two stages: **`cleanart`** preps raw generated art into clean transparent source, then **`prep`** converts that source into shipped sprites.
+Animals are illustrated pixel art, drawn at runtime from **parts** (body, head, eyes, mouths, ears, …) by the pet rig in `src/rig/`. Two stages: **`cleanart`** preps raw generated art into clean transparent source, then **`cutparts`** cuts that source into parts and props that are compiled into the firmware.
 
 ```
-raw art  ──cleanart──►  img/<species>/*.png (clean, transparent)  ──prep──►  data/<species>/*.png (sprites)
+raw art ──cleanart──► img/<species>/*.png (clean, transparent) ──cutparts──► src/art/<species>_parts.{c,h}, <species>_props.{c,h}
+                                                                  ▲
+                                                tools/parts/<species>.toml (the cut config)
 ```
 
 ### 1. `cleanart` — prep the raw art (`tools/clean_art.py`)
@@ -91,24 +92,16 @@ raw art  ──cleanart──►  img/<species>/*.png (clean, transparent)  ─�
 LLM-generated frames arrive with a background to strip and a few pixels of drift between frames. `bun run cleanart <species>` fixes both, **in place** in `img/<species>/`:
 
 - **Background → true transparent PNG.** A border-connected flood fill keys the flat light background (incl. ChatGPT's fake-transparent white/gray checkerboard) but stops at the hard black outline — so interior pink can't hole through and interior light areas (book pages) stay. Not ML; deterministic.
-- **Frame registration.** Body poses are aligned to a reference by the shift that maximizes silhouette overlap (FFT cross-correlation), so the body doesn't drift between frames and you can copy a part from one frame onto another cleanly.
-- **Backups + revert.** Originals go to `img/<species>/.backups/`; `bun run cleanart:revert <species>` restores them. `dead`, `icon`, and `kick*` are background-removed but not nudged; `objects/` are background-removed only.
+- **Frame registration.** Body poses are aligned to a reference by the shift that maximizes silhouette overlap (FFT cross-correlation), so the body doesn't drift between frames. `kick*` are background-removed but not nudged; `objects/` are background-removed only.
+- **Backups + revert.** Originals go to `img/<species>/.backups/`; `bun run cleanart:revert <species>` restores them.
 
 Tune barriers/margins at the top of `tools/clean_art.py` (`OUTLINE_DARK`, `FLOOD_SAT`, `MARGIN`, `REF_POSE`).
 
-### 2. `prep` — convert to sprites (`tools/prep_sprite.py`)
+### 2. `cutparts` — cut parts and props (`tools/cut_parts.py`)
 
-`tools/prep_sprite.py` keys the transparent pixels to magenta (the firmware's transparency color), autocrops, aligns frames to a common box, downsamples, and writes the `data/<species>/` sprites shipped to LittleFS. It reports the LittleFS budget and fails if over.
+`bun run cutparts <species>` reads the poses in `img/<species>/`, aligns them to the `happy` pose, cuts them into parts per `tools/parts/<species>.toml`, and writes const LVGL images and the part table into `src/art/`. Props (`objects/food`, `beach_ball`, `dreamN`) are fitted to their device sizes (40 / 80 / 64 px). It prints each part's size and the RAM/flash budget, writes look-check previews to `img/<species>/.parts/`, and refuses to write if the parts don't fit the 72,000 B arena. Output is deterministic and committed. See the [development guide](docs/development-guide.md#cut-parts-rig-species) for the config, and [`docs/part-friendly-art.md`](docs/part-friendly-art.md) for how to draw art that cuts cleanly.
 
-```
-img/<species>/*.png            body poses      -> data/<species>/<pose>.png
-img/<species>/objects/*.png    props / food    -> data/<species>/<name>.png
-img/<species>/icon.png         picker icon     -> data/<species>/icon.png (small)
-```
-
-Run `bun prep` (all) or `bun prep <species>` (one), then `bun uploadfs`.
-
-Rig species (built from parts; the panda so far) also need `bun run cutparts <species>`, which cuts the poses into compiled-in parts. See [Cut parts](docs/development-guide.md#cut-parts-rig-species).
+Check the result without a board: `bun run sim:shots <species>` renders every emotion, the gaze, blinks and more as PNGs (`tools/sim/shots/`).
 
 ## Adding an animal
 
@@ -138,23 +131,22 @@ An animal is **data + art** — no engine changes (that's the whole point of the
 </tr>
 <tr>
 <td align="center"><a href="img/flamingo/tail_left.png"><img src="docs/poses/flamingo/tail_left.png" width="100" alt="tail_left"></a><br><code>tail_left</code></td>
-<td align="center"><a href="img/flamingo/kick.png"><img src="docs/poses/flamingo/kick.png" width="100" alt="kick"></a><br><code>kick</code></td>
+<td align="center"><a href="img/flamingo/kick1.png"><img src="docs/poses/flamingo/kick.png" width="100" alt="kick1"></a><br><code>kick1</code></td>
 <td align="center"><a href="img/flamingo/kick2.png"><img src="docs/poses/flamingo/kick2.png" width="100" alt="kick2"></a><br><code>kick2</code></td>
-<td align="center"><a href="img/flamingo/dead.png"><img src="docs/poses/flamingo/dead.png" width="100" alt="dead"></a><br><code>dead</code></td>
-<td align="center"><a href="img/flamingo/icon.png"><img src="docs/poses/flamingo/icon.png" width="100" alt="icon"></a><br><code>icon</code></td>
 </tr>
 </table>
 
 To add one, say a flamingo:
 
-1. **Generate art** → use [`docs/PET_PROMPT.md`](docs/PET_PROMPT.md): fill its two `{{...}}` slots (animal + look) and paste it into ChatGPT to produce the 19 poses (`happy`, `happy2`, `hungry`, `sad`, `excited`, `sleepy`, `sick`, `reading`, `thirsty`, `bored`, `dirty`, `dead`, `blink`, `ears_up`, `ears_down`, `tail_left`, plus any signature-move poses), the `icon`, and an optional `food` item. Save them into `img/flamingo/` (props/food under `img/flamingo/objects/`).
+1. **Generate art** → use [`docs/PET_PROMPT.md`](docs/PET_PROMPT.md): fill its two `{{...}}` slots (animal + look) and paste it into ChatGPT to produce the poses (`happy`, `happy3`, `hungry`, `sad`, `excited`, `sleepy`, `sick`, `reading`, `thirsty`, `bored`, `dirty`, `blink`, `ears_up`, `tail_left`, plus `kick1`/`kick2` for a kicker; `happy2` and `ears_down` are optional) and the objects (`food`, `beach_ball`, optional `dream1..N`). **Every pose on one canvas size**, and draw to the face template in [`docs/part-friendly-art.md`](docs/part-friendly-art.md). Save them into `img/flamingo/` (objects under `img/flamingo/objects/`). There is no `dead` pose and no `icon`: the picker shows the animal's head.
 2. **Clean** → `bun run cleanart flamingo` (bg-remove + align frames; originals backed up to `img/flamingo/.backups/`, revert with `bun run cleanart:revert flamingo`).
-3. **Prep** → `bun prep flamingo` (keys + aligns + reports budget) → `data/flamingo/`.
-4. **Descriptor** → add `src/species/flamingo.cpp`: a `Species` (name, `displayName`, `assetFolder`, `geom`, `anchors`, `caps`, `anims`, `biome`, optional `food`, `icon`) plus its `AnimSet` and a `Biome`. Copy `groundhog.cpp` and edit the values — geometry `W/H/X/Y`, anchor points, the pose-name frame lists, the 8-phase palette, grass/stars/fireflies, and (optional) tree hook — `void (*)(DrawCtx& dc, int x, int baseY)` drawing with the `draw::` helpers (`fillRect`/`fillCircle`/`fillEllipse`/`fillTriangle`/`line`/`pixel` from `src/render/draw.h`; see `drawAcaciaTree` in `ui.cpp`). They cull against the clip area, but a custom draw still runs per redraw chunk, so keep it cheap.
-5. **Register** → add `extern const Species FLAMINGO;` and `&FLAMINGO` to the `SPECIES[]` list in `src/species/registry.cpp`.
-6. **Build + flash** → `bun native && bun flash`. Hold BOOK → the flamingo tile appears in the picker.
+3. **Cut config** → copy the `tools/parts/*.toml` with the nearest anatomy (round head: `panda`; long neck: `giraffe`; one blob with a beak: `duck`) to `tools/parts/flamingo.toml` and adjust its boxes.
+4. **Cut** → `bun run cutparts flamingo` writes `src/art/flamingo_parts.{c,h}` and `flamingo_props.{c,h}`; check the budget it prints and the previews in `img/flamingo/.parts/`, then `bun run sim:shots flamingo` to look at every emotion on the desktop simulator.
+5. **Descriptor** → add `src/species/flamingo.cpp`: a `Species` (name, `displayName`, `geom`, `anchors`, `caps`, `anims`, `biome`, `food`, `ball`, `dreams`, `parts`) plus its `AnimSet` and a `Biome`. Copy `panda.cpp` and edit the values — geometry `W/H/X/Y`, anchor points, the pose-name frame lists, the 8-phase palette, grass/stars/fireflies, and (optional) tree hook — `void (*)(DrawCtx& dc, int x, int baseY)` drawing with the `draw::` helpers (`fillRect`/`fillCircle`/`fillEllipse`/`fillTriangle`/`line`/`pixel` from `src/render/draw.h`; see `drawAcaciaTree` in `ui.cpp`). They cull against the clip area, but a custom draw still runs per redraw chunk, so keep it cheap.
+6. **Register** → add `extern const Species FLAMINGO;` and `&FLAMINGO` to the `SPECIES[]` list in `src/species/registry.cpp`.
+7. **Build + flash** → `bun native && bun upload`. Hold BOOK → the flamingo tile appears in the picker.
 
-Notes: `displayName` is the picker label (the pet's given name, e.g. `"frances"`) and is separate from the internal `name` used for the asset folder + save id. Signature moves (kick/kite) are opt-in `Capability` flags; a species that omits them just doesn't run that code. The pose buffer is sized to the largest species automatically, so a bigger animal is fine.
+Notes: `displayName` is the picker label (the pet's given name, e.g. `"frances"`) and is separate from the internal `name` used for the art folder + save id. Signature moves (kick/kite) are opt-in `Capability` flags; a species that omits them just doesn't run that code. The parts arena is a fixed 72,000 B and the cut tool checks that the animal's RAM tier fits, so a bigger animal needs no other change.
 
 ## Project layout
 
@@ -163,19 +155,23 @@ Layered, one-way dependencies (`main → {render, anim, species, core} → hardw
 | Path | What's there |
 |---|---|
 | `src/pet.{h,cpp}` + `src/core/sky.{h,cpp}` | Hardware-free core logic: `pet` (meters/emotions/decay/sleep) + `sky` (solar/phase math). Unit-tested on `native`. |
-| `src/species/` | The `Species`/`AnimSpec`/`Biome` data types (`species.h`), the `registry`, and each animal as a data file (`giraffe.cpp`, `groundhog.cpp`). |
-| `src/anim/` | `engine` — the data-driven animation player (pose floor, idle tics, foreground composers, per-species food). |
-| `src/ui.{h,cpp}` (render layer) | Pixels: LVGL scene object tree (biome sky/ground/trees/grass, sun/moon, critters), meters/buttons, procedural art. With `src/render/{display,draw,sprite}`: LVGL flush over TFT_eSPI, `DrawCtx` draw helpers, PNG → RGB565A8 decode. |
+| `src/species/` | The `Species`/`AnimSpec`/`Biome` data types (`species.h`), the `registry`, and each animal as a data file (`giraffe.cpp`, `groundhog.cpp`, `flamingo.cpp`, `cheetah.cpp`, `duck.cpp`, `panda.cpp`). |
+| `src/anim/` | `engine` — the data-driven animation player (idle tics, foreground composers, per-species food); `pet_view` — the seam to the rig. |
+| `src/rig/` | The pet rig: draws an animal from separate parts (eyes that follow the finger, blink, breathing, mouth-on-touch, an expression per emotion), plus the picker face. LVGL + libc only. |
+| `src/art/` | **Generated** by `tools/cut_parts.py`: each animal's parts and props as const images in flash. Never edit by hand. |
+| `src/ui.{h,cpp}` (render layer) | Pixels: LVGL scene object tree (biome sky/ground/trees/grass, sun/moon, critters), meters/buttons, procedural art. With `src/render/{display,draw}`: LVGL flush over TFT_eSPI, `DrawCtx` draw helpers. |
 | `src/io/` → `save.{h,cpp}` | NVS persistence: per-species care blocks + active-species id. |
 | `src/main.cpp` | Orchestration: `setup`/`loop`, touch, WiFi/NTP, the active-species pointer + atomic swap, backlight. |
 | `test/` | Unity tests (`test_pet`, `test_sky`). |
-| `tools/` | `clean_art.py` (raw-art prep), `prep_sprite.py` (sprite conversion), `load_env.py` (`.env` → flags). |
-| `img/` → `data/` | Per-species source art → processed LittleFS sprites. |
+| `tools/` | `clean_art.py` (raw-art prep), `cut_parts.py` + `parts/<sp>.toml` (cut parts), `sim/` (desktop simulator), `load_env.py` (`.env` → flags). |
+| `img/` → `src/art/` | Per-species source art → generated, compiled-in parts and props. |
 
 ## Docs
 
 - [`docs/architecture.md`](docs/architecture.md) — the post-refactor architecture: modules, invariants, and the swappable-species design.
-- [`docs/development-guide.md`](docs/development-guide.md) — build/flash/test, the art pipeline, adding an animal.
-- [`docs/STATUS.md`](docs/STATUS.md) — rendering internals, the LVGL object tree, display/transparency gotchas.
-- [`docs/PET_PROMPT.md`](docs/PET_PROMPT.md) — the ChatGPT prompt for generating a new animal's sprite set.
+- [`docs/development-guide.md`](docs/development-guide.md) — build/flash/test, the cut tool, the simulator, adding an animal.
+- [`docs/STATUS.md`](docs/STATUS.md) — rendering internals, the LVGL object tree, display gotchas.
+- [`docs/PET_PROMPT.md`](docs/PET_PROMPT.md) — the ChatGPT prompt for generating a new animal's pose set.
+- [`docs/part-friendly-art.md`](docs/part-friendly-art.md) — how to draw an animal so it cuts cleanly into parts.
+- [`docs/adding-an-animal-agent.md`](docs/adding-an-animal-agent.md) — the step-by-step playbook for an AI agent.
 - `_bmad-output/planning-artifacts/` — the architecture spine (AD-1..15) + the epic/story backlog the refactor was built from.

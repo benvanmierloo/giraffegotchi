@@ -2,42 +2,42 @@
 
 Tamagotchi-style digital pet on an ESP32 **"Cheap Yellow Display" (CYD)**, ILI9341 240×320 +
 XPT2046 touch. PlatformIO / Arduino / C++. It's a **swappable-animal platform**: each animal is
-one data descriptor (sprites, animations, biome, food), switchable on-device. Ships six:
+one data descriptor + a part set (animations, biome, food, parts), switchable on-device. Ships six:
 giraffe (savanna), groundhog (meadow), flamingo/"frances" (lagoon), cheetah/"spot" (plains),
 duck/"waddles" (marsh), panda/"oreo" (bamboo grove — the default species).
 
 ## Commands (bun scripts — `bun run help` lists them)
 
-- `bun compile` — build · `bun upload` — flash firmware · `bun uploadfs` — flash sprites (`data/`)
-- `bun flash` — firmware + sprites · `bun native` — 62 unit tests · `bun monitor` — serial
+- `bun compile` — build · `bun upload` — flash firmware **and all art** (everything is compiled in; no filesystem) · `bun upload:gift` — gift build
+- `bun native` — host unit tests (`pio test -e native`) · `bun monitor` — serial
 - `bun run cleanart <sp>` — prep raw art in `img/<sp>/` (bg-remove + align frames; `.backups/` + `cleanart:revert`)
-- `bun prep [species]` — sprite conversion (`img/<sp>/` → `data/<sp>/`) · `bun setup` — one-time `.venv`+Pillow+numpy
-- Rule: `bun upload` for code changes; `bun flash`/`uploadfs` when `data/` sprites changed. Upright only (no flipped build).
-- Partitions: `no_ota.csv` (2 MB app, LittleFS 1.875 MB @0x210000, no OTA); first flash after the repartition must be `bun flash`. Build is `-O2` (LVGL software rendering needs it).
-- Art flow: raw art → `cleanart` (clean transparent source) → `prep` (sprites). `docs/PET_PROMPT.md` = the generation prompt.
-- `bun run cutparts <sp>` — cut rig parts from `img/<sp>/` per `tools/parts/<sp>.toml` → generated `src/art/<sp>_parts.{c,h}` (never hand-edit; fails, writing nothing, if the RAM tier exceeds the 72,000 B arena).
+- `bun setup` — one-time `.venv`+Pillow+numpy
+- Rule: `bun upload` ships everything (code + compiled-in art). Upright only (no flipped build).
+- Partitions: `max_app_4MB.csv` (3.875 MB app, no filesystem, no OTA); NVS keeps its offset, so saves survive a partition change. Build is `-O2` (LVGL software rendering needs it).
+- Art flow: raw art → `cleanart` (clean transparent source) → `tools/parts/<sp>.toml` + `cutparts` (parts + props compiled into `src/art/`) → `bun upload`. `docs/PET_PROMPT.md` = the generation prompt; `docs/part-friendly-art.md` = how to draw so it cuts cleanly.
+- `bun run cutparts <sp>` (or `all`) — cut `img/<sp>/` poses into rig parts + props (`objects/`) per `tools/parts/<sp>.toml` → generated `src/art/<sp>_{parts,props}.{c,h}` (never hand-edit; fails, writing nothing, if the RAM tier exceeds the 72,000 B arena; `--dry-run` prints the budget).
 - `bun run sim` — Mac desktop simulator of the rig (SDL2; `brew install cmake sdl2`). Headless: `bun run sim -- --shot out.png [--emotion sick] [--pointer X,Y] [--press] [--baby] [--away] [--blink 0|1|2] [--mouth 0|1] [--scale 1]`; `bun run sim:shots` → `tools/sim/shots/`. LOOK at the PNGs.
 
-## Architecture (layered, one-way: `main → {render, anim, species, core} → hw`)
+## Architecture (layered, one-way: `main → {render, anim, rig, species, core} → hw`)
 
 - `src/pet.{h,cpp}` + `src/core/{sky,care,text,season}.{h,cpp}` — **core**: pure logic, no hardware, native-tested. (`pet` stayed at `src/`.) `care` = schedule + boot catch-up math; `text` = the NL/EN string table (`tr()`); settings in `include/care_config.h`.
 - `src/species/` — `species.h` (Species/AnimSpec/Biome/FoodItem types + Capability), `registry.{h,cpp}`, and each animal as data (`giraffe.cpp`, `groundhog.cpp`, `flamingo.cpp`, `cheetah.cpp`, `duck.cpp`, `panda.cpp`).
-- `src/anim/engine.{h,cpp}` — data-driven animation engine (pose floor, tics, foreground effect pool, food).
-- `src/anim/pet_view.{h,cpp}` — **the one pose-write seam**: every pose writer (emotion floor, idle/tic frames, kick, swap, picker close, away hide) calls it; it branches once on `activeSpecies().parts`: sprite decode into the pose buffer, or the rig.
-- `src/rig/` — the **pet rig** (`pet_rig.{h,cpp}`, `part_set.h`, `part_role.h`, `expression.{h,cpp}`): a pet drawn from separate parts (body, head, eyes, mouths, extras) as one container + slot `lv_image`s, created once; breathing, blink, eye-follow, mouth-on-touch, proportions, and an expression per emotion (`expressionFor`: pure, native-tested, exhaustive switch with no `default:` under `-Werror=switch` — a new `Emotion` fails `bun native` until it gets a row). LVGL + libc only (no Arduino), so `tools/sim/` compiles it as-is. Part sets are generated (`src/art/<sp>_parts.{c,h}`).
-- **render** (LVGL 9.6 is the only renderer): `src/ui.{h,cpp}` (scene object tree, procedural art, meters/buttons) + `src/render/{display,draw,sprite}` (LVGL display/flush over TFT_eSPI, `DrawCtx` draw helpers, PNG → RGB565A8 decode). `include/lv_conf.h` configures LVGL.
+- `src/anim/engine.{h,cpp}` — data-driven animation engine (idle/tics, foreground effect pool, food).
+- `src/anim/pet_view.{h,cpp}` — **the one pet-write seam**: every pose writer (emotion floor, idle/tic frames, kick, swap, away hide) calls it; it attaches the rig and owns the parts arena.
+- `src/rig/` — the **pet rig** (`pet_rig.{h,cpp}`, `part_set.h`, `part_role.h`, `expression.{h,cpp}`): a pet drawn from separate parts (body, head, eyes, mouths, extras) as one container + slot `lv_image`s, created once; breathing, blink, eye-follow, mouth-on-touch, proportions, and an expression per emotion (`expressionFor`: pure, native-tested, exhaustive switch with no `default:` under `-Werror=switch` — a new `Emotion` fails `bun native` until it gets a row). LVGL + libc only (no Arduino), so `tools/sim/` compiles it as-is. Part sets and props (food, ball, daydream objects) are generated into `src/art/<sp>_{parts,props}.{c,h}` as const LVGL images in flash; `face_icon` draws the picker tile from a part set.
+- **render** (LVGL 9.6 is the only renderer): `src/ui.{h,cpp}` (scene object tree, procedural art, meters/buttons) + `src/render/{display,draw}` (LVGL display/flush over TFT_eSPI, `DrawCtx` draw helpers). `include/lv_conf.h` configures LVGL.
 - `src/ui/` — the **candy chrome** (LVGL-only, the simulator builds it): `theme` (palette, shared styles, Fredoka fonts), `hud` (top bar + heart meters), `actionbar` (round buttons), `fx` (particle pool, picture bubble, celebration banner, ambient drift), `decor` (seasons / special days / birthday layer + props), `icons` + `fonts/` (generated: `bun run icons`, `bun run fonts`).
 - `src/io/save.{h,cpp}` — NVS per-species care blocks + active-species id + last-seen UTC (v2, `SAVE_MAGIC` 0x6A, 104 B; a v1 0x69 save migrates once).
 - `src/main.cpp` — orchestration: loop, LVGL touch indev, WiFi/NTP, active-species pointer + atomic swap, picker, backlight.
 
-Full detail: `docs/architecture.md`. Build/flash/art: `docs/development-guide.md`. Rendering
+Full detail: `docs/architecture.md`. Build/cut/sim: `docs/development-guide.md`; art rules: `docs/part-friendly-art.md`. Rendering
 gotchas: `docs/STATUS.md`. Plan of record: `_bmad-output/planning-artifacts/` (spine AD-1..15).
 
 ## Adding an animal
 
-Data + art, **no engine changes**. Generate art (`docs/PET_PROMPT.md`) into `img/<name>/` →
-`bun run cleanart <name>` (clean+align) → `bun prep <name>` → add `src/species/<name>.cpp`
-(copy `groundhog.cpp`) → register in `registry.cpp` → `bun flash`. Full steps: README "Adding an animal".
+Data + art, **no engine changes**. Generate art (`docs/PET_PROMPT.md`; part-friendly rules in `docs/part-friendly-art.md`) into `img/<name>/` →
+`bun run cleanart <name>` (clean+align) → copy the nearest `tools/parts/<sp>.toml` → `bun run cutparts <name>` → `bun run sim:shots <name>` (look at the PNGs) →
+add `src/species/<name>.cpp` (copy `panda.cpp`) → register in `registry.cpp` → `bun upload`. Full steps: README "Adding an animal".
 **AI-agent playbook: `docs/adding-an-animal-agent.md`** (every animal defines its own food + biome).
 
 ## Care rules (kind-care-rules; full spec `openspec/specs/care-rules/`)
@@ -53,27 +53,26 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 ## Invariants / gotchas (these bite — don't relearn them)
 
 - **Nothing species-specific outside the `Species` descriptor** (paths, geometry, anchors, palette, props, food).
-- **Every animal defines its OWN food + biome** (project rule — no drawn-apple fallback, no borrowed world). A missing food sprite safely no-ops (`sprite::decode` fails → buffer released → nothing drawn), so the descriptor can ship before the art.
-- **The per-species food cache keys on the `FoodItem*`, not the sprite name** (`engine.cpp` `s_foodItem`). Two species can both name their sprite `"food"`; identical string literals pool to one pointer across files, so keying on the name shows the *previous* species' food after a swap. Don't "simplify" it back to the name.
-- **Picker icons are fixed 64×64** — `sprite::decodeOpaque` copies each line at the PNG's native width (no scaling), so tiles can't shrink below 64px wide. The picker is built on `lv_layer_top()` when opened and deleted when closed (~11 KB only while up); the scene (`ui::sceneRoot()`) is hidden while it's open. Icons are decoded as opaque RGB565 (key → tile colour) into the pose-buffer arena (8 KB each, ≤ 8 per page, pagination via "more"); on close the pose is re-decoded (`sprite::reload`). Layout is LVGL flex (4-column row-wrap grid), centred by the flex container.
-- **Magenta `0xF81F` is the transparency key in the PNGs**, never inside a silhouette — but it is consumed at **decode time only** (`render/sprite.cpp`: the first pixel = the key → alpha 0 in an RGB565A8 buffer). After decode it's real alpha; nothing at render time knows about magenta. Keep `prep_sprite.py MAGENTA_RGB` in lockstep.
-- **Sprites downscale with LANCZOS at `PX=1` (full-res), then re-harden alpha to 1-bit** (`prep_sprite.py _downscale`). NEAREST *dropped* thin features — dream shapes were unrecognizable blobs. Output is **adaptive palette-64 PNG** (`save_sprite`, `dither=NONE`) so full-res fits flash (~40%); PNGdec decodes indexed PNGs on-device. Don't revert to NEAREST, and don't enable dithering (it scatters the magenta key into the art).
-- **One pose writer per frame**, priority `kick > tic > emotion` (the pet is hidden while not Home), and **every pose write goes through `pet_view`** — nothing else calls `sprite::decode*` for the pet (only the ball, food, dreams and picker icons decode elsewhere). Foreground effects (`anim::buildForeground` pool) are separate LVGL objects in front of the pet and never touch the pose buffer.
-- **`Species::parts` selects the renderer**: non-null → the rig draws the animal; null → whole-pose sprites. Only the panda has parts so far. Away (school/grandma) = `pet_view::setVisible(false)` (hides the sprite image or the rig), never a pose.
-- **The pose buffer doubles as the rig's parts arena** (no new heap): for a parts species `PetRig::attach` copies the RAM-tier parts into `s_pose.data` (largest first, 4-byte aligned, ~8 ms); flash-tier parts draw from the `const` data. Never decode a pose PNG while a parts species is active (it scribbles the arena). Anything that borrows the buffer (the picker's icons) must end with `pet_view::restoreAfterArena()` (re-copies the arena / `sprite::reload`). A swap detaches the rig *before* any sprite decode.
+- **Every animal defines its OWN food + biome** (project rule — no drawn-apple fallback, no borrowed world). `FoodItem.img == nullptr` safely draws nothing, so the descriptor can ship before the art.
+- **The picker tile is the animal's face**, drawn from its part set (`rig/face_icon`, scaled, straight from flash: no decode, no buffer). The picker is built on `lv_layer_top()` when opened and deleted when closed; the scene (`ui::sceneRoot()`) is hidden while it's open. Layout is LVGL flex (4-column row-wrap grid), pagination via "more".
+- **Art is compiled in as const LVGL images** (RGB565A8, in flash): no filesystem, no PNG decode, no `data/`, no transparency key (alpha is real from the cut). Never hand-edit `src/art/*`; fix the toml or the art and re-cut.
+- **The cut downscales by per-pixel majority vote over one shared palette per animal** (`tools/cut_parts.py`), then hard alpha: flat pixel art keeps exact colours and 1-px outlines. Don't swap in a blurring resample (LANCZOS) or dither.
+- **One pet writer per frame**, priority `kick > tic > emotion` (the pet is hidden while not Home), and **every pet write goes through `pet_view`**. Foreground effects (`anim::buildForeground` pool) are separate LVGL objects in front of the pet and never touch the pet's parts.
+- **Every species has a part set** (`Species::parts` is required, non-null): the rig draws the animal. Away (school/grandma) = `pet_view::setVisible(false)`, never a pose.
+- **The parts arena** is ONE 72,000 B block (`ARENA_BYTES` in `main.cpp`), allocated FIRST at boot and never realloc'd or freed. `PetRig::attach` copies the active animal's RAM-tier parts into it (largest first, 4-byte aligned, ~8 ms); flash-tier parts draw from the `const` data. The cut tool refuses a set whose RAM tier exceeds `arena_bytes`. Only a species swap touches the arena (the picker no longer does).
 - **Rig rendering rules (no PSRAM)**: never set opacity / transform / scale styles on the rig container or a parent (full-area layer malloc); scale only per `lv_image`; whole-pixel moves at scale 256.
-- **Animations attach to `pet_view::anchors()`** (live rig head/mouth for a parts species, the descriptor's fixed anchors otherwise), and tell the rig what to watch / when to chomp with per-frame cues (`pet_view::lookAt`, `mouthCue`), cleared after each `pet_view::tick()`. `petHeadAnchor(x, y, halfW)` is the public head anchor (false for sprite species / hidden). Idle frames and kicks map to rig motions (`PetRig::playIdle`, `setBody`); `showEmotion` resets both.
+- **Animations attach to `pet_view::anchors()`** (the live rig head/mouth; the descriptor's fixed anchors are the fallback while the rig is not placed), and tell the rig what to watch / when to chomp with per-frame cues (`pet_view::lookAt`, `mouthCue`), cleared after each `pet_view::tick()`. `petHeadAnchor(x, y, halfW)` is the public head anchor (false while hidden). Idle frames and kicks map to rig motions (`PetRig::playIdle`, `setBody`); `showEmotion` resets both.
 - **Every invalidated area costs a full scene pass**, whatever its size (measured: six tiny sleep-Z areas a frame cost ~20 ms). Several small movers changing every frame are expensive: group them in one object and invalidate only on whole-pixel changes (the sleep Z's: one box, 10 fps steps, 48 → 26 ms frames).
 - **No direct panel draws.** Only the LVGL flush in `render/display.cpp` touches the TFT; everything else is an LVGL object or a custom-draw callback.
 - **Objects are created once at boot** and only shown/hidden/moved (`draw::obj`, `draw::show`); never create per frame. The picker is the one exception (built on open).
-- **After rewriting a sprite buffer call `lv_image_cache_drop` + re-set the src** — `sprite::decode` does it; don't bypass it.
+- **After rewriting a RAM image buffer call `lv_image_cache_drop` + re-set the src** (the kick ball: `reloadBall()` in `main.cpp` does it). Props are otherwise const flash images: food and daydream objects draw straight from flash; only the 80×80 kick ball is copied to RAM (it rotates every frame).
 - **Custom draw callbacks must cull every primitive against the clip area** — LVGL calls them once per invalidated area per 24-row chunk; the `draw::` helpers (`render/draw.h`) cull for you. (Spike: unculled 185 ms → culled 45 ms busy frame.) Keep procedural art cheap.
-- **Heap is tight (no PSRAM): no per-frame or per-animation big mallocs.** The daydream borrows the kick-ball buffer (`anim::setDreamScratch`) because a 12 KB malloc per daydream fragmented the heap until LVGL's draw-time malloc asserted. An LVGL assert logs `[lv-assert]` and restarts (`lvAssertHook`).
-- **Pose buffer is RGB565A8 (3 B/px)**, allocated FIRST at boot at max species size (`sprite::alloc`), never realloc'd. **WiFi/NTP (`syncTime`) runs BEFORE LVGL init** — the WiFi driver needs the heap; built after LVGL's objects it failed to init.
+- **Heap is tight (no PSRAM): no per-frame or per-animation big mallocs.** An LVGL assert logs `[lv-assert]` and restarts (`lvAssertHook`).
+- **WiFi/NTP (`syncTime`) runs BEFORE LVGL init** — the WiFi driver needs the heap; built after LVGL's objects it failed to init. The parts arena is allocated before both.
 - **Effects allocate nothing at runtime; no layered opa/scale on composite widgets** (`src/ui/fx`, `decor`): every object is created once at boot and only moved/shown/hidden, motion comes from the loop clock (no `lv_anim`), and opacity/scale on a widget with children makes LVGL allocate a draw layer (heap spike). Controls take colours/fonts only from `theme`.
 - **One versioned NVS slot per feature.** Care is `"pet"` (v2), life is `"life"` (v1). Life versions migrate records forward, never reset them; neither blob touches the other. Registry slots are **append-only** (both blobs index by slot). A pet's **stage is monotonic**: `life::refresh` only ever raises it, so a wrong clock can't shrink her pet.
 - **Display on HSPI, touch on VSPI** (separate buses); upright only (`setRotation(1)`).
-- Species swap is **latched, applied only at the top of `loop()`** (atomic; no frame straddles two species). Pose buffer is allocated once at the max species size — never realloc on swap.
+- Species swap is **latched, applied only at the top of `loop()`** (atomic; no frame straddles two species). The arena is never realloc'd on swap; the rig re-attaches.
 
 ## Setup mode (first-time-setup)
 
@@ -85,20 +84,20 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 
 ## Testing
 
-- `bun native` — 60 Unity tests over `pet` + `sky` + `care` + `text` (hardware-free; the automated safety net). Keep core hardware-free.
-- render/anim/main are hardware-bound → verify on-device (Elliot flashes + watches; serial traces `[daynight]`/`[care]`/`[save]`/`[swap]`/`[heap]`/`[png]`). Behavior-neutral A/B baseline: `_bmad-output/implementation-artifacts/epic1-baseline.md`.
+- `bun native` — Unity tests over the pure core and the rig's expression table (hardware-free; the automated safety net). Keep core hardware-free.
+- render/anim/main are hardware-bound → look-check the rig on the Mac (`bun run sim:shots`), then verify on-device (Elliot flashes + watches; serial traces `[daynight]`/`[care]`/`[save]`/`[swap]`/`[heap]`). Behavior-neutral A/B baseline: `_bmad-output/implementation-artifacts/epic1-baseline.md`.
 
 ## State (2026-12-03)
 
 Swappable-animals refactor **complete**, all 5 epics on `main`. Four species shipping:
 giraffe, groundhog, **flamingo** ("frances", lagoon), **cheetah** ("spot", plains) — both added
 this session (descriptor + own biome + own food), committed + pushed (`ff006ee`). Also this
-session: food-cache swap bug fixed (key on `FoodItem*`), `cleanart` re-run crash fixed (pads
+session: `cleanart` re-run crash fixed (pads
 frames to a common size), picker relaid-out (4-across, small title, adaptive back-bar + vertical
 centering), and **`docs/adding-an-animal-agent.md`** added — the AI-agent playbook for adding
 animals (ask the human for the name; every animal defines its own food + biome). `sleepy` is the
 night-sleep pose (draw eyes-closed; prompt now specs a sleep mask + hat). All in the working tree
-is committed; next step is an on-device `bun flash` to verify the two new animals + picker + food.
+is committed.
 
 Since then: **duck** ("waddles", marsh, `440a954`) and **panda** (bamboo grove, `6608a34`) added —
 six species now. The panda is the **default species** (`registry.cpp` `s_active = &PANDA`) and
@@ -107,7 +106,7 @@ playbook.
 
 **LVGL migration** done: merged to `main` (`2790dfe`) and the OpenSpec change archived
 (`openspec/changes/archive/2026-12-03-migrate-render-to-lvgl/`). The custom compositor + direct
-TFT_eSPI drawing are replaced by LVGL 9.6 (scene = object tree, RGB565A8 sprites, LVGL touch
+TFT_eSPI drawing are replaced by LVGL 9.6 (scene = object tree, RGB565A8 images, LVGL touch
 indev, flipped build + OTA slot removed). Its specs are now the main specs:
 `openspec/specs/scene-rendering/` and `openspec/specs/touch-controls/`.
 
