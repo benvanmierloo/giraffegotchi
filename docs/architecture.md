@@ -1,6 +1,6 @@
 # Architecture — Giraffegotchi
 
-_Updated 2026-12-03 — as-built after the swappable-animals refactor (Epics 1–5) and the LVGL renderer migration (branch `lvgl`)._
+_Updated 2026-12-04 — as-built after the swappable-animals refactor, the LVGL migration and the glow-up run (kind care rules, setup mode, the parts rig for all six animals, the candy UI, hatch-and-grow, play-and-games; on branch `glow-up`, not yet merged to `main`)._
 
 The giraffe is no longer hardcoded: it's **one data descriptor in a registry**, and animals
 are switched on-device. Render and animation read the *active* descriptor, so a new animal is
@@ -17,12 +17,15 @@ main  →  { render, anim, rig, species, core }  →  hardware libs
 
 | Layer | Files | Role |
 |---|---|---|
-| **core** | `pet.{h,cpp}`, `core/sky.{h,cpp}` | Pure logic, no hardware. `pet` (left at `src/pet.*` — already clean) = meters/emotions/decay/night-sleep. `sky` = solar/phase math. Compiles + unit-tests under `env:native`. |
+| **core** | `pet.{h,cpp}`, `core/{sky,care,life,play,season,setup_rules,text}.{h,cpp}`, `core/{hearts,font_range}.h` | Pure logic, no hardware. `pet` (left at `src/pet.*`) = meters, emotions and the kind care rules (sick, away, weight, bedtime, grumpy). `sky` = solar/phase math. `care` = schedule + boot catch-up. `life` = stages, egg warmth, naming, gifts. `play` = touch metering, tricks, best score. `season` = decor dates. `setup_rules` = the settings POD + validation. `text` = the NL/EN table (`tr()`). All compile + unit-test under `env:native`. |
 | **species** | `species/species.h`, `species/registry.{h,cpp}`, `species/<animal>.cpp` | The `Species`/`AnimSpec`/`Biome`/`FoodItem` **data types** + the registry + each animal as a data file. Hardware-free (a `struct DrawCtx` forward-decl only, for the biome tree-hook pointer). |
 | **anim** | `anim/engine.{h,cpp}`, `anim/pet_view.{h,cpp}` | Species-agnostic animation engine: the emotion-base pose floor, idle rotation/tics, the foreground effect pool (eat/sleep Z's/daydream/bubbles/butterfly), per-species food (a const image in flash). Reads the active descriptor; shows/hides/moves pooled LVGL objects; never touches the panel. **`pet_view`** is the one seam every pet write goes through: it attaches the active species' part set to the pet rig and owns the parts arena. |
 | **rig** | `rig/part_set.h`, `rig/pet_rig.{h,cpp}`, `rig/face_icon.{h,cpp}`, generated `art/<species>_{parts,props}.{c,h}` | The pet rig: every animal is drawn from separate parts (body, head, eyes, mouths, extras, appendages) as one transparent container + slot `lv_image`s created once; breathing, blink, eye-follow, mouth-on-touch, proportions. LVGL + libc only (no Arduino), so the Mac simulator (`tools/sim/`) builds the same files. The generated art is const flash data; the RAM-tier parts are copied into the **parts arena** (one 72,000 B block). `face_icon` builds the picker tile from a part set. |
 | **render** | `ui.{h,cpp}`, `render/{display,draw}.{h,cpp}`, `include/lv_conf.h` | **LVGL 9.6 is the only renderer.** `ui` builds the scene object tree (biome sky/ground/stars/trees/grass layers, sun/moon, clouds, birds, critters, poop) + the meters/buttons, and holds the procedural art; sole writer of `SKY_COLOR`/`GROUND_COLOR` + the sky-phase id. `render/display` = LVGL display over TFT_eSPI (the only code that writes pixels to the panel). `render/draw` = `DrawCtx` + clip-culling primitives + `obj`/`show` helpers. |
-| **io** | `io/save.{h,cpp}` | NVS persistence: per-species care blocks + the active-species id. |
+| **ui** | `ui/*` (`theme`, `hud`, `actionbar`, `fx`, `decor`, `egg`, `namepad`, `gift`, `pethit`, `bath`, `bedtime`, `playmenu`, `gameshell`, `catchgame`, `memorygame`, `icons`, `fonts/`) | The candy chrome and the screens built on it. LVGL only (the simulator builds the same files); objects created once, no runtime allocation. See §10–§13. |
+| **play** | `play/tricks.{h,cpp}`, `play/tuning.h` | Trick keyframes (flip, dance) played as a rig overlay through `pet_view`. Pure data. |
+| **setup** | `setup/{setup_mode,portal,grownups,sky_cities}.{h,cpp}`, `setup/portal.html` | Setup mode: AP + captive portal + the bilingual page; a separate boot path. |
+| **io** | `io/{save,play_save,settings}.{h,cpp}` | NVS persistence (§5): care + active species, life, play, grown-up settings. |
 | **orchestration** | `main.cpp` | `setup`/`loop`, timing, LVGL touch indev, WiFi/NTP driver, the **active-species pointer + atomic swap**, backlight, the picker UI. |
 
 ## 2. The species descriptor (single source of animal truth — AD-11)
@@ -48,7 +51,7 @@ The registry (`registry.cpp`) holds the `SPECIES[]` list; `main` is the only mod
 ```
 loop():
   apply latched species swap  (top of loop only — AD-13; lv_refr_now first so "swapping..." shows)
-  pet.update(dt)              (skipped while dead)
+  pet.update(dt)              (world-clock rules; skipped while an egg screen or a game is up)
   updateDayNight() [1/min]    (recompute sun pos + phase; setSkyPhase indexes the ACTIVE biome)
   BOOK hold -> picker         (grace-tolerant tracker; the tap/press events come from LVGL buttons)
   picker modal (if open): lv_timer_handler() + return (scene hidden, frozen)
@@ -90,8 +93,8 @@ screen
   `lv_image_cache_drop` + re-sets the src.
 - **Display**: one 320×24 partial draw buffer (15 KB), blocking SPI flush via TFT_eSPI
   (`setSwapBytes(true)`), millis() tick, `LV_DEF_REFR_PERIOD` 33 ms.
-- **Touch**: an LVGL pointer indev over the XPT2046 — raw pressed/released (no debounce, the
-  fast-mash die/revive needs distinct press edges), read timer 10 ms, wake-on-tap inside the read
+- **Touch**: an LVGL pointer indev over the XPT2046 — raw pressed/released (no debounce, so
+  taps and rubs see exact press edges), read timer 10 ms, wake-on-tap inside the read
   callback so the tap still reaches the widget. Care actions fire on `LV_EVENT_PRESSED`.
 - **Boot order**: the parts arena allocated first (largest block), then WiFi/NTP (`syncTime`, driver
   needs the heap), then LVGL init + object tree.
@@ -115,15 +118,25 @@ behind `-DDEBUG_KEYS` only.
 
 ## 5. Persistence (AD-8)
 
-NVS namespace `"giraffe"`, key `"pet"`. Versioned blob (`SAVE_MAGIC = 0x69`):
-`{ magic, activeIdx, CareBlock[MAX_SP] }` where `CareBlock = { hu, th, fn, hy, poop, dead }`.
-On boot the active id is validated against the registry (unknown → default species, no
-boot-loop); each animal's block is independent (FR12). Restore is as-is (no decay advance).
-Throttled ≤ once / 5 s, plus immediate writes on swap/die/revive.
+NVS namespace `"giraffe"` holds three independently versioned blobs, one feature each (they never
+read or write each other); grown-up settings live in a fourth place:
+
+| Key | Module | Content |
+|---|---|---|
+| `"pet"` | `io/save` | `SAVE_MAGIC = 0x6A`, v2, 104 B: active species id, last-seen UTC, one care block per registry slot (needs, poop, weight, sick/away/tucked flags, timers). A v1 (`0x69`) save is migrated once (its old `dead` flag becomes `away`). |
+| `"life"` | `io/save` | `LIFE_MAGIC = 0x4C`, v1: one record per slot (kind Unstarted/Egg/Hatched, stage, celebrated, egg warmth, name, style counters, gifts; 40 B each). |
+| `"play"` | `io/play_save` | `PLAY_MAGIC = 0x50`: per slot play points, learned-trick bitmask, best catch count. |
+| namespace `"setup"`, key `"cfg"` | `io/settings` | `MAGIC = 0x53`, v1: Wi-Fi, child name, birthday, language, sky city, time zone, school schedule and breaks. Read once at boot; written only by setup mode and the dev seed. |
+
+On boot the active id is validated against the registry (unknown → default species, no boot-loop);
+each animal's block is independent. Restore is as-is: the boot catch-up (`runCatchUp`, §12) applies
+the elapsed time afterwards. Care and play writes are throttled to once per 5 s (plus immediate writes
+on swap and game end); a heartbeat keeps last-seen at most 5 min stale. Registry slots are
+append-only (the blobs index by slot). A factory reset erases the whole NVS.
 
 ## 6. Key invariants (keep true)
 
-1. **core stays hardware-free** — `pet`/`sky`/`care`/`text` and `rig/expression` compile under `env:native`; 62 tests are the safety net.
+1. **core stays hardware-free** — `pet` and `core/*` and `rig/expression` compile under `env:native`; 106 tests are the safety net.
 2. **No species-specific literal outside the descriptor** (paths, geometry, anchors, palette, props).
 3. **Art is compiled in as const LVGL images** (RGB565A8, in flash) by `tools/cut_parts.py`: no filesystem, no PNG decode, no transparency key. Never hand-edit `src/art/*`; fix the cut config or the art and re-cut.
 4. **No direct panel draws** — only the LVGL flush in `render/display.cpp` writes pixels. Objects are created once at boot (the picker, built on open, is the one exception) and only shown/hidden/moved.
@@ -237,12 +250,12 @@ while the rig is not placed. `petHeadAnchor(x, y, halfW)` (in `anim/pet_view.h`)
 anchor; it returns false while the pet is hidden.
 
 **Proportions.** `setProportions({body, head, eye}, tweenMs)` tweens with smoothstep, feet
-planted; at exactly 1.0 every part is a plain blit again. The baby preset is a `DEBUG_KEYS` dev
-toggle (`g`) until hatch-and-grow owns the stages.
+planted; at exactly 1.0 every part is a plain blit again. `life::stageProfile` supplies the
+proportions per life stage (§11); the `--baby` sim flag and a debug toggle use the baby preset.
 
 Debug (`-DDEBUG_KEYS`): a `[rig]` line every 3 s (whole-refresh ms, the pet's own draw ms, heap),
 `[rig] head anchor` once a second (10×/s while tweening), `[rig] idle <pose>`; keys `e` (emotion
-override), `a` (away), `g` (baby), `w` (a 10 s synthetic finger sweep). Measurements:
+override), `a` (away), `w` (a 10 s synthetic finger sweep); the full key list is in CLAUDE.md. Measurements:
 `openspec/changes/archive/2026-12-04-pet-parts-rig/measurements.md`.
 
 ## 10. Candy chrome (candy-redesign)
@@ -354,3 +367,39 @@ layers: particles use plain image opacity, the bubble and banner use translate/p
   `refreshHudName()` feeds the top-bar name slot. Picker tiles show `LifeRec::name` (else `displayName`);
   unhatched animals draw `egg::drawIcon` in their `EggLook`; a species without a parts rig is a dimmed egg that
   ignores taps. Sim: `--namepad [TEXT] [--accents]`, `--picker-names`.
+
+## 12. Care rules and setup mode (kind-care-rules, first-time-setup)
+
+- **Rules live in `Pet`** (core, native-tested); `main` only feeds wall-clock facts (UTC, local time,
+  school/night flags). The pet never dies: after 2 world-hours at Hunger/Hygiene 0 it is sick, after 24 sick
+  hours it goes to grandma's (`away`, world paused, rig hidden through `pet_view::setVisible(false)`),
+  and HOME returns it with every need at 50 or more. Needs, poop and sick timers run on world time:
+  paused at night and at grandma's, 1/4 speed at school. `care::Schedule` (bedtime, wake, school days and
+  hours, holiday ranges) comes from `core/care` defaults overridden by `settings`.
+- **Context button:** HOME (away/school) > MEDS (sick) > BED (night, untucked) > SNACK. BED opens bedtime
+  (`ui/bedtime`), which tucks the pet in and dims the screen; an untucked night makes the morning Grumpy.
+- **Boot catch-up** (`care::catchUpWorldMs` + `Pet::catchUp`, only with a synced clock): night 0, school 1/4, capped at 4 world-hours, never below 25.
+  Without NTP there is no school, night or catch-up, and the pet naps after 2 h untouched.
+- **Setup mode** (`setup/setup_mode`): the boot gate in `setup()` sends a board without complete settings, or
+  with a settings request (`Intent`), into a path that never builds the pet scene: AP + captive portal,
+  the gzipped bilingual page (`portal.html`), a Wi-Fi check, a "Later" option; it always leaves by restart.
+  Settings come back via the picker's gear (3 s hold) or BOOT (3 s). Factory reset = `settings::factoryReset()`
+  (`nvs_flash_erase()` + restart), from BOOT held 10 s or the page's reset form. `[env:gift]` injects no
+  credentials; the developer `.env` only seeds `SEED_*` values.
+
+## 13. Play (play-and-games)
+
+- **One pet hit object** (`ui/pethit`) classifies every touch on the pet through `core/play`'s
+  `TravelMeter`: a rub is cuddle beats (hearts, +Fun), a short tap is a hop, and in bath mode a rub fills the
+  bath bar.
+- **One interaction mode at a time** (`s_mode` in `main.cpp`: Normal, Bath, Bedtime, Menu, Catch, Memory; `setMode`
+  exits the old before entering the new). Games freeze the care clock in orchestration (`loop()` skips decay;
+  the tick resets on exit), not in `Pet`.
+- **PLAY opens `ui/playmenu`** (Catch, Memory, Quick play). `ui/gameshell` is the shared game frame; `ui/catchgame`
+  and `ui/memorygame` are the games. Quick play is the old PLAY rotation (butterfly, bubbles, kite, kick).
+- **Play points and tricks:** points, learned tricks (flip, dance) and the best catch live in the `"play"` blob
+  (`io/play_save`, per species slot) and never touch the care blob. No currency: points only teach tricks.
+- **Tricks are a rig overlay, not a pose write:** `play/tricks` keyframes → `pet_view::trick` → `PetRig::setMotion`
+  (offset, rotation, squash about a shared pivot; each slot turns about its own centre, so no layer buffer).
+  Refused while sick, asleep, eating, hidden, in a game or while the feet are steered. `FLIP_ROTATES` in
+  `play/tricks.h` is `false` (the shipped flip has no rotation: the rotating one measured too slow on the board).

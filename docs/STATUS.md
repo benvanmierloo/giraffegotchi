@@ -22,7 +22,7 @@ pio run -e esp32dev                                  # compile firmware
 pio run -e esp32dev -t upload   --upload-port <PORT> # flash firmware + all art (auto-resets board)
 ```
 (`bun compile` / `bun upload` / `bun native` wrap these.)
-- **`upload` is the only flash step** — there is no `uploadfs`. Partition table `max_app_4MB.csv` (3.875 MB app, no filesystem); NVS keeps its offset, so saves survive a table change.
+- **`upload` is the only flash step**. Partition table `max_app_4MB.csv` (3.875 MB app, no filesystem); NVS keeps its offset, so saves survive a table change.
 - Port "busy or doesn't exist" almost always = board unplugged or a serial monitor holding it.
 
 ### Art conversion (needs Python + Pillow: `bun setup` once)
@@ -71,14 +71,14 @@ bun run sim:shots <sp>     # look-check the cut on the desktop simulator
 Everything on screen is an **LVGL object**; only the flush callback in `render/display.cpp` writes pixels to the panel. LVGL owns invalidation, clipping, alpha blending, z-order and rotation, so there is no hand compositing (no dirty rects, key-skip blits, byte-swap-in-canvas, erase-by-restore or in-box/out-of-box split).
 
 - **Object tree** (back to front, created ONCE at boot — `ui::buildScene`, `anim::buildForeground`, `ui::buildControls`, plus the ball/kite/sparkles in `main.cpp`):
-  screen → **scene root** (`ui::sceneRoot`) → sky layer [custom draw: sky/ground split at `horizonY`, stars] → celestial (sun/moon) → trees layer → clouds ×2 → birds ×3 → fireflies ×12 → wandering butterfly → poops ×4 → grass layer [custom draw] → **pet rig** (container + part `lv_image`s) → foreground pool [food image, apple, glass, sleep Z's, dream cloud + dream image, play butterfly, bubbles] → ball (rotating `lv_image`) → kite → clean sparkles; then **controls** [4 × `lv_bar` meter + label, 5 × `lv_button`, BOOK hit container]; the **picker** lives on `lv_layer_top()` (built on open, deleted on close).
+  screen → **scene root** (`ui::sceneRoot`) → sky layer [custom draw: sky/ground split at `horizonY`, stars] → celestial (sun/moon) → trees layer → clouds ×2 → birds ×3 → fireflies ×12 → wandering butterfly → poops ×4 → grass layer [custom draw] → **pet rig** (container + part `lv_image`s) → foreground pool [food image, apple, glass, sleep Z's, dream cloud + dream image, play butterfly, bubbles] → ball (rotating `lv_image`) → kite → clean sparkles; then the **candy chrome** [top bar with heart meters (`ui/hud`), the round action bar (`ui/actionbar`: FEED, DRINK, PLAY, CLEAN, a context button, BOOK), effects and banners (`ui/fx`)]; the **picker** lives on `lv_layer_top()` (built on open, deleted on close).
 - **Custom-draw layers/objects** (`LV_EVENT_DRAW_MAIN`) draw in screen coords through `DrawCtx` + `draw::fillRect/fillCircle/fillEllipse/fillTriangle/line/pixel/circle`. LVGL calls them once per invalidated area per 24-row draw-buffer chunk, so every primitive **culls against the clip area** first (spike: 185 ms → 45 ms busy frame). Keep procedural art cheap.
 - **Pooled movers**: clouds, birds, fireflies, butterfly, poop, food/glass/Z's/dream/bubbles, ball, kite, sparkles are fixed objects. Moving = `lv_obj_set_pos`; showing/hiding = `draw::show` (flag toggle). **Never create objects per frame** (the picker is the one build-on-open exception). A species swap creates/frees nothing — layers read the active biome on each draw.
 - **Z-order is creation order.** Foreground objects are created after the pet, so food, Z's, the dream bubble and the ball sit in front of it and cross its box with no split code; grass is behind it, so it shows around the legs.
 - **Art**: const **RGB565A8** images in flash (colour plane, then 8-bit alpha plane = 3 B/px), referenced by `lv_image_dsc_t`s the cut tool generates; nothing is decoded at runtime. The kick ball is the one RAM image (80×80, it rotates every frame): `reloadBall()` copies the active animal's ball in, then `lv_image_cache_drop` + re-sets the src.
 - **Parts arena**: ONE 72 KB block, allocated first at boot, never reallocated on a swap. `PetRig::attach` copies the active animal's RAM-tier parts into it; the rest draw from flash. One pet writer per frame: `kick > tic > emotion`, always through `anim/pet_view`. Foreground effects never touch the parts.
 - **Display**: one 320×24 partial draw buffer (15 KB, `LV_DISPLAY_RENDER_MODE_PARTIAL`), blocking SPI flush via `setAddrWindow` + `pushPixels` with TFT_eSPI `setSwapBytes(true)` (LVGL renders little-endian RGB565), `lv_tick_set_cb(millis)`, `LV_DEF_REFR_PERIOD` 33 ms, `lv_timer_handler()` once per `loop()`. Built `-O2`.
-- **Touch**: LVGL pointer indev over the XPT2046 (calibrated `map()`, `p.z > 0` ghost filter). Reports **raw** pressed/released — no debounce, because fast-mash die/revive needs distinct press edges. Read timer 10 ms (~100 Hz). Wake-on-tap is in the read callback, so the tap still reaches the widget. Care buttons + BOOK fire on `LV_EVENT_PRESSED`; BOOK sits in a transparent hit container (`ui::BOOK_HIT`, 256,182 64×58) and its 800 ms hold-to-open-picker uses a grace-tolerant tracker in `loop()` (160 ms dropout grace), not `LV_EVENT_LONG_PRESSED`.
+- **Touch**: LVGL pointer indev over the XPT2046 (calibrated `map()`, `p.z > 0` ghost filter). Reports **raw** pressed/released — no debounce (taps and rubs need exact press edges). Read timer 10 ms (~100 Hz). Wake-on-tap is in the read callback, so the tap still reaches the widget. Care buttons + BOOK fire on `LV_EVENT_PRESSED`; every action button sits in a transparent hit container (`actionbar::hitRect`), and BOOK's 800 ms hold-to-open-picker uses a grace-tolerant tracker in `loop()` (160 ms dropout grace), not `LV_EVENT_LONG_PRESSED`.
 - **Meters**: four `lv_bar`s (own colour, red below `Pet::LOW_THRESHOLD`), updated only when a stat changes.
 - **Picker**: full-screen container on `lv_layer_top()`, flex 4-column row-wrap grid of tiles (the animal's face, built from its part set by `rig/face_icon`, scaled to fit, drawn from flash + name) + back/"more". Scene hidden while open; the arena is untouched. "swapping..." label + `lv_refr_now(nullptr)` before the latched swap applies at the top of `loop()`.
 
@@ -99,39 +99,37 @@ Everything on screen is an **LVGL object**; only the flush callback in `render/d
 
 ### Key screen coordinates
 - Pet footprint (the giraffe-sized 150×160 box shared by the species): `x 85–235, y 34–194` (content starts at **y38** = horn tips). Box edges `BOX_L=85`, `BOX_R=235`.
-- Meters: top row, `y 8–~24`. Buttons: `y 198–236` (FEED/DRINK/PLAY/CLEAN/BOOK, 60px each).
+- Heart meters: the 26 px top bar. Action bar: six round buttons, hit containers tile `y 196–240` (FEED/DRINK/PLAY/CLEAN/context/BOOK).
 - Horizon: `y 165`. Poop slots: left ~`x48`, right ~`x264` (lower ground). Sun: `~(288,52) r16`.
 - Play lanes: kite fixed at `y32` (meter↔cloud gap); sleep Z's `x≈202–216` (foreground pool objects); kick ball rests at `(195,150)`, r40.
 
 ---
 
-## 4. Features built (all working on hardware)
+## 4. Features built
 
-- **Care model:** Hunger / Thirst / Fun / Hygiene meters (top row, turn red when low) + on-screen poop.
-- **5 action buttons:** FEED, DRINK, PLAY, CLEAN, BOOK(read).
-- **10 emotions** + **3 happy-face variants** (happy/2/3 cycled on a timer) + **2 kick bodies**.
-- **Action animations:** eat (apple→mouth), drink (glass→gulps), clean (sparkle poof), sleep (rising Zzz beside the head), reading state, excited reactions.
-- **PLAY rotates 4 mini-games:** butterfly flutter, rising bubbles, swooping kite, and a **kick** (rolling, spinning beach-ball that he volleys away).
-- **Savanna scene:** sky + golden ground + sun + 2 acacia trees + **layered swaying grass** (3 depth rows, incl. grass behind the giraffe's legs) + **drifting clouds & flapping birds**.
-- **True silhouette occlusion, flicker-free:** clouds/birds/grass pass behind the pet's actual shape (real alpha); foreground items (food, Z's, ball) sit in front — all via LVGL z-order (see §3).
-- **32 passing unit tests** for all pet logic.
+Details: `README.md` ("What it does"), `docs/architecture.md` §9–§13 and the main specs in `openspec/specs/`.
+
+- **Kind care rules:** four needs, no death, sick / grandma's, school and night on a world clock, bedtime, boot catch-up.
+- **Setup mode** for the grown-ups (AP + captive portal + bilingual page), factory reset, gift build.
+- **Pet rig** for all six animals (parts, 11 expressions, live anchors) and the **candy UI** (theme, hearts, round action bar, effects, seasons).
+- **Hatch-and-grow:** egg, hatching, naming, stages over a week, parties and gifts.
+- **Play:** cuddle, bath, bedtime, a play menu (Catch, Memory, Quick play: butterfly, bubbles, kite, kick) and tricks.
+- **Scene:** per-species biome, 8 sky phases from the real sun, layered swaying grass, clouds and birds, true silhouette occlusion via LVGL z-order (see §3).
+- **106 native unit tests** over the pure core and the rig's expression table.
 
 ---
 
 ## 5. Current state
 
-- **Branch:** `main`, pushed to `git@github.com:elliotboney/giraffegotchi.git`.
-- **LVGL renderer** (branch `lvgl`, change `migrate-render-to-lvgl`): replaced the custom compositor; code complete, pending on-device sign-off. See §3. Rotating PLAY (butterfly/bubbles/kite/kick) with a spinning beach ball, grass behind the legs, happy-face variety.
-- **Next prop slot:** a kick/nudge variant is already wired as PLAY kind #4 (`kick1`/`kick2`). To add more props (e.g. the kite as art instead of primitives), drop the source in `img/<sp>/objects/`, add a `[[prop]]` to `tools/parts/<sp>.toml`, `bun run cutparts <sp>`, then reference it from the descriptor.
-- Everything above is committed and on the device.
+- **Branch:** the glow-up work (kind-care-rules, pet-parts-rig, first-time-setup, parts-all-animals, candy-redesign, hatch-and-grow, play-and-games, plus the frame-time fix) is on branch `glow-up`, **not yet merged to `main`**. `grove-and-rooms` is on hold (not started). Open questions and morning checks: `_bmad-output/implementation-artifacts/glow-up-overnight.md`.
+- **To add props** (e.g. the kite as art instead of primitives): drop the source in `img/<sp>/objects/`, add a `[[prop]]` to `tools/parts/<sp>.toml`, `bun run cutparts <sp>`, then reference it from the descriptor.
 
 ---
 
 ## 6. Backlog ideas (not started)
-- **Day/night cycle** — shift sky colour over time, arc the sun, stars at night. (Pairs well with clouds.)
-- **Sound** — CYD has a speaker pin (GPIO 26); beeps for actions/moods.
-- **Persistence** — save stats to NVS/flash so the pet survives reboot.
-- More food types; tree-canopy bird landings; etc.
+- **grove-and-rooms** (OpenSpec change, on hold).
+- **Sound** — CYD has a speaker pin (GPIO 26); the pet is silent today.
+- Tree-canopy bird landings; etc.
 
 ---
 

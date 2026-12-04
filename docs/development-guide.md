@@ -28,7 +28,7 @@ One-time: `bun setup` creates `.venv/` and installs Pillow (Python 3.14 has no P
 
 - **Partitions:** `board_build.partitions = max_app_4MB.csv` (stock table): app 3.875 MB (0x3E0000) at `0x10000`, **no filesystem, no OTA**; NVS unchanged at `0x9000`/`0x5000`, so saves survive a partition change. The first `bun upload` after a partition change writes the new table.
 - **Optimization:** built `-O2` (`build_unflags = -Os`) — LVGL's software renderer is ~25% faster than at Arduino's `-Os`.
-- **`bun upload`** is the only flash step: the firmware carries every animal's parts and props as `const` images in flash (`src/art/`). There is no `uploadfs`, `data/` folder or sprite decode. After a re-cut (`bun run cutparts`), just `bun compile` / `bun upload`.
+- **`bun upload`** is the only flash step: the firmware carries every animal's parts and props as `const` images in flash (`src/art/`). There is no filesystem, `data/` folder or sprite decode. After a re-cut (`bun run cutparts`), just `bun compile` / `bun upload`.
 - Port "busy or doesn't exist" ≈ board unplugged or a serial monitor holding it.
 
 ## Environments

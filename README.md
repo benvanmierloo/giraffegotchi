@@ -6,37 +6,50 @@ A Tamagotchi-style digital pet running on an ESP32 **"Cheap Yellow Display" (CYD
 
 ## What it does
 
-Tap five buttons to keep your pet happy. Its mood is driven by four care meters, and its world is driven by the actual time and your location — sunrise, sunset, and the day/night cycle are computed on-device.
+Tap the round buttons to look after your pet. Its mood is driven by four care meters, and its world follows the real time and the location you set: sunrise, sunset and the day/night cycle are computed on-device. It is built as a gift for a Dutch/Belgian-speaking child, so every word on screen exists in Dutch (default) and English.
 
-### Care model
-- **Four meters:** Hunger, Thirst, Fun, Hygiene. Hunger/Thirst/Fun drain slowly (~1 pt/min); Hygiene drops when the pet poops.
-- **Five actions:** FEED, DRINK, PLAY, CLEAN, BOOK (read).
-- **10 emotions** — happy, hungry, thirsty, bored, dirty, sad, sick, sleepy, excited, reading — resolved by priority from the meters, each drawn by the pet rig (eyes that follow your finger, a mouth that opens when you touch it).
-- **Poop** spawns on a timer. CLEAN starts a **sponge bath**: a sponge follows your finger, and scrubbing over the pet (about four strokes) fills a bar; when it is full the pet is squeaky clean and all poop is gone. CLEAN again, another button, or 30 s without a touch ends the bath with no effect.
-- **Rub to cuddle, tap to hop:** rubbing the pet shows hearts and fills Fun (+3 per beat); a still finger does nothing; a short tap makes it hop. A rub of 3 or more beats earns a play point (tricks come later).
-- **PLAY opens a menu** (Catch, Memory, Quick play). Quick play rotates: butterfly, bubbles, and per-animal signature moves (the giraffe kicks a ball / flies a kite).
+### Care model (kind care rules)
+- **Four meters** (shown as hearts in the top bar): Hunger, Thirst, Fun, Hygiene. Needs empty in about 8 hours awake; poop appears about every 70 minutes and costs Hygiene.
+- **Actions:** FEED, DRINK, PLAY, CLEAN, a context button (SNACK, MEDS when sick, BED at night, HOME when the pet is away) and BOOK (read).
+- **The pet never dies and never punishes.** If it stays at Hunger/Hygiene 0 it gets sick, and medicine or two care actions make it better. After a day sick it goes to grandma's; HOME brings it back with every need at 50 or more.
+- **A world clock:** needs pause at night (20:00-07:00 by default) and at grandma's, and run at 1/4 speed at school (Mon-Fri 08:30-15:30; the pet is away). Bedtime: BED tucks the pet in and dims the screen; skip it and the pet wakes a little grumpy (a mood only).
+- **Boot catch-up:** after being switched off the pet catches up fairly (night skipped, school slowed, capped at 4 hours, never below 25) and says "I napped" if it was off a while.
+- **11 emotions** (happy, hungry, thirsty, bored, dirty, sad, sick, sleepy, excited, reading, grumpy), each drawn by the pet rig: eyes that follow your finger, a mouth that opens when you touch it.
+
+### Setup mode (grown-ups)
+- First boot (or the picker's gear held 3 s, or BOOT held 3 s) opens **setup mode**: the board becomes a Wi-Fi access point with a captive portal and a bilingual page for the home Wi-Fi, the child's name and birthday, language, sky city and time zone, school days/hours, bedtime and school holidays. Wi-Fi is used only there and for one time sync at boot.
+- A factory reset (BOOT held 10 s, or the page's reset form) erases every setting and pet.
+
+### The pet rig, for all six animals
+Every animal is drawn from separate parts (body, head, eyes, mouths, extras) cut from its art and compiled in, with breathing, blinking, eye-follow, an expression per emotion and baby-to-grown-up proportions.
+
+### Candy UI
+A shared look (Fredoka fonts, pastel round buttons, heart meters, particle effects, a picture bubble and celebration banners) that flips with day and night. Seasons, special days and the child's birthday add decor and a greeting.
+
+### Hatching, growing up, parties and gifts
+- The default panda starts as an **egg**: keep it warm by touch and it cracks and hatches; the child **names** it on a keypad. Each other animal starts as an egg the first time it is picked.
+- It **grows up over about a week** (baby, kid, teen, grown-up) from real calendar days, with a party and a **gift** accessory at each stage (bow, star clip, then a tiara, sweatband, nightcap or chef hat depending on how it was cared for).
+
+### Play
+- **Cuddle:** rubbing the pet shows hearts and fills Fun; a short tap makes it hop.
+- **Bath:** CLEAN starts a sponge bath; scrub the pet until the bar is full.
+- **Bedtime:** the BED button tucks the pet in.
+- **PLAY opens a menu:** **Catch**, **Memory**, and **Quick play** (butterfly, bubbles and per-animal moves such as the kick ball and kite).
+- **Tricks:** play points teach the pet a flip and a dance.
+- No coins, shops or currency; games are for fun only.
 
 ### Multiple animals
-- **Switch on-device:** hold **BOOK** (~0.8 s) to open a full-screen picker grid, tap an animal's tile to swap.
-- **Each animal is its own world:** its parts, animation set, and **biome** (sky palette, ground, grass, trees, critters) all change with it.
-- **Independent lives:** every animal keeps its **own** care state — swapping never resets or shares stats. Each pet runs on its own clock.
-- **Persistent:** the chosen animal and every animal's state survive power loss (NVS); the device boots straight back into your pet.
+- **Switch on-device:** hold **BOOK** (~0.8 s) to open a full-screen picker, tap an animal's face to swap.
+- **Each animal is its own world:** its parts, animation set, **biome** (sky palette, ground, grass, trees, critters) and **food** change with it, and each keeps its **own** care, life and play state.
+- **Persistent:** everything survives power loss (NVS); the device boots straight back into the pet.
 
 ### Day/night cycle (synced to real time + your location)
-- One-shot **WiFi + NTP** time sync at boot, then WiFi drops — the RTC keeps time.
-- **Sunrise/sunset** computed locally from your lat/long (NOAA almanac), recomputed daily. No API needed.
-- **Eight sky phases**, each biome with its own palette. **Sun and moon** arc overhead, passing behind the pet and trees at their peak. Stars and fireflies at night.
-- Offline-safe: no WiFi → stays daytime.
+- One-shot **WiFi + NTP** time sync at boot, then WiFi drops. **Sunrise/sunset** are computed locally from your lat/long (NOAA almanac); no API needed.
+- **Eight sky phases**, each biome with its own palette; sun and moon arc overhead, stars and fireflies at night.
+- No network: no school, night or catch-up rules, and the pet naps after 2 hours untouched.
 
 ### A living world
-- **Idle tics** (blink, ears, tail), **daydream bubbles**, ambient **clouds/birds/butterflies/fireflies**, and **night sleep** (~30 min after sunset until sunrise; decay pauses so you don't wake to a sick pet).
-
-### Quality-of-life
-- **Save state** per animal (stats + poop + the prank-death flag) in NVS.
-- **Auto-dim** backlight after 5 min idle.
-
-### Easter egg 🥚
-Mash the care buttons fast and the pet "dies" (a prank — survives a power cycle). Mash **BOOK** fast to revive.
+Idle tics (blink, ears, tail), daydream bubbles, ambient clouds/birds/butterflies/fireflies, and night sleep. The backlight dims after 5 minutes idle.
 
 ## Hardware
 
@@ -44,7 +57,7 @@ Mash the care buttons fast and the pet "dies" (a prank — survives a power cycl
 
 ## Configuration
 
-WiFi credentials and location live in a gitignored `.env`, injected as build flags by `tools/load_env.py`:
+A gifted board is configured on the device itself, in **setup mode** (see above); nothing is baked into the firmware. For development, a gitignored `.env` seeds the settings (read by `tools/load_env.py` into `SEED_*` build flags):
 
 ```ini
 WIFI_SSID="Your Network"
@@ -52,9 +65,10 @@ WIFI_PW="your-password"
 LAT=30.0858                  # latitude
 LON=-97.8403                 # longitude
 TZ=CST6CDT,M3.2.0,M11.1.0    # POSIX timezone (handles DST)
+SETUP_SKIP=1                 # write the seed as complete settings when the board has none
 ```
 
-Without `.env`, it still builds and runs — just skips WiFi/time and stays daytime.
+Optional: `CHILD_NAME`, `BIRTHDAY=YYYY-MM-DD`, `LANG=nl|en`. Without `.env` the dev build opens setup mode on first boot. **Gifting:** `bun erase`, then `bun upload:gift` (no `.env` values injected; the board starts first-time setup).
 
 ## Dev commands
 
@@ -67,8 +81,11 @@ Requires [PlatformIO](https://platformio.org/) (`pio`) and, for the art pipeline
 | `bun compile` | build firmware |
 | `bun upload` | flash firmware **and all art** (everything is compiled in; there is no separate sprite flash) |
 | `bun upload:gift` | the gift build (no `.env` credentials; `bun erase` first) |
-| `bun native` | run the unit tests (host-native, no board) |
+| `bun erase` | wipe the whole flash, NVS included |
+| `bun native` | run the unit tests (host-native, no board; 106) |
 | `bun monitor` | serial monitor |
+| `bun run serial:capture -- --seconds N` | time-bounded serial capture (see the script's header) |
+| `bun run fonts` / `bun run icons` | regenerate the Fredoka fonts / the UI icons (`src/ui/`) |
 | `bun run cleanart <name>` | clean raw source art in `img/<name>/` (bg-remove + align frames) |
 | `bun run cleanart:revert <name>` | restore originals from `img/<name>/.backups/` |
 | `bun run cutparts <name>` | cut a species' poses and props into compiled-in art (`tools/parts/<name>.toml` → `src/art/<name>_{parts,props}.{c,h}`); `all` prints the flash total |
@@ -143,7 +160,7 @@ To add one, say a flamingo:
 2. **Clean** → `bun run cleanart flamingo` (bg-remove + align frames; originals backed up to `img/flamingo/.backups/`, revert with `bun run cleanart:revert flamingo`).
 3. **Cut config** → copy the `tools/parts/*.toml` with the nearest anatomy (round head: `panda`; long neck: `giraffe`; one blob with a beak: `duck`) to `tools/parts/flamingo.toml` and adjust its boxes.
 4. **Cut** → `bun run cutparts flamingo` writes `src/art/flamingo_parts.{c,h}` and `flamingo_props.{c,h}`; check the budget it prints and the previews in `img/flamingo/.parts/`, then `bun run sim:shots flamingo` to look at every emotion on the desktop simulator.
-5. **Descriptor** → add `src/species/flamingo.cpp`: a `Species` (name, `displayName`, `geom`, `anchors`, `caps`, `anims`, `biome`, `food`, `ball`, `dreams`, `parts`) plus its `AnimSet` and a `Biome`. Copy `panda.cpp` and edit the values — geometry `W/H/X/Y`, anchor points, the pose-name frame lists, the 8-phase palette, grass/stars/fireflies, and (optional) tree hook — `void (*)(DrawCtx& dc, int x, int baseY)` drawing with the `draw::` helpers (`fillRect`/`fillCircle`/`fillEllipse`/`fillTriangle`/`line`/`pixel` from `src/render/draw.h`; see `drawAcaciaTree` in `ui.cpp`). They cull against the clip area, but a custom draw still runs per redraw chunk, so keep it cheap.
+5. **Descriptor** → add `src/species/flamingo.cpp`: a `Species` (name, `displayName`, `geom`, `anchors`, `caps`, `anims`, `biome`, `food`, `ball`, `dreams`, `parts`) plus its `AnimSet` and a `Biome`, and an egg look (`EGG_<NAME>` in `src/species/egg_looks.h`: base colour, mark colour, pattern). Copy `panda.cpp` and edit the values — geometry `W/H/X/Y`, anchor points, the pose-name frame lists, the 8-phase palette, grass/stars/fireflies, and (optional) tree hook — `void (*)(DrawCtx& dc, int x, int baseY)` drawing with the `draw::` helpers (`fillRect`/`fillCircle`/`fillEllipse`/`fillTriangle`/`line`/`pixel` from `src/render/draw.h`; see `drawAcaciaTree` in `ui.cpp`). They cull against the clip area, but a custom draw still runs per redraw chunk, so keep it cheap.
 6. **Register** → add `extern const Species FLAMINGO;` and `&FLAMINGO` to the `SPECIES[]` list in `src/species/registry.cpp`.
 7. **Build + flash** → `bun native && bun upload`. Hold BOOK → the flamingo tile appears in the picker.
 
@@ -151,20 +168,22 @@ Notes: `displayName` is the picker label (the pet's given name, e.g. `"frances"`
 
 ## Project layout
 
-Layered, one-way dependencies (`main → {render, anim, species, core} → hardware`):
+Layered, one-way dependencies (`main → {render, anim, rig, species, core} → hardware`):
 
 | Path | What's there |
 |---|---|
-| `src/pet.{h,cpp}` + `src/core/sky.{h,cpp}` | Hardware-free core logic: `pet` (meters/emotions/decay/sleep) + `sky` (solar/phase math). Unit-tested on `native`. |
+| `src/pet.{h,cpp}` + `src/core/` | Hardware-free core logic, unit-tested on `native`: `pet` (meters, emotions, care rules), `sky` (solar/phase), `care` (schedule, catch-up), `life` (stages, egg, naming), `play` (touch metering, tricks), `season`, `setup_rules`, `text` (NL/EN). |
 | `src/species/` | The `Species`/`AnimSpec`/`Biome` data types (`species.h`), the `registry`, and each animal as a data file (`giraffe.cpp`, `groundhog.cpp`, `flamingo.cpp`, `cheetah.cpp`, `duck.cpp`, `panda.cpp`). |
 | `src/anim/` | `engine` — the data-driven animation player (idle tics, foreground composers, per-species food); `pet_view` — the seam to the rig. |
 | `src/rig/` | The pet rig: draws an animal from separate parts (eyes that follow the finger, blink, breathing, mouth-on-touch, an expression per emotion), plus the picker face. LVGL + libc only. |
 | `src/art/` | **Generated** by `tools/cut_parts.py`: each animal's parts and props as const images in flash. Never edit by hand. |
 | `src/ui.{h,cpp}` (render layer) | Pixels: LVGL scene object tree (biome sky/ground/trees/grass, sun/moon, critters), meters/buttons, procedural art. With `src/render/{display,draw}`: LVGL flush over TFT_eSPI, `DrawCtx` draw helpers. |
-| `src/io/` → `save.{h,cpp}` | NVS persistence: per-species care blocks + active-species id. |
+| `src/ui/` | The candy chrome and screens (LVGL only): `theme`, `hud`, `actionbar`, `fx`, `decor`, egg, name keypad, gift, bath, bedtime, play menu and the Catch/Memory games. `src/play/` holds the trick keyframes. |
+| `src/setup/` | Setup mode: access point, captive portal and the bilingual page. |
+| `src/io/` | NVS persistence: `save` (care + active species, key `"pet"`, and `"life"`), `play_save` (`"play"`), `settings` (namespace `"setup"`, key `"cfg"`). |
 | `src/main.cpp` | Orchestration: `setup`/`loop`, touch, WiFi/NTP, the active-species pointer + atomic swap, backlight. |
-| `test/` | Unity tests (`test_pet`, `test_sky`). |
-| `tools/` | `clean_art.py` (raw-art prep), `cut_parts.py` + `parts/<sp>.toml` (cut parts), `sim/` (desktop simulator), `load_env.py` (`.env` → flags). |
+| `test/` | Unity tests over the pure core and the rig's expression table (`test_pet`, `test_care`, `test_life`, `test_play`, `test_rig`, ...). |
+| `tools/` | `clean_art.py` (raw-art prep), `cut_parts.py` + `parts/<sp>.toml` (cut parts), `sim/` (desktop simulator), `load_env.py` (`.env` → seed flags), UI asset and serial helpers. |
 | `img/` → `src/art/` | Per-species source art → generated, compiled-in parts and props. |
 
 ## Docs
@@ -175,4 +194,5 @@ Layered, one-way dependencies (`main → {render, anim, species, core} → hardw
 - [`docs/PET_PROMPT.md`](docs/PET_PROMPT.md) — the ChatGPT prompt for generating a new animal's pose set.
 - [`docs/part-friendly-art.md`](docs/part-friendly-art.md) — how to draw an animal so it cuts cleanly into parts.
 - [`docs/adding-an-animal-agent.md`](docs/adding-an-animal-agent.md) — the step-by-step playbook for an AI agent.
+- `openspec/specs/` — the main specs (care rules, setup, rig, life stages, play, ...); `_bmad-output/implementation-artifacts/glow-up-overnight.md` — the log of the glow-up run (open questions, morning checks).
 - `_bmad-output/planning-artifacts/` — the architecture spine (AD-1..15) + the epic/story backlog the refactor was built from.
