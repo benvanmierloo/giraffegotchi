@@ -19,6 +19,7 @@
 //                 [--play eat|kick|dream] [--idle POSE] [--faces]
 //                 [--needs H,T,F,C] [--name N] [--age A] [--badge B]      (top bar, candy-redesign)
 //                 [--date M-D] [--birthday M-D] [--child NAME] [--lang nl|en]   (seasons / special days / birthday)
+//                 [--egg WARMTH]   (the egg screen, hatch-and-grow: cracks at 33 / 66 / 90)
 //                 [--burst heart|star|spark] [--say [TEXT]] [--banner TEXT [--banner TEXT ...]]   (fx, at frame 0)   (frame f is at (f+1)*33 ms)
 //   bun run sim -- --list-emotions | --list-species
 //   --species NAME also works interactively (default: panda).
@@ -175,6 +176,7 @@ int main(int argc, char** argv) {
   const char* play = nullptr;
   const char* idle = nullptr;
   const char *hudName = nullptr, *hudAge = nullptr, *hudBadge = nullptr, *sayText = nullptr, *banners[5];
+  int eggWarmth = -1;
   int nBanners = 0, burstKind = -1, nh[4] = {-1, 0, 0, 0};
   bool say = false, langEn = false;
   int dateM = 0, dateD = 0, bdayM = 0, bdayD = 0;
@@ -246,6 +248,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(a, "--child")) { if (!(childName = next())) return usage(a); }
     else if (!strcmp(a, "--lang")) { if (!(v = next())) return usage(a); langEn = !strcmp(v, "en"); }
     else if (!strcmp(a, "--idle")) { if (!(idle = next())) return usage(a); }
+    else if (!strcmp(a, "--egg")) { if (!(v = next()) || (eggWarmth = atoi(v)) < 0) return usage(a); }
     else if (!strcmp(a, "--faces")) faces = true;   // the picker's tile grid over the scene
     else return usage(a);
   }
@@ -284,6 +287,7 @@ int main(int argc, char** argv) {
   }
   if (idle) app::playIdle(idle);
   if (faces) app::showFaces();
+  if (eggWarmth >= 0) app::showEgg(eggWarmth);
   if (nh[0] >= 0) app::setNeeds(nh[0], nh[1], nh[2], nh[3]);
   app::setHudText(hudName, hudAge, hudBadge);
   if (burstKind >= 0) app::fxBurst(burstKind, 4);

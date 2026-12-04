@@ -15,6 +15,9 @@
 #include "ui/fx.h"
 #include "ui/decor.h"
 #include "core/text.h"
+#include "core/life.h"
+#include "ui/egg.h"
+#include "species/egg_looks.h"
 // CMakeLists.txt defines SIM_HAVE_<SPECIES> for every src/art/<species>_parts.c
 // it found, so a species shows up here as soon as it has been cut.
 #ifdef SIM_HAVE_PANDA
@@ -49,25 +52,26 @@ struct SimSpecies {
   const PartSet* parts;
   int32_t w, h, x, y, horizon;
   uint16_t skyDay, groundDay, skyNight, groundNight;
+  EggLook egg;
 };
 const SimSpecies SPECIES[] = {
 #ifdef SIM_HAVE_PANDA
-  {"panda", &PANDA_PARTSET, 150, 160, 85, 34, 165, 0x861C, 0x4469, 0x0845, 0x0903},       // grove
+  {"panda", &PANDA_PARTSET, 150, 160, 85, 34, 165, 0x861C, 0x4469, 0x0845, 0x0903, EGG_PANDA},       // grove
 #endif
 #ifdef SIM_HAVE_DUCK
-  {"duck", &DUCK_PARTSET, 150, 160, 85, 34, 165, 0x8D74, 0x5348, 0x08A3, 0x0881},         // marsh
+  {"duck", &DUCK_PARTSET, 150, 160, 85, 34, 165, 0x8D74, 0x5348, 0x08A3, 0x0881, EGG_DUCK},         // marsh
 #endif
 #ifdef SIM_HAVE_GROUNDHOG
-  {"groundhog", &GROUNDHOG_PARTSET, 150, 150, 85, 44, 165, 0x6DBC, 0x4E4C, 0x0865, 0x0A22},  // meadow
+  {"groundhog", &GROUNDHOG_PARTSET, 150, 150, 85, 44, 165, 0x6DBC, 0x4E4C, 0x0865, 0x0A22, EGG_GROUNDHOG},  // meadow
 #endif
 #ifdef SIM_HAVE_CHEETAH
-  {"cheetah", &CHEETAH_PARTSET, 150, 160, 85, 34, 165, 0x7DBB, 0xCD2A, 0x0885, 0x20E2},   // plains
+  {"cheetah", &CHEETAH_PARTSET, 150, 160, 85, 34, 165, 0x7DBB, 0xCD2A, 0x0885, 0x20E2, EGG_CHEETAH},   // plains
 #endif
 #ifdef SIM_HAVE_GIRAFFE
-  {"giraffe", &GIRAFFE_PARTSET, 150, 160, 85, 34, 165, 0x6DBC, 0xCD4B, 0x0865, 0x2104},   // savanna
+  {"giraffe", &GIRAFFE_PARTSET, 150, 160, 85, 34, 165, 0x6DBC, 0xCD4B, 0x0865, 0x2104, EGG_GIRAFFE},   // savanna
 #endif
 #ifdef SIM_HAVE_FLAMINGO
-  {"flamingo", &FLAMINGO_PARTSET, 150, 160, 85, 34, 165, 0x5DFB, 0x4657, 0x08C6, 0x0946}, // lagoon
+  {"flamingo", &FLAMINGO_PARTSET, 150, 160, 85, 34, 165, 0x5DFB, 0x4657, 0x08C6, 0x0946, EGG_FLAMINGO}, // lagoon
 #endif
 };
 const int SPECIES_COUNT = sizeof(SPECIES) / sizeof(SPECIES[0]);
@@ -176,6 +180,7 @@ bool begin(bool parts_in_ram) {
   hud::setName(s_sp->name);
   hud::setNeeds(s_needs, 30);
   actionbar::build(scr, SIM_ACTIONS, sizeof(SIM_ACTIONS) / sizeof(SIM_ACTIONS[0]), onAction);
+  egg::build(scr);                         // the egg screen overlay (hidden)
   fx::buildBanner(scr);                    // after the action bar: draws over the buttons
   printf("[sim] %s: %u B of parts, RAM tier %u B, %u B copied into the %u B arena\n",
          ps.species, (unsigned)ps.totalBytes,
@@ -292,6 +297,15 @@ void setNight(bool night) {
   s_night = night;
   theme::setNight(night);
   paintScene();
+}
+void showEgg(int warmth) {
+  // The egg screen as main.cpp's enterEggScreen: no pet, no controls, no meters.
+  setAway(true);
+  actionbar::setVisible(false);
+  hud::setVisible(false);
+  egg::setGround(s_night ? s_sp->groundNight : s_sp->groundDay);
+  egg::show(s_sp->egg, life::crackLevel((uint8_t)warmth));
+  printf("[sim] egg: warmth %d, cracks %d\n", warmth, life::crackLevel((uint8_t)warmth));
 }
 void setLatched(int id, bool latched) { actionbar::setLatched((uint8_t)id, latched); }
 bool night() { return s_night; }

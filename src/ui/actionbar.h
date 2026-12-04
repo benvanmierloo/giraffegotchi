@@ -31,7 +31,8 @@ void build(lv_obj_t* screen, const ActionDef* defs, int n, lv_event_cb_t onPress
 
 void setIcon(uint8_t id, const lv_image_dsc_t* icon);   // e.g. the context slot; position and hit area stay
 void setLatched(uint8_t id, bool latched);              // white ring while a mode (bath, bedtime) is on
-Rect hitRect(uint8_t id);                               // {0,0,0,0} for an unknown id
+void setVisible(bool visible);                          // the egg screen replaces the controls (hatch-and-grow D6)
+Rect hitRect(uint8_t id);                              // {0,0,0,0} for an unknown id
 int count();                                            // buttons actually built
 
 }  // namespace actionbar
