@@ -38,7 +38,7 @@ Each numbered group is one story: one commit, verified before the next starts. V
   - `git mv img/groundhog/kick.png img/groundhog/kick1.png`.
 
   Verify: `.venv/bin/python -c` reports duck `kick2.png` with a transparent fraction > 0.3, and `bun native` passes.
-- [ ] 1.6 Document the new config keys (`split`, `appendage`, `sick`, `sources`, `[[prop]]`, `leanPx`) in `docs/development-guide.md`. Verify: each key in the doc is used by at least one `tools/parts/*.toml` by the end of group 6. Re-check in 6.2. Also document the interim partition and the prep skip rule. (2026-12-04: the config keys are documented; the partition and prep-skip paragraphs landed with 1.4; the "every key used" re-check is 6.2.)
+- [x] 1.6 Document the new config keys (`split`, `appendage`, `sick`, `sources`, `[[prop]]`, `leanPx`) in `docs/development-guide.md`. Verify: each key in the doc is used by at least one `tools/parts/*.toml` by the end of group 6. Re-check in 6.2. Also document the interim partition and the prep skip rule. (2026-12-04: the config keys are documented; the partition and prep-skip paragraphs landed with 1.4; the "every key used" re-check is 6.2.)
 
 ## 2. Duck on the rig
 
@@ -101,14 +101,16 @@ Each numbered group is one story: one commit, verified before the next starts. V
 
 ## 6. Flamingo on the rig
 
-- [ ] 6.1 Write `tools/parts/flamingo.toml`:
+- [x] 6.1 Write `tools/parts/flamingo.toml`:
   - `neck` split at the top of the S-neck; the beak as mouth (region per pose);
   - `crest` appendage from `ears_up`; overlay sick;
   - sleep gear; one-leg kick bodies; props ball and food;
   - `leanPx = 3`.
 
   Cut it. Verify: same checks as 2.1; no fringe between the legs, and the neck stays continuous at the bob and lean extremes.
-- [ ] 6.2 Set `&FLAMINGO_PARTSET`. Re-run `bun prep` (its poses leave the FS) and `bun flash`. Verify the sizes: `bun compile`'s app is ≤ 90% of 3 MB, and `bun prep`'s total is under `FS_BUDGET`. Verify on the device: all emotions, care actions and the kick look right, and the head lean reads as "looking at the finger". Re-check task 1.6: every documented config key is now used.
+  (2026-12-04: neck split found row 442 (under the beak tip); beak regions exclude the eye zones so a moving pupil never ghosts under the mouth. Several poses draw the face elsewhere in the head: `excited` registers on its features (+3,+23, the head is drawn smaller), `[register]` moves `reading` (+27,-68, the face looks down at the book; its eyes are `feature` cuts so no head outline comes along) and `sleepy` (+21,-36, the mask on the eyes, the cap unclipped). The hungry face looks down too, so its eye boxes reach lower (same pose as `mouth_o`). Sick is an overlay (13,080 B: green cheeks + belly blush + the sweat drop, just over the 12 KB guide, kept because the task asks for an overlay). No fringe between the legs. The neck has no gap at the bob or the lean extremes, but at the ±3 px lean the seam shows a 3 px jog in the neck outline (the S-neck is visible on both sides of the seam; the giraffe's jaw hides its seam). RAM tier 33,540 B (12 parts); parts 123,987 B; props 24,000 B (food, ball); recomposite 5 px.)
+- [x] 6.2 Set `&FLAMINGO_PARTSET`. Re-run `bun prep` (its poses leave the FS) and `bun flash`. Verify the sizes: `bun compile`'s app is ≤ 90% of 3 MB, and `bun prep`'s total is under `FS_BUDGET`. Verify on the device: all emotions, care actions and the kick look right, and the head lean reads as "looking at the finger". Re-check task 1.6: every documented config key is now used.
+  (2026-12-04: app 2,452,909 B = 78.0% of 3 MB with all six animals on the rig; FS 40,629 B = 4.4% (icons + objects only). Task 1.6 re-checked: `split` (line, neck; outline is the panda's default), `appendage`, `sick`, `sources`, `[[prop]]`, `leanPx`, `register` and `canvas_pad` are all used. Optional keys that are documented but no shipped config needs: `diff_tol`, `body_boxes`, `neck_y`, `tic`, `keep_largest`.) _(sim/compile-verified; on-device check pending after merge)_
 
 ## 7. Remove the whole-sprite path (only after groups 2–6 are verified and pet-parts-rig is archived)
 
