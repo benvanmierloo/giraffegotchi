@@ -17,8 +17,8 @@ key `0`) and A/B keys (`1` decor off, `2` scenery off, `3` top bar off, `4` acti
    nothing. Part C ran on the same December day, after decor existed; Part B ran before
    decor was merged.
 2. **Every invalidated area is a whole scene pass (~1.9 ms measured).** The `6` probe
-   adds four 1×1 sky areas a loop: +7.5 ms a frame, about 1.9 ms a pass. Forty 40×40
-   areas cost barely more than 1×1 ones, so the pass count matters, not the pixels.
+   adds four 1×1 sky areas a loop: +7.5 ms a frame, about 1.9 ms a pass. Four 40×40
+   areas cost barely more than four 1×1 ones, so the pass count matters, not the pixels.
    LVGL only joins areas that touch. Idle, a refresh had 13–20 areas: up to 16 swaying
    grass blades, 2 clouds, 3 birds, the butterfly, a few pet parts, plus 6 flakes moving
    every frame.
@@ -131,12 +131,15 @@ passes are not).
 - `pio test -e native`: 99/99 pass.
 - Functional run (after build, DEBUG_KEYS, ~250 s, every animal in turn): 12× `e`, `f d p k`,
   `c` bath on/off, `z q y n`, `a a` away, `P B` picker, `N D`, `h`, `s`. `serial:capture`
-  exit 0. No assert, panic or reboot. 72 emotion overrides; picker open ~87.4 KB free,
+  exit 0. All six night/day pairs and swaps logged. No assert, panic or reboot. 72 emotion overrides; picker open ~87.4 KB free,
   largest block 34,804 B.
 - Heap: `[heap] setup done` (DEBUG_KEYS, same NVS) 106,200 → 105,848 free (−352 B: the
-  drift object and two event callbacks). Largest block 38,900 B unchanged. Release build
-  at the end: 111,200 free / 38,900 largest. The Part C note's 116,024 was before the
-  play-and-games merge and before the panda grew up with gifts.
+  drift object and two event callbacks). Largest block 38,900 B unchanged. That same-NVS
+  A/B is the number for these fixes. Release build at the end: 111,200 free / 38,900
+  largest. The Part C figure of 116,024 (release at 54355c2) predates the hatch-and-grow 4–5
+  and play-and-games 2–5 merges. It also predates this run's NVS changes (names, grown
+  panda, gifts), which alone cost ~2.1 KB in the debug build (108,304 → 106,200 on
+  unchanged render code). The remaining ~2.4 KB is not isolated.
 - Firmware: 2,652,069 B release (65.3 % of the 3.875 MB app slot).
 - Sim: a before/after diff of 23 scenes (6 eggs, 6 gifts, bath, bedtime, picker, night,
   lights, pumpkin, kick, dream, eat, say, grown panda). `kick`, `dream`, `eat`, `say`,
@@ -144,6 +147,14 @@ passes are not).
   on anti-aliased circle edges: up to 6,750 px at 3× scale, max channel delta 16–50. In
   `lights`/`pumpkin` the ambient particles also sit at different positions. Zoomed
   side-by-sides (drifts, egg spots, bulbs, blanket) look the same.
+- Not covered by the sim: it renders full-frame (`LV_DISPLAY_RENDER_MODE_DIRECT`) and
+  does not build `render/display.cpp`. So the area coalescing and the direct writes into
+  24-row partial chunks (offset from `buf_area`) are serial-verified only. A morning
+  check asks for eyes on trails and chunk-boundary banding.
+- Coverage: the five non-panda animals were measured as babies (smaller rigs). A grown-up
+  cheetah or duck was not measured; it may add a few ms. Stage is monotonic, so they were
+  not aged. Averages meet ≤ 35 ms everywhere (worst 28.9 ms, the home panda with lights).
+  The worst 3 s windows reach 33–35 ms (cheetah, the home panda with lights).
 - Board left on the **release** build, normal pet mode (panda, grown-up; at school during
   school hours, as scheduled).
 
