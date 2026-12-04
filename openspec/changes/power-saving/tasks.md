@@ -18,6 +18,8 @@ Each numbered group is one story. For each story: build it, `bun upload`, verify
   - there is no interrupt storm while a finger stays down.
 
   Verify: both currents, the wake causes (touch, BOOT, timer) and the three touch results are logged in `measurements.md`, and a tap wakes it every time over 20 tries.
+
+  _Spike ready in `spikes/power-sleep/` (README). Verified unattended (serial only; `measurements.md` sections 2, 4, 5): timer and BOOT wakes (BOOT pressed via DTR), `millis()` jumps, no spurious GPIO36 wakes, GPIO36 register dumps. On the GPIO0 stand-in: naive arming = interrupt storm; the guarded arm+restore has no storm but loses the waking edge, so the confirm is `ts.isrWake = true; ts.touched()` (in spike `w`). Pending, human: both currents, touch wake 20/20, `first_touched_as_is` / `forced` per tap, finger-held check._
 - [ ] 1.3 In the same spike, check:
   - the backlight is fully dark with LEDC at duty 0 during light sleep (if not, note the detach-and-drive-low fallback);
   - `time(nullptr)` survives `esp_restart()` after an NTP sync;
@@ -25,6 +27,8 @@ Each numbered group is one story. For each story: build it, `bun upload`, verify
   - whether the board has an always-on power LED.
   
   Verify: both results are noted in `measurements.md`, with the chosen D5/D8 fallback if one fails.
+
+  _Verified unattended (`measurements.md` section 3): `time()` and `RTC_NOINIT` survive `esp_restart()` (465 ms delta, also across a second restart with no NTP); an EN/RTS reset loses both. GPIO21 is driven low first in `setup()` with `TFT_BACKLIGHT_ON` removed, logged at about 20 ms. Pending, human: duty-0 darkness (`w`, with the `W` fallback), dark-room restart glow (`r`), power LED._
 
 ## 2. Pure core: idle machine, next edge, stepped gap
 
