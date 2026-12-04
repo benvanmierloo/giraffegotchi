@@ -360,6 +360,29 @@ void test_night_off_is_normal(void) {
   TEST_ASSERT_EQUAL_UINT8(49, p.hunger());      // decays as usual
 }
 
+void test_missed_bedtime_grumpy_morning(void) {
+  Pet p(100, 100, 100, 100);
+  p.setNight(false);                            // boot by day (level only)
+  p.setNight(true);                             // bedtime
+  p.update(Pet::TUCK_GRACE_MS);                 // nobody tucks it in for an hour
+  TEST_ASSERT_EQUAL_UINT8(100, p.hunger());     // night still pauses the world
+  p.setNight(false);                            // wake
+  ASSERT_EMOTION(Emotion::Grumpy, p);
+  const uint8_t fun = p.fun();
+  p.update(60000);
+  p.play();                                     // any care action ends it
+  p.update(Pet::EXCITED_MS);
+  ASSERT_EMOTION(Emotion::Happy, p);
+  TEST_ASSERT_EQUAL_UINT8(fun > 75 ? 100 : fun + Pet::PLAY_AMOUNT, p.fun());   // exactly what play gives
+
+  p.setNight(true);                             // next night: tucked in within the hour
+  p.tuckIn();
+  TEST_ASSERT_TRUE(p.nightSleeping());          // sleeps at once
+  p.update(Pet::TUCK_GRACE_MS * 3);
+  p.setNight(false);
+  ASSERT_EMOTION(Emotion::Happy, p);
+}
+
 // ---- persistence ----
 
 void test_load_restores_state(void) {
@@ -444,6 +467,7 @@ int main(int, char**) {
   RUN_TEST(test_night_sleep_pauses_world);
   RUN_TEST(test_night_wake_on_action);
   RUN_TEST(test_night_off_is_normal);
+  RUN_TEST(test_missed_bedtime_grumpy_morning);
   RUN_TEST(test_load_restores_state);
   RUN_TEST(test_load_clamps_corrupt);
   RUN_TEST(test_state_round_trip_and_clamp);

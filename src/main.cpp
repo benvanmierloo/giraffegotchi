@@ -165,10 +165,20 @@ static void feedSchool(bool synced, int wday, int nowMin) {
   pet.setSchool(school);
 }
 
+// Feed the configured bedtime..wake window to the pet (D6). Without a known
+// clock there is no night (D7: the offline nap replaces it). DEBUG_KEYS wins.
+static void feedNight(bool synced, int nowMin) {
+#ifdef DEBUG_KEYS
+  if (s_dbgNight >= 0) { pet.setNight(s_dbgNight == 1); return; }
+#endif
+  if (synced) pet.setNight(care::inNight(s_schedule, nowMin));
+}
+
 // Recompute the phase from the clock; on a change restyle + repaint the scene.
 static void updateDayNight(bool force) {
   if (!s_timeSynced) {
     feedSchool(false, 0, 0);
+    feedNight(false, 0);
     if (force) { setSkyPhase(PHASE_DAY); setCelestial(288, 52, true); }
     return;
   }
@@ -181,16 +191,8 @@ static void updateDayNight(bool force) {
   }
   const int nowMin = ti.tm_hour * 60 + ti.tm_min;
 
-  // Night sleep window: ~30 min after sunset until sunrise (wraps midnight).
-  const int nightStart = (s_setMin + 30) % 1440;
-  const bool isNight = (nightStart < s_riseMin)
-                         ? (nowMin >= nightStart && nowMin < s_riseMin)
-                         : (nowMin >= nightStart || nowMin < s_riseMin);
-#ifdef DEBUG_KEYS
-  pet.setNight(s_dbgNight >= 0 ? s_dbgNight == 1 : isNight);
-#else
-  pet.setNight(isNight);
-#endif
+  // The pet's night is the configured bedtime..wake (not the sky's sunset).
+  feedNight(true, nowMin);
   feedSchool(true, ti.tm_wday, nowMin);
 
   int cx, cy; bool isSun;
@@ -213,9 +215,11 @@ static const char* EMO_NAME[] = {"happy", "hungry", "sad", "excited", "sleepy", 
                                  "thirsty", "bored", "dirty", "grumpy"};
 static void logCare(const char* tag) {
   const CareState c = pet.state();
-  Serial.printf("[care] %s H%u T%u F%u C%u poop%u weight%u sick%u away%u cares%u zero%um sick%um at=%s emo=%s\n",
+  Serial.printf("[care] %s H%u T%u F%u C%u poop%u weight%u sick%u away%u cares%u zero%um sick%um "
+                "night%u tucked%u missed%u at=%s emo=%s\n",
                 tag, c.hunger, c.thirst, c.fun, c.hygiene, c.poop, c.weight, c.sick, c.away, c.sickCares,
-                c.zeroMin, c.sickMin, PRESENCE_NAME[(int)pet.presence()], EMO_NAME[(int)pet.emotion()]);
+                c.zeroMin, c.sickMin, pet.night(), c.tucked, c.missedBedtime,
+                PRESENCE_NAME[(int)pet.presence()], EMO_NAME[(int)pet.emotion()]);
 }
 
 static void startEat(uint32_t now, int kind) {
@@ -399,10 +403,19 @@ static const uint32_t DIM_AFTER_MS = 5 * 60 * 1000;
 static uint32_t s_lastInteract = 0;
 static bool     s_dimmed       = false;
 
+static bool     s_lightsOutPending = false;   // dim once the BED tap's finger lifts
+
 static void backlight(uint8_t level) { ledcWrite(TFT_BL, level); }   // core 3+: ledc is pin-addressed
 static void wakeScreen(uint32_t now) {
   s_lastInteract = now;
   if (s_dimmed) { backlight(BL_FULL); s_dimmed = false; }
+}
+// Lights out at tuck-in (D6): dim once; the next tap re-brightens via wakeScreen().
+static void lightsOut() {
+  backlight(BL_DIM);
+  s_dimmed = true;
+  s_lightsOutPending = false;
+  Serial.println("[care] lights out");
 }
 
 // --- runtime species swap (AD-13) ---
@@ -612,13 +625,14 @@ static void buildPicker() {
 }
 
 // --- context button (D10): HOME / MEDS / BED / SNACK, chosen from core state each frame ---
-enum class Ctx : uint8_t { Snack, Meds, Home };
+enum class Ctx : uint8_t { Snack, Meds, Home, Bed };
 static Ctx s_ctx = Ctx::Snack;
 
 static Ctx wantedCtx() {
   if (pet.presence() != Presence::Home) return Ctx::Home;
   if (pet.sick()) return Ctx::Meds;
-  return Ctx::Snack;   // BED (night) arrives with bedtime
+  if (pet.night() && !pet.tucked()) return Ctx::Bed;
+  return Ctx::Snack;
 }
 
 static void applyContext() {
@@ -630,6 +644,7 @@ static void applyContext() {
       case Ctx::Snack: ui::setContext(TextId::CtxSnack); break;
       case Ctx::Meds:  ui::setContext(TextId::CtxMeds);  break;
       case Ctx::Home:  ui::setContext(TextId::CtxHome);  break;
+      case Ctx::Bed:   ui::setContext(TextId::CtxBed);   break;
     }
   }
   s_ctx = want;
@@ -647,6 +662,11 @@ static void onContext(lv_event_t*) {
     case Ctx::Snack: pet.snack(); startEat(now, (int)Consume::Apple); break;
     case Ctx::Meds:  pet.medicine(); break;
     case Ctx::Home:  pet.callHome(); logCare("home"); break;
+    case Ctx::Bed:                       // tuck in; the screen dims once the finger lifts
+      pet.tuckIn();
+      if (pet.tucked()) s_lightsOutPending = true;
+      logCare("tuck-in");
+      break;
   }
 }
 
@@ -666,6 +686,7 @@ static void touchRead(lv_indev_t*, lv_indev_data_t* d) {
       wakeScreen(millis());
     }
   }
+  if (!s_touchDown && s_lightsOutPending) lightsOut();   // BED tap released: lights out
   d->point.x = s_tx;
   d->point.y = s_ty;
   d->state = s_touchDown ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
@@ -813,7 +834,9 @@ void loop() {
       else if (c == 'H') { pet.callHome(); logCare("home"); }
       else if (c == 'm') { pet.medicine(); logCare("medicine"); }
       else if (c == 'x' && homeNow) { pet.snack(); startEat(now, (int)Consume::Apple); logCare("snack"); }
-      else if (c == 'D') { s_dbgNight = 0; pet.setNight(false); Serial.println("[care] forced day"); }
+      else if (c == 'D') { s_dbgNight = 0; pet.setNight(false); logCare("forced day"); }
+      else if (c == 'N') { s_dbgNight = 1; pet.setNight(true);  logCare("forced night"); }
+      else if (c == 'b') { pet.tuckIn(); if (pet.tucked()) lightsOut(); logCare("tuck-in"); }
       else if (c == 'S') {                    // toggle forced school (weekday school time)
         s_dbgSchool = s_dbgSchool == 1 ? 0 : 1;
         feedSchool(s_timeSynced, 0, 0);
@@ -970,8 +993,10 @@ void loop() {
   static CareState lastCare = pet.state();
   const CareState cs = pet.state();
   if (cs.weight != lastCare.weight || cs.sick != lastCare.sick || cs.away != lastCare.away ||
-      cs.zeroMin != lastCare.zeroMin || cs.sickMin != lastCare.sickMin || cs.sickCares != lastCare.sickCares) {
-    if (cs.weight != lastCare.weight || cs.sick != lastCare.sick || cs.away != lastCare.away) logCare("change");
+      cs.zeroMin != lastCare.zeroMin || cs.sickMin != lastCare.sickMin || cs.sickCares != lastCare.sickCares ||
+      cs.tucked != lastCare.tucked || cs.missedBedtime != lastCare.missedBedtime) {
+    if (cs.weight != lastCare.weight || cs.sick != lastCare.sick || cs.away != lastCare.away ||
+        cs.tucked != lastCare.tucked || cs.missedBedtime != lastCare.missedBedtime) logCare("change");
     lastCare = cs;
     save::markDirty();
   }

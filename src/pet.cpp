@@ -58,6 +58,7 @@ void Pet::add(StatId s, uint8_t amount) {
 // Every care action goes through here (kind-care-rules D4).
 void Pet::careHook() {
   sinceFeed_ = 0;   // any care action triggers the Excited reaction (and the night wake window)
+  grumpyMs_  = 0;   // any care action cheers up a grumpy morning
   if (sick_ && ++sickCares_ >= CURE_CARE_ACTIONS) recover();   // 2 care actions cure
 }
 
@@ -99,6 +100,34 @@ void Pet::clean() {
   careHook();
 }
 
+void Pet::tuckIn() {
+  if (presence() != Presence::Home || !nightMode_) return;
+  tucked_ = true;
+  careHook();                   // counts as care (recovery, grumpy clear)...
+  sinceFeed_ = NIGHT_WAKE_MS;   // ...but sleeps at once instead of the Excited window
+}
+
+void Pet::setNight(bool night) {
+  if (!nightKnown_) {           // first input after boot: the level only, not an edge
+    nightKnown_ = true;
+    nightMode_  = night;
+    if (!night) { tucked_ = false; missedBedtime_ = false; }   // booted by day: last night is over
+    return;
+  }
+  if (night == nightMode_) return;
+  nightMode_ = night;
+  nightElapsed_ = 0;
+  if (night) {                  // bedtime: a fresh night (clears a stale flag from an outage)
+    tucked_ = false;
+    missedBedtime_ = false;
+    grumpyMs_ = 0;
+  } else {                      // wake: a missed bedtime makes a grumpy morning (mood only)
+    if (missedBedtime_) grumpyMs_ = GRUMPY_MS;
+    missedBedtime_ = false;
+    tucked_ = false;
+  }
+}
+
 void Pet::read() { if (presence() == Presence::Home) sinceRead_ = 0; }
 
 void Pet::setSchool(bool inWindow) {
@@ -129,6 +158,13 @@ void Pet::update(uint32_t elapsedMs) {
   // These always advance — they track the wake window and reading/excited state.
   sinceFeed_ = satAdd(sinceFeed_, elapsedMs);
   sinceRead_ = satAdd(sinceRead_, elapsedMs);
+
+  // Bedtime bookkeeping runs on real time, also while the world is paused (D6).
+  if (nightMode_ && !tucked_ && !away_ && !missedBedtime_) {
+    nightElapsed_ = satAdd(nightElapsed_, elapsedMs);
+    if (nightElapsed_ >= TUCK_GRACE_MS) missedBedtime_ = true;
+  }
+  if (grumpyMs_ && !nightMode_) grumpyMs_ = grumpyMs_ > elapsedMs ? grumpyMs_ - elapsedMs : 0;
 
   // At grandma's the world is paused: no decay, poop or sickness.
   if (away_) return;
@@ -215,6 +251,7 @@ Emotion Pet::emotion() const {
     case int(StatId::Hygiene): return Emotion::Dirty;
     default: break;  // no stat below threshold
   }
+  if (grumpyMs_ > 0) return Emotion::Grumpy;   // only "slightly": never hides a real need
 
   return Emotion::Happy;   // idle by day = content (Sleepy is night-only now)
 }

@@ -7,7 +7,8 @@
 
 enum class Emotion {
   Happy, Hungry, Sad, Excited, Sleepy, Sick, Reading,  // original
-  Thirsty, Bored, Dirty                                // care-stat needs
+  Thirsty, Bored, Dirty,                               // care-stat needs
+  Grumpy                                               // missed bedtime: a mild morning mood
 };
 
 // Care stats, all 0..100. Order is the emotion tie-break order (earlier wins).
@@ -65,6 +66,8 @@ public:
   static constexpr uint8_t  HOME_MIN_NEED     = 50;    // coming home from grandma's: each need is at least this
   static constexpr uint16_t ZERO_MIN_MAX       = 120;   // saved sick-onset timer cap (2 h)
   static constexpr uint16_t SICK_MIN_MAX       = 1440;  // saved time-sick cap (24 h)
+  static constexpr uint32_t TUCK_GRACE_MS      = 3600000; // not tucked in this long after bedtime (real time) => grumpy morning
+  static constexpr uint32_t GRUMPY_MS          = 1800000; // grumpy for this much awake time after wake (real time)
   static constexpr uint32_t SCHOOL_SLOWDOWN    = care::SCHOOL_SLOWDOWN;  // at school the world clock runs at 1/4 speed
 
   Pet() = default;
@@ -97,6 +100,7 @@ public:
   void medicine();   // cures a sick pet; no-op otherwise
   void read();       // Reading window (outranks the rest while active)
   void callHome();   // grandma's -> home at half needs (nothing lost); school -> home early
+  void tuckIn();     // night only: sleeps at once (lights out); counts as care
 
   // Every action above is a no-op unless presence() == Home (callHome aside).
   // Grandma wins; then School while the school window is open (unless called home early).
@@ -109,9 +113,14 @@ public:
   // Advance decay, poop spawning, and the sick/idle timers.
   void update(uint32_t elapsedMs);
 
-  // Driven by main from the day/night clock: true once it's ~30 min past sunset
-  // until sunrise. While night-asleep, decay/poop/sickness pause.
-  void setNight(bool night) { nightMode_ = night; }
+  // Driven by main from the configured bedtime..wake window (care::inNight).
+  // While night-asleep, decay/poop/sickness pause. The first call after boot only
+  // sets the level; later changes are edges (bedtime resets tonight's tuck-in,
+  // wake arms the grumpy morning if bedtime was missed).
+  void setNight(bool night);
+  bool night()  const { return nightMode_; }
+  bool tucked() const { return tucked_; }
+  bool grumpy() const { return grumpyMs_ > 0; }
 
   // True when the giraffe is sleeping for the night (night + no recent action).
   bool nightSleeping() const;
@@ -137,6 +146,9 @@ private:
   uint32_t sinceFeed_ = EXCITED_MS; // ms since last care action (drives Excited + Sleepy)
   uint32_t sinceRead_ = READING_MS; // ms since last read
   bool     nightMode_ = false;      // set by main; true during the night window
+  bool     nightKnown_   = false;   // a first setNight() has set the level (later calls are edges)
+  uint32_t nightElapsed_ = 0;       // real ms since bedtime without a tuck-in (not saved)
+  uint32_t grumpyMs_     = 0;       // real awake ms of grumpy mood left (not saved)
   bool     schoolWindow_ = false;   // set by main; true inside the school window (not saved)
   bool     homeEarly_    = false;   // called home from school; clears when the window ends
   uint32_t schoolRem_    = 0;       // real ms carried toward the next 1/4-speed world ms

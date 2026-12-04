@@ -77,7 +77,7 @@ Each numbered group is one story: implement it, run `bun native`, `bun upload`, 
   - the context button shows HOME, and the status label says the pet is at grandma's.
 
   Verify on the device: six fast taps no longer kill. `F` × 26 from empty → the pet goes to grandma's. HOME brings it back at half needs. A v1-saved dead animal boots at grandma's.
-- [ ] 6.3 *Only if pet-parts-rig is already merged* (its design D14):
+- [x] 6.3 *Only if pet-parts-rig is already merged* (its design D14): _(n/a: pet-parts-rig landed after this change; per design D14 it handles the frozen-sad removal and setVisible)_
   - delete the rig's frozen-sad prank-death placeholder (`showSpecial(Frozen)` and its Engine priority slot) along with `die()`/`revive()`;
   - hide and show the pet while away with `pet_view::setVisible(false/true)` instead of hiding `s_petImg`.
 
@@ -94,7 +94,7 @@ Each numbered group is one story: implement it, run `bun native`, `bun upload`, 
 
 ## 8. Bedtime, lights out, grumpy morning
 
-- [ ] 8.1 In the core:
+- [x] 8.1 In the core:
   - add `tuckIn()`: night only; sleeps at once; counts as care;
   - track the bedtime grace on real time: no tuck-in within 60 min sets missedBedtime;
   - the first night/day input after boot sets the level only, not an edge; a night start clears a stale missedBedtime;
@@ -102,7 +102,7 @@ Each numbered group is one story: implement it, run `bun native`, `bun upload`, 
   - add `Emotion::Grumpy` at the priority from D3.
 
   Add one test: night without tuck-in for 60 min → grumpy after wake; a play clears it. Verify with `bun native`.
-- [ ] 8.2 Wiring:
+- [x] 8.2 Wiring: _(serial-verified with `N`/`D`/`F`/`b` and a reboot; on-device visual/touch check of the BED tap, the dim and the sad pose pending)_
   - in `src/main.cpp`, `updateDayNight()` uses `care::inNight()` (`s_schedule` bedtime/wake) for `pet.setNight()` instead of sunset + 30;
   - the context button shows BED at night until the pet is tucked in;
   - on tuck-in, dim the backlight to `BL_DIM` once; a tap re-brightens it through `wakeScreen()`;
@@ -110,7 +110,7 @@ Each numbered group is one story: implement it, run `bun native`, `bun upload`, 
   - in `src/render/sprite.cpp` `emotionPose`, map `Grumpy` → `"sad"`.
 
   Verify on the device: at 20:00 (or with `N`), BED dims the screen. After a tuck-in, a reboot keeps it tucked in. Leaving it untucked for an hour shows the sad/grumpy pose after wake, and a care action clears it.
-- [ ] 8.3 *Only if pet-parts-rig is already merged:* add the `Grumpy` row (bored eyes + frown, 1 px sag, slower blink) to the rig's `expressionFor` table (pet-parts-rig D6/D14). Verify that `bun native` builds (exhaustive switch) and that the grumpy panda shows on the device.
+- [x] 8.3 *Only if pet-parts-rig is already merged:* _(n/a: pet-parts-rig landed after this change; per design D9b/D14 it adds the Grumpy row to `expressionFor` itself)_ add the `Grumpy` row (bored eyes + frown, 1 px sag, slower blink) to the rig's `expressionFor` table (pet-parts-rig D6/D14). Verify that `bun native` builds (exhaustive switch) and that the grumpy panda shows on the device.
 
 ## 9. Boot catch-up, clock-unknown fallback, heartbeat
 
