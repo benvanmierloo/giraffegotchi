@@ -15,6 +15,7 @@ SpriteBuf* s_pose    = nullptr;
 lv_obj_t*  s_petImg  = nullptr;
 bool       s_visible = true;
 bool       s_rigOn   = false;    // the active species is drawn by the rig
+RigInput   s_lastIn;               // last frame's input (re-placing the parts after an attach)
 
 const PartSet* activeParts() { return activeSpecies().parts; }
 
@@ -31,6 +32,10 @@ void attachRig() {
   Serial.printf("[rig] %s attached: %u B of parts in the %u B arena (%u us)\n", activeSpecies().name,
                 (unsigned)s_rig.arenaBytes(), (unsigned)(s_pose ? s_pose->cap : 0),
                 (unsigned)(micros() - t0));
+  // attach() hides every slot; place them again at once. closePicker() runs
+  // from inside lv_timer_handler(), which may render before the next tick().
+  s_lastIn.now_ms = millis();
+  s_rig.update(s_lastIn);
 }
 
 }  // namespace
@@ -95,7 +100,7 @@ bool visible() { return s_visible; }
 
 void tick(uint32_t now, bool touchDown, int tx, int ty) {
   if (!s_rigOn || !s_visible) return;
-  RigInput in;
+  RigInput& in = s_lastIn;
   in.now_ms = now;
   in.pointer = touchDown;   // eyes follow a finger anywhere on the screen
   in.pressed = touchDown;   // the rig opens the mouth only if it is ON the pet

@@ -42,9 +42,8 @@ RAM tier grew to 65,556 B (star eyes + grin promoted); the re-copy takes ~9.5 ms
 ```
 
 Cycling every expression with `e` (2 s each): 22–28 ms avg per 3 s window, except the window
-holding Sleepy (sleep gear, 23 KB from flash) and Sick (sick face, 21 KB from flash): 43.7 ms avg,
-86.8 ms max. The big flash-tier overlays are the expensive ones; 6.2 should measure Sleepy and
-Sick on their own, and promoting them to RAM doesn't fit (6.4 KB of the arena left).
+holding Sleepy and Sick: 43.7 ms avg, 86.8 ms max. Measured separately below: Sleepy is the slow
+one.
 
 ## Release build vs before this change (panda active, WiFi/NTP on)
 
@@ -60,3 +59,22 @@ LVGL point on, before any rig code runs, so it comes from the bigger .bss shifti
 layout, not from the arena. Within the spec's 4 KB, but close: a later change that adds heap
 should look here first (the 38-entry `dsc_` table in `PetRig` could shrink to the RAM-tier
 roles only, ~0.6 KB).
+
+## Care actions + per-expression frame time (DEBUG_KEYS, panda on the rig)
+
+`D` (day), FEED, DRINK, PLAY ×3 (butterfly, bubbles, kick: `[ball] panda: ok`), CLEAN, daydream,
+`S` (school: hidden) → `H` (home): no crash, no `[lv-assert]`. FEED's first food decode keeps its
+4.8 KB food buffer (the existing per-species food cache): free 74,880 → 69,932, largest 17,396 →
+12,788, then flat to the end of the run.
+
+Parked on one expression (3 s windows): **Sleepy 48–53 ms avg** (max ~73 ms; the sleep Z's drift
+over the 23 KB flash-tier sleep gear, which also covers the head), **Sick 21–28 ms** (so the
+sick face is not the slow one), others 22–28 ms. Finding for 5.3 / 6.2: the sleeping panda redraws
+slowly; options are moving the Z's clear of the gear, or splitting the gear so less of it is
+flash-blitted per invalidated area.
+
+Follow-up (place the parts right after every attach, so a picker closed by touch inside
+`lv_timer_handler()` never renders a frame without the panda): `setup done` now reads free=75,680
+(release) / 75,460 (debug), ~460 B lower, because the slots' first placement (LVGL local style
+props for scale/position) now happens inside setup instead of on the first frame. Steady state is
+unchanged: the first debug `[rig]` lines read free=74,880 after this vs 74,872 before.

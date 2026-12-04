@@ -34,4 +34,6 @@ q --shot "$OUT/swap_return.png"   --frames 40 --swap-at 20
 q --shot "$OUT/night.png"         --frames 40 --night
 q --shot "$OUT/sad_left.png"      --frames 40 --emotion sad --pointer 10,90       # fixed eyes stay, head leans
 q --shot "$OUT/sleepy_touch.png"  --frames 40 --emotion sleepy --pointer 160,170 --press   # asleep: no mouth
+q --shot "$OUT/baby_sad.png"      --frames 40 --emotion sad --baby      # fixed eyes scale with the head
+q --shot "$OUT/baby_sick.png"     --frames 40 --emotion sick --baby     # overlays scale with their part
 echo "wrote $(ls "$OUT"/*.png | wc -l | tr -d ' ') shots to tools/sim/shots/"

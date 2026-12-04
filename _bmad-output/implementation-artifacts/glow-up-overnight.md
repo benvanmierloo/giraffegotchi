@@ -14,7 +14,7 @@ Nobody saw the screen or touched it. Touch/visual checks are listed under "Morni
 | Change | Status | Last commit | Notes |
 |---|---|---|---|
 | kind-care-rules | all groups done (6.3/8.3 n/a: rig lands later), archived (2026-12-04-kind-care-rules) | 933bd01 | + school mode (1/4 clock, call home early), bedtime/lights out/grumpy morning, boot catch-up + heartbeat + offline nap. `bun native` 60 tests; fw 1,319,541 B release (62.9%) of 2 MB; setup done free≈80.0 KB largest 19.4 KB (unchanged) |
-| pet-parts-rig | groups 1–4 done (cut tool; rig + sim; panda on the rig via `pet_view`, heap gate passed; expressions for all 11 emotions, every panda part cut) | 4819256, 98f7d9d, ab2f7b0, 55cdf24, (group 4) | fw 1,540,637 B release (73.5 % of 2 MB); setup done free 76,140 largest 17,396 (was 80,032 / 19,444 before group 3: −3.9 KB / −2 KB, see measurements.md); 62 tests; sim `bun run sim:shots` |
+| pet-parts-rig | groups 1–4 done (cut tool; rig + sim; panda on the rig via `pet_view`, heap gate passed; expressions for all 11 emotions, every panda part cut) | 4819256, 98f7d9d, ab2f7b0, 55cdf24, f645273 (+ follow-up) | fw 1,540,637 B release (73.5 % of 2 MB); setup done free 76,140 largest 17,396 (was 80,032 / 19,444 before group 3: −3.9 KB / −2 KB, see measurements.md); 62 tests; sim `bun run sim:shots` |
 
 ## Open questions for the user
 
@@ -55,7 +55,7 @@ Nobody saw the screen or touched it. Touch/visual checks are listed under "Morni
 - [pet-parts-rig/4] Sleepy eyes — decided for now: the closed arcs under the sleep mask (the mask covers them); the same rule gives closed eyes to an animal without sleep gear. Fixed eye sets don't blink; Grumpy blinks 1.6× slower, but only pupils blink, so it doesn't show for the panda.
 - [pet-parts-rig/4] The sad art has no drawn tear (D6 says "with tear") — decided for now: the droopy eyes + brow + frown + lower head; no new art.
 - [pet-parts-rig/4] Heap vs before groups 3–4 (release, panda): setup done free 76,140 vs 80,032, largest 17,396 vs 19,444 — decided for now: accepted (within the spec's 4 KB; the like-for-like `parts = nullptr` gate is equal). 1.6 KB is the rig's static tables; `PetRig::dsc_` could shrink ~0.6 KB if a later change needs it.
-- [pet-parts-rig/4] Sleepy and Sick draw a 21–23 KB overlay from flash: the `[rig]` window holding them averaged 43.7 ms (others 22–28 ms) — decided for now: left for 6.2 to measure; there is no RAM left to promote them (6.4 KB free in the arena).
+- [pet-parts-rig/4] The sleeping panda redraws slowly: parked on Sleepy, `[rig]` shows 48–53 ms avg (Sick 21–28, others 22–28). The sleep Z's drift over the 23 KB flash-tier sleep gear — decided for now: left for 5.3 / 6.2 (move the Z's clear of the gear, or split the gear); no RAM left to promote it (6.4 KB free in the arena).
 
 ## Morning checks (need eyes/fingers on the device)
 
