@@ -156,3 +156,23 @@ Against the spec (grown-up ≤ 20 ms avg, baby ≤ 33 ms avg):
 The baby is within budget by every measure, so no pre-scaled baby parts were cut. The
 grown-up is cheaper per part but costs more per frame than the baby, because each head-lean
 step redraws and flushes a bigger rectangle (head ~106×89 px).
+
+## 7.1 Soak (board, `-DDEBUG_KEYS`, panda active, 1,810 s)
+
+Driven by serial keys, a 150 s cycle twelve times: FEED, DRINK, PLAY ×3 (butterfly, bubbles,
+kick), poop + CLEAN, a daydream, a snack, a 10 s finger sweep, a picker open + close (`P`/`B`),
+a heap probe. On top of that: two full swap round-trips (panda → giraffe → … → panda, cycles 2
+and 5), baby proportions with a sweep twice, away/back once, and one night (`N` + `b`
+tuck-in, ~48 s asleep, then `D`).
+
+- One boot, no panic, no `[lv-assert]`, no reboot (`serial_capture`: crash=no).
+- `[heap] minute` (30 lines): free 70,420–70,748, largest block 9,204 from the first picker
+  close to the end (13,300 before it). Flat: no leak across 12 picker round-trips, 12 swaps,
+  12 kicks and the night.
+- The largest free block settles at ~9.2 KB once FEED's food buffer (4.8 KB, kept by the
+  per-species food cache) and the picker's async delete have both happened. Both predate this
+  change; nothing in the soak needed a bigger block, but it is the tightest number on the board.
+- `[rig]` 3 s windows (577): whole-refresh avg 20.2–40.9 ms (median 25.2), the pet's own draw
+  max ≤ 18.5 ms; the ~177 ms single frames are the full-screen repaints (picker close, swap,
+  day/night).
+- Side effect: the panda's saved weight went 14 → 10 (twelve snacks and plays in 30 min).

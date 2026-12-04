@@ -104,9 +104,12 @@ Each numbered group is one story: one commit, verified before the next one start
 
 ## 7. Integration check
 
-- [ ] 7.1 Run a 30-minute soak on the device with the panda active: every care action, PLAY cycling through butterfly, bubbles and kick, two picker round-trips, two swaps to the giraffe and back, and one night via `DAYNIGHT_DEMO`. Verify: no reboot or `[lv-assert]`, the `[heap] minute` lines stay flat, and the panda looks right throughout.
+- [x] 7.1 Run a 30-minute soak on the device with the panda active: every care action, PLAY cycling through butterfly, bubbles and kick, two picker round-trips, two swaps to the giraffe and back, and one night via `DAYNIGHT_DEMO`. Verify: no reboot or `[lv-assert]`, the `[heap] minute` lines stay flat, and the panda looks right throughout. _(serial/sim-verified; on-device visual/touch check pending)_
+  _(1,810 s soak driven by serial keys: every care action ×12, PLAY cycling butterfly/bubbles/kick ×12, 12 picker round-trips, 2 full swap round-trips through the giraffe, baby + sweep, away, one night via `N` + `b` (`DAYNIGHT_DEMO` only animates the sky; see 5.3). One boot, no `[lv-assert]`; `[heap] minute` flat at free 70.4–70.7 KB / largest 9,204. "Looks right throughout" needs eyes: morning check. See measurements.md.)_
 
 ## Workflow follow-up
+
+_(At archive time, 2026-12-04: archived by the overnight agent on the caller's instruction, before Elliot's on-device check; the pending visual/touch checks are in the overnight log's "Morning checks". kind-care-rules landed first, so the second bullet is already done: the `Grumpy` row exists, there is no `Frozen`, and away goes through `pet_view::setVisible`.)_
 
 - Archive `pet-parts-rig` once Elliot has verified it on the device. `parts-all-animals` must not start removing the sprite path before this change is archived (it adds a REMOVED delta for the coexistence requirement then).
 - If kind-care-rules lands after this change, its implementer adds the `Grumpy` row to `src/rig/expression.cpp`; the `-Werror=switch` native build enforces it. It also deletes `showSpecial(Frozen)` along with `die()`, and routes its away-hide through `pet_view::setVisible(false)` instead of hiding `s_petImg`.
