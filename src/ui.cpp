@@ -10,7 +10,7 @@
 // RGB565 colours (the TFT_eSPI names these used to have).
 static const uint16_t C_WHITE = 0xFFFF, C_RED = 0xF800, C_GREEN = 0x07E0, C_CYAN = 0x07FF;
 static const uint16_t C_YELLOW = 0xFFE0, C_MAGENTA = 0xF81F, C_DARKGREY = 0x7BEF;
-static const uint16_t C_DARKGREEN = 0x03E0, C_NAVY = 0x000F, C_SILVER = 0xC618;
+static const uint16_t C_DARKGREEN = 0x03E0, C_NAVY = 0x000F;
 
 static const int SCR_W = 320, SCR_H = 240;
 static const int SUN_R = 16;     // sun/moon radius (universal, not biome-specific)
@@ -110,17 +110,6 @@ void drawApple(DrawCtx& dc, int x, int y, int r) {
   draw::fillCircle(dc, x - r / 3, y - r / 3, r / 4 + 1, 0xFBCC);                 // shine
   draw::fillRect(dc, x, y - r - 3, 1, 4, 0x6300);                                // stem
   draw::fillTriangle(dc, x + 1, y - r - 2, x + 7, y - r - 5, x + 4, y - r + 1, C_GREEN);  // leaf
-}
-
-void drawDrink(DrawCtx& dc, int cx, int cy, int fillPct) {
-  const int w = 18, h = 24;
-  const int x = cx - w / 2, y = cy - h / 2;
-  const int wh = (h - 4) * fillPct / 100;                                       // water height
-  if (wh > 0) draw::fillRect(dc, x + 2, y + h - 2 - wh, w - 4, wh, 0x047F);     // water (blue)
-  if (wh > 2) draw::fillRect(dc, x + 2, y + h - 2 - wh, w - 4, 1, C_CYAN);      // surface
-  draw::fillRect(dc, x, y, w, 1, C_WHITE);         draw::fillRect(dc, x, y + h - 1, w, 1, C_WHITE);   // glass
-  draw::fillRect(dc, x, y, 1, h, C_WHITE);         draw::fillRect(dc, x + w - 1, y, 1, h, C_WHITE);
-  draw::fillRect(dc, x + 1, y, 1, h, C_SILVER);    draw::fillRect(dc, x + w - 2, y, 1, h, C_SILVER);
 }
 
 void drawSparkle(DrawCtx& dc, int x, int y, int s, uint16_t color) {

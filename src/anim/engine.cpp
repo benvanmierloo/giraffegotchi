@@ -1,6 +1,7 @@
 #include "engine.h"
 #include "pet_view.h"          // the one pose-write seam (the rig)
 #include "../ui.h"                 // art primitives + geometry accessors
+#include "../ui/drink.h"            // the drink glass
 #include "../species/registry.h"   // activeSpecies() — specs + anchors from the descriptor
 #include <math.h>
 #include <stdio.h>
@@ -99,10 +100,10 @@ lv_area_t coords(lv_event_t* e) {
   return a;
 }
 
-// Object boxes: glass 18x24 centred; Z 16x22
+// Object boxes: glass 20x26 centred; Z 16x22
 // top-left; dream cloud 110x92 anchored (+56,+35); butterfly 31x20 (+15,+9);
 // bubble 9x9 centred.
-void glassDraw(lv_event_t* e) { DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e); drawDrink(dc, a.x1 + 9, a.y1 + 12, s_glassFill); }
+void glassDraw(lv_event_t* e) { DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e); drawDrink(dc, a.x1 + 10, a.y1 + 13, s_glassFill); }
 void zDraw(lv_event_t* e) {
   DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e);
   for (int i = 0; i < SLEEP_ZS; i++) drawZ(dc, a.x1 + s_zX[i], a.y1 + s_zY[i], s_zSize[i], 0x000F);
@@ -143,7 +144,7 @@ namespace anim {
 void buildForeground(lv_obj_t* parent) {
   s_foodImg = lv_image_create(parent);
   draw::show(s_foodImg, false);
-  s_glass = draw::obj(parent, 0, 0, 18, 24, glassDraw);  draw::show(s_glass, false);
+  s_glass = draw::obj(parent, 0, 0, 20, 26, glassDraw);  draw::show(s_glass, false);
   s_zBox = draw::obj(parent, 0, 0, 16, 22, zDraw);
   draw::show(s_zBox, false);
   s_dream = draw::obj(parent, 0, 0, 110, 92, dreamDraw);
@@ -189,7 +190,7 @@ void showEat(bool active, uint32_t t, Consume kind) {
   if (water) {
     int fill = step < 0 ? 100 : 100 - (step + 1) * 100 / EAT_BITES;
     if (fill < 0) fill = 0;
-    moveTo(s_glass, mx - 9, y - 12);
+    moveTo(s_glass, mx - 10, y - 13);
     if (fill != s_glassFill) { s_glassFill = fill; lv_obj_invalidate(s_glass); }
   }
   draw::show(s_glass, water);

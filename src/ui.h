@@ -52,7 +52,6 @@ void relabel();                      // re-apply tr() to every table-backed labe
 // --- procedural art shared by scene + foreground (screen coords, DrawCtx) ---
 void drawAcaciaTree(DrawCtx& dc, int x, int baseY);           // giraffe biome tree hook
 void drawApple(DrawCtx& dc, int x, int y, int r);              // eat fallback (species with no food sprite)
-void drawDrink(DrawCtx& dc, int cx, int cy, int fillPct);      // drink: glass of water
 void drawSparkle(DrawCtx& dc, int x, int y, int s, uint16_t color);
 void drawButterfly(DrawCtx& dc, int x, int y, bool flapOpen);
 void drawBubble(DrawCtx& dc, int x, int y, int r);
