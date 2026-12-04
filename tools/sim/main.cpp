@@ -13,7 +13,7 @@
 //   bun run sim -- --shot out.png [--emotion NAME] [--pointer X,Y] [--press]
 //                 [--baby] [--away] [--night] [--blink 0|1|2] [--mouth 0|1]
 //                 [--frames N] [--toggle-at F] [--scale S] [--aa 0|1]
-//                 [--in-ram 0|1] [--picker-at F] [--bench]
+//                 [--in-ram 0|1] [--picker-at F] [--swap-at F] [--bench]
 //   bun run sim -- --list-emotions
 // Exit status: 0 ok, 1 attach / PNG write failed, 2 bad arguments.
 #include <lvgl.h>
@@ -137,7 +137,7 @@ int main(int argc, char** argv) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   const char* shot = nullptr;
   bool inRam = true, baby = false, bench = false, away = false, night = false, press = false;
-  int frames = 60, scale = 3, zoom = 3, toggleAt = -1, pickerAt = -1, emotion = 0;
+  int frames = 60, scale = 3, zoom = 3, toggleAt = -1, pickerAt = -1, swapAt = -1, emotion = 0;
   int ptrX = -1, ptrY = -1;
   RigInput ovr;
   for (int i = 1; i < argc; i++) {
@@ -165,6 +165,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(a, "--night")) night = true;
     else if (!strcmp(a, "--blink")) { if (!(v = next())) return usage(a); ovr.force_blink = (int8_t)atoi(v); }
     else if (!strcmp(a, "--mouth")) { if (!(v = next())) return usage(a); ovr.force_mouth = (int8_t)atoi(v); }
+    else if (!strcmp(a, "--swap-at")) { if (!(v = next())) return usage(a); swapAt = atoi(v); }
     else if (!strcmp(a, "--picker-at")) { if (!(v = next())) return usage(a); pickerAt = atoi(v); }
     else if (!strcmp(a, "--toggle-at")) { if (!(v = next())) return usage(a); toggleAt = atoi(v); }
     else if (!strcmp(a, "--scale")) { if (!(v = next()) || (scale = atoi(v)) < 1) return usage(a); }
@@ -204,6 +205,7 @@ int main(int argc, char** argv) {
       s_fakeMs += 33;
       if (f == toggleAt) app::setBaby(!app::baby(), s_fakeMs, false);
       if (f == pickerAt) app::pickerRoundTrip();
+      if (f == swapAt) app::swapRoundTrip();
       RigInput in = ovr;
       in.now_ms = s_fakeMs;
       in.pointer = ptrX >= 0;

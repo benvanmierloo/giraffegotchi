@@ -14,7 +14,7 @@ Nobody saw the screen or touched it. Touch/visual checks are listed under "Morni
 | Change | Status | Last commit | Notes |
 |---|---|---|---|
 | kind-care-rules | all groups done (6.3/8.3 n/a: rig lands later), archived (2026-12-04-kind-care-rules) | 933bd01 | + school mode (1/4 clock, call home early), bedtime/lights out/grumpy morning, boot catch-up + heartbeat + offline nap. `bun native` 60 tests; fw 1,319,541 B release (62.9%) of 2 MB; setup done free≈80.0 KB largest 19.4 KB (unchanged) |
-| pet-parts-rig | groups 1–2 done (cut tool + panda base parts; rig module + Mac simulator; LVGL pinned 9.6.0) | see git log | fw 1,319,541 B (unchanged: nothing references the rig yet); setup done free 79,992 largest 19,444; sim headless: `bun run sim -- --shot out.png [--emotion x]` |
+| pet-parts-rig | groups 1–2 done (cut tool + panda base parts; rig module + Mac simulator; LVGL pinned 9.6.0) | 4819256, 98f7d9d (+ follow-up) | fw 1,319,541 B (unchanged: nothing references the rig yet); setup done free 79,992 largest 19,444; sim headless: `bun run sim -- --shot out.png [--emotion x]` |
 
 ## Open questions for the user
 
@@ -46,6 +46,9 @@ Nobody saw the screen or touched it. Touch/visual checks are listed under "Morni
 - [pet-parts-rig/2] Feet: the D9 rule (bottom-centre of `geom`) is (160,194), but the panda sprite visibly stands at about (155–156,191): `data/panda/happy.png` bbox x 18..123, y 8..156 in the 150x160 box at (85,34) — decided for now: the sim uses the D9 rule; group 3 decides when it matches the rig to the sprite on screen.
 - [pet-parts-rig/2] Sim keys: tasks.md says `e/E/d/k/f/g`, D12 says `e/E/a/k/f/g/p` — decided for now: both. `a` away, `d` daydream, `p` picker round-trip, plus `n` (night sky stub) and `q` (quit). `d`/`k`/`f` are stubs until group 5.
 - [pet-parts-rig/2] Pupil travel: D9 clamps the 3 px travel to the measured patch room, which is 2 px toward the nose / down for the panda (the spike moved both eyes 3 px) — decided for now: per-eye clamp. When looking left, the left pupil moves 3 px and the right one 2 px; the sim shot still reads clearly as looking left.
+- [pet-parts-rig/1→4] `tools/cut_parts.py` is narrower than D11 so far: the `region` and `overlay` methods raise "not implemented yet" — decided for now: group 4 (4.1) implements them along with the expression parts.
+- [pet-parts-rig/1→4] `variant_body` (kick bodies) is minimal: the opaque pixels minus the reference head, with no neck fill or shoulder outline. A scratch cut put `body_kick1` at y=91 against the base body's 75, so a head bob mid-kick could show a gap under the chin — decided for now: group 4 gives it the base split's neck fill before the kick bodies ship.
+- [pet-parts-rig/2] A `CLAUDE.md` Commands line for `cutparts` / `sim` (and the headless shot) was added, then reverted: `CLAUDE.md` belongs to task 3.6 — decided for now: 3.6 adds it. The commands are documented in `docs/development-guide.md` ("Cut parts", "Desktop simulator").
 
 ## Morning checks (need eyes/fingers on the device)
 

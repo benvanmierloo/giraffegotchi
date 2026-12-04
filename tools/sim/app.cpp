@@ -137,6 +137,16 @@ void pickerRoundTrip() {
          (unsigned)s_rig.arenaBytes());
 }
 
+void swapRoundTrip() {
+  const PartSet* set = s_rig.partSet();
+  const bool inRam = s_rig.arenaBytes() != 0;
+  s_rig.detach();
+  memset(s_arena, 0x5A, sizeof(s_arena));   // the sprite species decodes its pose here
+  s_rig.attach(set, inRam ? s_arena : nullptr, ARENA_BYTES);
+  printf("[sim] swap round-trip: detached, arena scribbled, re-attached (%u B)\n",
+         (unsigned)s_rig.arenaBytes());
+}
+
 void playEat() { printf("[sim] eat: not on the rig yet (pet-parts-rig group 5)\n"); }
 void playKick() { printf("[sim] kick: not on the rig yet (pet-parts-rig group 5)\n"); }
 void playDaydream() { printf("[sim] daydream: not on the rig yet (pet-parts-rig group 5)\n"); }

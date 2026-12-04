@@ -34,6 +34,9 @@ void playDaydream();
 // The picker round-trip: something else scribbles over the arena (the picker
 // borrows the pose buffer for its icons), then the rig re-copies its parts.
 void pickerRoundTrip();
+// A species swap away and back: detach (a sprite species takes over and
+// scribbles the pose buffer), then attach the part set again.
+void swapRoundTrip();
 
 PetRig& rig();
 uint32_t arenaBytes();

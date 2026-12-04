@@ -96,6 +96,7 @@ bun run sim:shots                                                 # the whole se
 | `--frames N` | frames to run before the shot (default 60, ~2 s; the first auto-blink is at 2 s) |
 | `--toggle-at F` | start the baby ↔ grown-up tween at frame F |
 | `--picker-at F` | do a picker round-trip at frame F |
+| `--swap-at F` | do a species-swap round-trip at frame F (detach, scribble over the arena, attach again) |
 | `--in-ram 0\|1` | copy the RAM tier into a 72,000 B arena (default 1), or draw everything from the const data |
 | `--scale S` | PNG upscale (default 3) |
 | `--aa 0\|1` | bilinear scaling of scaled parts |
@@ -150,7 +151,7 @@ A species drawn by the pet rig (`src/rig/`, openspec `pet-parts-rig`) is built f
 bun run cutparts panda                      # cut + write src/art/panda_parts.{c,h} and previews
 bun run cutparts panda --dry-run            # print the table only
 bun run cutparts panda --register kick1     # print how a pose aligns to the reference
-bun run cutparts panda --config /tmp/x.toml # try a scratch copy of the config
+cp tools/parts/panda.toml /tmp/x.toml && bun run cutparts panda --config /tmp/x.toml --dry-run   # try a scratch copy
 ```
 
 - **Writes:**

@@ -43,11 +43,12 @@ target_include_directories(lvgl PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(lvgl PUBLIC LV_CONF_INCLUDE_SIMPLE)
 target_link_libraries(lvgl PUBLIC SDL2::SDL2)
 
+file(GLOB RIG_SOURCES CONFIGURE_DEPENDS ${SRC}/rig/*.cpp)
 file(GLOB PART_SETS CONFIGURE_DEPENDS ${SRC}/art/*_parts.c)
 add_executable(pet_sim
   main.cpp
   app.cpp
-  ${SRC}/rig/pet_rig.cpp
+  ${RIG_SOURCES}
   ${PART_SETS})
 target_include_directories(pet_sim PRIVATE ${SRC})
 target_link_libraries(pet_sim PRIVATE lvgl SDL2::SDL2 ZLIB::ZLIB)

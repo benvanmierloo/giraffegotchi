@@ -31,5 +31,6 @@ q --shot "$OUT/baby_left.png"     --frames 40 --baby --pointer 10,150
 q --shot "$OUT/tween_mid.png"     --frames 30 --toggle-at 20
 q --shot "$OUT/away.png"          --frames 40 --away
 q --shot "$OUT/picker_return.png" --frames 40 --picker-at 20
+q --shot "$OUT/swap_return.png"   --frames 40 --swap-at 20
 q --shot "$OUT/night.png"         --frames 40 --night
 echo "wrote $(ls "$OUT"/*.png | wc -l | tr -d ' ') shots to tools/sim/shots/"
