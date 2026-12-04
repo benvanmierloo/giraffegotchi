@@ -20,6 +20,12 @@ legacy art with no alpha falls back to border-connected background keying.
 A despeckle pass drops stray specks so a few loose edge pixels don't show as
 dots around the silhouette.
 
+Parts animals (openspec parts-all-animals D5): a species with a cut config
+tools/parts/<animal>.toml is drawn by the rig from parts compiled into the
+firmware, so its body poses are NOT written to data/ (any left over from an
+earlier run are deleted). Its props (objects/) and picker icon still are: food,
+beach_ball, dreamN and icon load from LittleFS until the sprite path goes.
+
 Run:  tools/prep_sprite.py            # all species
       tools/prep_sprite.py groundhog  # one species (won't touch others)
 Tune: PX (chunkiness), FIT_* (margin), ALPHA_THRESH / BG_TOL (keying), MIN_BLOB.
@@ -57,9 +63,17 @@ OBJECT_SIZES = {           # per-prop square sizes
 def object_px(stem):       # dreamN share one size by prefix (variable count per species)
     return DREAM_PX if stem.startswith("dream") else OBJECT_SIZES.get(stem, OBJECT_DEFAULT)
 
-# LittleFS partition budget (default esp32 4MB table -> 0x170000). Refined/
-# enforced in Story 5.3; here we just report against it.
-FS_BUDGET = 0x1E0000       # 1,966,080 bytes — spiffs in no_ota.csv (platformio.ini)
+# LittleFS partition budget: the spiffs row of platformio.ini's table. The
+# interim huge_app.csv (parts-all-animals D5) has a 896 KB FS at 0x310000.
+FS_BUDGET = 0xE0000        # 917,504 bytes — spiffs in huge_app.csv (platformio.ini)
+
+PARTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                         "tools", "parts")
+
+
+def is_parts_species(name):
+    """A species with a cut config is drawn from compiled-in parts (no poses on the FS)."""
+    return os.path.exists(os.path.join(PARTS_DIR, f"{name}.toml"))
 
 
 def corner_key(im):
@@ -214,11 +228,18 @@ def prep_species(name, body_dir, objects_dir, out_root):
     out_dir = os.path.join(out_root, name)
     os.makedirs(out_dir, exist_ok=True)
     bw, bh = BODY_SIZES.get(name, (W, H))
-    aligned, n = [], 0
+    parts = is_parts_species(name)
+    aligned, n, dropped = [], 0, 0
     for f in sorted(os.listdir(body_dir)):
         if not f.endswith(".png"):
             continue
         pose = f[:-4]
+        if parts and pose != "icon":           # compiled in as parts: no pose on the FS
+            stale = os.path.join(out_dir, f)
+            if os.path.exists(stale):
+                os.remove(stale)
+                dropped += 1
+            continue
         if pose == "icon":
             prep(os.path.join(body_dir, f), os.path.join(out_dir, f), ICON_PX, ICON_PX, margin=2)
         elif is_aligned_pose(pose):
@@ -226,7 +247,8 @@ def prep_species(name, body_dir, objects_dir, out_root):
         else:
             prep(os.path.join(body_dir, f), os.path.join(out_dir, f), bw, bh, margin=BODY_MARGIN)
         n += 1
-    prep_body_batch(aligned, out_dir, bw, bh, BODY_MARGIN)
+    if aligned:
+        prep_body_batch(aligned, out_dir, bw, bh, BODY_MARGIN)
     if os.path.isdir(objects_dir):
         for f in sorted(os.listdir(objects_dir)):
             if not f.endswith(".png"):
@@ -234,7 +256,10 @@ def prep_species(name, body_dir, objects_dir, out_root):
             size = object_px(f[:-4])
             prep(os.path.join(objects_dir, f), os.path.join(out_dir, f), size, size, margin=2)
             n += 1
-    print(f"  {name}: {n} sprites -> {out_dir}")
+    note = ""
+    if parts:
+        note = f"  (parts animal: poses skipped{f', {dropped} stale removed' if dropped else ''})"
+    print(f"  {name}: {n} sprites -> {out_dir}{note}")
 
 
 def report_budget(out_root):

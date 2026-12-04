@@ -23,11 +23,11 @@ Each numbered group is one story: one commit, verified before the next starts. V
   Verify: the panda behaves the same in `bun run sim` and on the device, and `bun native` passes.
   (2026-12-04: sim shots byte-identical and `bun native` passes; the device check is pending.)
 - [x] 1.3 Add `[[prop]]` support (food, ball, dreamN), generating `src/art/<sp>_props.{c,h}`. It is not wired into the firmware yet. Verify: `bun run cutparts panda` writes the panda props and prints their sizes (food ~4.8 KB, ball ~19.2 KB, dreams ~12.3 KB each).
-- [ ] 1.4 Interim partition (design D5):
+- [x] 1.4 Interim partition (design D5):
   - `board_build.partitions = huge_app.csv`;
   - `tools/prep_sprite.py` `FS_BUDGET = 0xE0000`, skipping pose PNGs for species that have a `tools/parts/<sp>.toml` (props kept).
 
-  Not done yet (2026-12-04 overnight): it needs `platformio.ini` and a board flash, which the group-1 agent was not allowed to touch. Land the partition line, the `prep_sprite.py` change and the flash together.
+  (2026-12-04: the partition line and the `prep_sprite.py` change landed with groups 2–6; the picker `icon.png` is kept too, and stale poses in `data/<sp>/` are deleted. Panda-only prep: FS 622,797 B = 67.9% of 0xE0000; app 1,624,221 B = 51.6% of 3 MB.) _(sim/compile-verified; on-device check pending after merge)_
 
   Note every animal's meters, then `bun prep && bun flash`. Verify:
   - `bun prep`'s FS total is under budget, and `bun compile`'s app is ≤ 90% of 3 MB;
@@ -38,7 +38,7 @@ Each numbered group is one story: one commit, verified before the next starts. V
   - `git mv img/groundhog/kick.png img/groundhog/kick1.png`.
 
   Verify: `.venv/bin/python -c` reports duck `kick2.png` with a transparent fraction > 0.3, and `bun native` passes.
-- [ ] 1.6 Document the new config keys (`split`, `appendage`, `sick`, `sources`, `[[prop]]`, `leanPx`) in `docs/development-guide.md`. Verify: each key in the doc is used by at least one `tools/parts/*.toml` by the end of group 6. Re-check in 6.2. Also document the interim partition and the prep skip rule. (2026-12-04: the config keys are documented; the partition and prep-skip paragraph waits for 1.4.)
+- [ ] 1.6 Document the new config keys (`split`, `appendage`, `sick`, `sources`, `[[prop]]`, `leanPx`) in `docs/development-guide.md`. Verify: each key in the doc is used by at least one `tools/parts/*.toml` by the end of group 6. Re-check in 6.2. Also document the interim partition and the prep skip rule. (2026-12-04: the config keys are documented; the partition and prep-skip paragraphs landed with 1.4; the "every key used" re-check is 6.2.)
 
 ## 2. Duck on the rig
 

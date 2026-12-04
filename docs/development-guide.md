@@ -26,7 +26,7 @@ One-time: `bun setup` creates `.venv/` and installs Pillow (Python 3.14 has no P
 | `bun run sim [-- args]` | `sh tools/sim/run.sh [args]` (build + run the [desktop simulator](#desktop-simulator)) |
 | `bun run sim:shots` | `sh tools/sim/shots.sh` (headless look-check PNGs → `tools/sim/shots/`) |
 
-- **Partitions:** `board_build.partitions = no_ota.csv` (stock table, OTA slot dropped): app 2 MB at `0x10000`, LittleFS `0x1E0000` (1.875 MB) at `0x210000`, NVS unchanged (saves survive). `tools/prep_sprite.py` `FS_BUDGET = 0x1E0000` must match. LittleFS moved, so the **first flash after the repartition must be `bun flash`** (firmware + FS). No OTA updates.
+- **Partitions (interim, openspec `parts-all-animals` D5):** `board_build.partitions = huge_app.csv` (stock table): app 3 MB at `0x10000`, LittleFS `0xE0000` (896 KB) at `0x310000`, NVS unchanged at `0x9000`/`0x5000` (saves survive). `tools/prep_sprite.py` `FS_BUDGET = 0xE0000` must match. It replaced `no_ota.csv` (2 MB app, 1.875 MB FS) because the part sets of all six animals don't fit a 2 MB app. LittleFS moved, so the **first flash after the switch must be `bun flash`** (firmware + FS). Once the sprite path is removed (group 7), the table becomes `max_app_4MB.csv` (3.875 MB app, no FS) with a single `bun upload`. No OTA updates.
 - **Optimization:** built `-O2` (`build_unflags = -Os`) — LVGL's software renderer is ~25% faster than at Arduino's `-Os`.
 - **`bun upload`** for code-only changes; **`bun flash`** (or `bun uploadfs`) whenever `data/` sprites changed. After `uploadfs`, the firmware reads each PNG from flash on draw.
 - Port "busy or doesn't exist" ≈ board unplugged or a serial monitor holding it.
@@ -142,7 +142,8 @@ img/<species>/icon.png       picker icon  -> data/<species>/icon.png      (64x64
 - auto-discovers species + poses (no hardcoded pose list; single-frame blink is fine),
 - **aligns** a species' idle/emotion frames to a common bbox so the body doesn't jump between poses (kick/dead framed individually),
 - despeckles stray edge pixels, sizes by asset type,
-- reports the LittleFS budget and **exits non-zero if over** (so `uploadfs` can't silently truncate).
+- reports the LittleFS budget and **exits non-zero if over** (so `uploadfs` can't silently truncate),
+- **skips the body poses of parts animals**: a species with a cut config `tools/parts/<species>.toml` is drawn from parts compiled into the firmware, so its poses are not written to `data/` (stale ones from an earlier run are deleted). Its props (`objects/`: food, `beach_ball`, `dreamN`) and `icon.png` are still written: they load from LittleFS until the sprite path is removed.
 
 Then `bun uploadfs`. Magenta must never appear inside a silhouette (it's the transparency key; `render/sprite.cpp` reads the first decoded pixel as the key and writes alpha 0 for it into an RGB565A8 buffer — after that nothing knows about magenta).
 
