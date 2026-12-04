@@ -43,9 +43,11 @@ void playDaydream(uint32_t now_ms);
 // ears_down, tail_left); unknown names are ignored, like on the board.
 void playIdle(const char* name);
 
-// The picker round-trip: something else scribbles over the arena (the picker
-// borrows the pose buffer for its icons), then the rig re-copies its parts.
+// A re-attach after something scribbled over the arena: the rig re-copies its
+// parts. (The picker no longer touches the arena; this stays as an arena check.)
 void pickerRoundTrip();
+// The picker's tile grid with every species' face from its parts (--faces).
+void showFaces();
 // A species swap away and back: detach (a sprite species takes over and
 // scribbles the pose buffer), then attach the part set again.
 void swapRoundTrip();

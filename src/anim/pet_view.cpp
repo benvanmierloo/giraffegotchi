@@ -11,10 +11,10 @@
 namespace {
 
 PetRig     s_rig;
-SpriteBuf* s_pose    = nullptr;
-lv_obj_t*  s_petImg  = nullptr;
+uint8_t*   s_arena   = nullptr;  // the parts arena (allocated first at boot, never freed)
+size_t     s_arenaCap = 0;
 bool       s_visible = true;
-bool       s_rigOn   = false;    // the active species is drawn by the rig
+bool       s_rigOn   = false;    // a part set is attached (every species has one)
 RigInput   s_lastIn;               // last frame's input (re-placing the parts after an attach)
 // This frame's animation cues (lookAt / mouthCue), cleared after each tick.
 uint8_t    s_lookPrio = 0;
@@ -28,21 +28,16 @@ uint32_t   s_anchorNext = 0;      // next [rig] head anchor line
 
 const PartSet* activeParts() { return activeSpecies().parts; }
 
-// One rule for what shows: the sprite image iff visible && !rig; the rig iff
-// visible && rig (the rig's own container is shown only while attached).
-void applyVisibility() {
-  if (s_petImg) lv_obj_set_hidden(s_petImg, !(s_visible && !s_rigOn));
-  s_rig.setVisible(s_visible);
-}
+// The rig shows iff visible (its own container is shown only while attached).
+void applyVisibility() { s_rig.setVisible(s_visible); }
 
 void attachRig() {
   const uint32_t t0 = micros();
-  s_rig.attach(activeParts(), s_pose ? s_pose->data : nullptr, s_pose ? s_pose->cap : 0);
+  s_rig.attach(activeParts(), s_arena, s_arenaCap);
   Serial.printf("[rig] %s attached: %u B of parts in the %u B arena (%u us)\n", activeSpecies().name,
-                (unsigned)s_rig.arenaBytes(), (unsigned)(s_pose ? s_pose->cap : 0),
-                (unsigned)(micros() - t0));
-  // attach() hides every slot; place them again at once. closePicker() runs
-  // from inside lv_timer_handler(), which may render before the next tick().
+                (unsigned)s_rig.arenaBytes(), (unsigned)s_arenaCap, (unsigned)(micros() - t0));
+  // attach() hides every slot; place them again at once (a swap from the picker
+  // runs inside lv_timer_handler(), which may render before the next tick()).
   s_lastIn.now_ms = millis();
   s_rig.update(s_lastIn);
 }
@@ -51,67 +46,49 @@ void attachRig() {
 
 namespace pet_view {
 
-void begin(lv_obj_t* parent, SpriteBuf* pose, lv_obj_t* petImg) {
-  s_pose = pose;
-  s_petImg = petImg;
+void begin(lv_obj_t* parent, uint8_t* arena, size_t cap) {
+  s_arena = arena;
+  s_arenaCap = arena ? cap : 0;
   s_rig.create(parent);
 }
 
 void onSpeciesChanged() {
   const Species& sp = activeSpecies();
-  if (s_petImg) lv_obj_set_pos(s_petImg, sp.geom.x, sp.geom.y);
   s_rigOn = sp.parts != nullptr;
   if (s_rigOn) {
-    // Feet where the whole-pose sprite's feet stood (design D9; the part set
+    // Feet where the species' art stands them (design D9; the part set
     // measures them inside the geom box, -1 = bottom-centre).
     const int fx = sp.parts->boxFeetX >= 0 ? sp.parts->boxFeetX : sp.geom.w / 2;
     const int fy = sp.parts->boxFeetY >= 0 ? sp.parts->boxFeetY : sp.geom.h;
     s_rig.setFeet(sp.geom.x + fx, sp.geom.y + fy);
     attachRig();
   } else {
-    s_rig.detach();   // before any decode: the slots must stop pointing into the arena
+    s_rig.detach();   // a species without parts (never shipped) draws nothing
   }
   s_rig.setBody(-1);   // a kick cut short by the swap leaves no kick body behind
   applyVisibility();
 }
 
 void showEmotion(Emotion e) {
-  if (s_rigOn) {   // the expression for `e` from the parts it has; never a decode
-    // Like a sprite decode, the emotion replaces whatever showed before: the
-    // standing body (a kick cut short) and no idle overlay (setExpression).
-    s_rig.setBody(-1);
-    s_rig.setExpression(expressionFor(e, s_rig.roles()));
-    return;
-  }
-  if (s_pose) sprite::decodeEmotion(*s_pose, e);
+  if (!s_rigOn) return;
+  // The expression for `e` from the parts it has. It replaces whatever showed
+  // before: the standing body (a kick cut short) and no idle overlay.
+  s_rig.setBody(-1);
+  s_rig.setExpression(expressionFor(e, s_rig.roles()));
 }
 
 void showIdleFrame(const char* pose) {
-  if (s_rigOn) {   // idle looks + tics as motions of the parts (design D7)
+  if (!s_rigOn) return;   // idle looks + tics as motions of the parts (design D7)
 #ifdef DEBUG_KEYS
-    Serial.printf("[rig] idle %s\n", pose ? pose : "?");
+  Serial.printf("[rig] idle %s\n", pose ? pose : "?");
 #endif
-    s_rig.playIdle(pose);
-    return;
-  }
-  if (s_pose) sprite::decodePose(*s_pose, pose);
+  s_rig.playIdle(pose);
 }
 
 void showSpecial(Special s, Emotion e) {
-  if (s_rigOn) {   // the kick bodies in the body slot; the head stays rig-driven
-    if (s == Special::None) showEmotion(e);
-    else s_rig.setBody(s == Special::Kick2 ? R_BODY_KICK2 : R_BODY_KICK1);
-    return;
-  }
-  if (!s_pose) return;
-  if (s == Special::Kick2)      sprite::decodePose(*s_pose, "kick2");   // a failed decode logs [png]
-  else if (s == Special::Kick1) sprite::decodePose(*s_pose, "kick1");
-  else                          sprite::decodeEmotion(*s_pose, e);
-}
-
-void restoreAfterArena() {
-  if (s_rigOn) attachRig();             // re-copy the RAM-tier parts
-  else if (s_pose) sprite::reload(*s_pose);
+  if (!s_rigOn) return;   // the kick bodies in the body slot; the head stays rig-driven
+  if (s == Special::None) showEmotion(e);
+  else s_rig.setBody(s == Special::Kick2 ? R_BODY_KICK2 : R_BODY_KICK1);
 }
 
 void setVisible(bool visible) {
@@ -125,7 +102,7 @@ SpeciesAnchors anchors() {
   const Species& sp = activeSpecies();
   RigAnchors r;
   if (!s_rigOn || !s_rig.anchors(r)) return sp.anchors;
-  // Derived from the live head (offsets match the sprite-era layout: the food
+  // Derived from the live head (offsets match the old fixed layout: the food
   // drops from just below the head top, the Z's rise from beside the head and
   // clear of any sleep gear, the daydream bubble sits up-right of the head).
   SpeciesAnchors a;
@@ -247,13 +224,13 @@ void debugStats(uint32_t now) {
     int x = 0, y = 0, hw = 0;
     const bool ok = petHeadAnchor(x, y, hw);
     if (ok) Serial.printf("[rig] head anchor: 1 x=%d y=%d halfW=%d\n", x, y, hw);
-    else    Serial.printf("[rig] head anchor: 0 (%s)\n", !s_rigOn ? "sprite species" : "hidden");
+    else    Serial.printf("[rig] head anchor: 0 (%s)\n", !s_rigOn ? "no parts" : "hidden");
     s_anchorNext = now + (s_rigOn && s_rig.tweening() ? 100 : 1000);
   }
   if (now - s_statT0 < 3000) return;
   Serial.printf("[rig] %s %s: %u frames, %.1f ms avg, %.1f ms max (pet parts %.1f avg, %.1f max), "
                 "free=%u largest8bit=%u\n",
-                activeSpecies().name, s_rigOn ? "rig" : "sprite", (unsigned)s_frames,
+                activeSpecies().name, s_rigOn ? "rig" : "none", (unsigned)s_frames,
                 s_frames ? s_sumUs / 1000.f / s_frames : 0.f, s_maxUs / 1000.f,
                 s_frames ? s_rigSumUs / 1000.f / s_frames : 0.f, s_rigMaxUs / 1000.f,
                 (unsigned)ESP.getFreeHeap(), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));

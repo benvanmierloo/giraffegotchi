@@ -15,7 +15,7 @@
 //                 [--baby] [--away] [--night] [--blink 0|1|2] [--mouth 0|1]
 //                 [--frames N] [--toggle-at F] [--scale S] [--aa 0|1]
 //                 [--in-ram 0|1] [--picker-at F] [--swap-at F] [--bench]
-//                 [--play eat|kick|dream] [--idle POSE]   (frame f is at (f+1)*33 ms)
+//                 [--play eat|kick|dream] [--idle POSE] [--faces]   (frame f is at (f+1)*33 ms)
 //   bun run sim -- --list-emotions | --list-species
 //   --species NAME also works interactively (default: panda).
 // Exit status: 0 ok, 1 attach / PNG write failed, 2 bad arguments.
@@ -146,7 +146,7 @@ static int usage(const char* bad) {
 int main(int argc, char** argv) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   const char* shot = nullptr;
-  bool inRam = true, baby = false, bench = false, away = false, night = false, press = false;
+  bool inRam = true, baby = false, bench = false, away = false, night = false, press = false, faces = false;
   int frames = 60, scale = 3, zoom = 3, toggleAt = -1, pickerAt = -1, swapAt = -1, emotion = 0;
   int ptrX = -1, ptrY = -1;
   const char* play = nullptr;
@@ -202,6 +202,7 @@ int main(int argc, char** argv) {
         return usage(play ? play : a);
     }
     else if (!strcmp(a, "--idle")) { if (!(idle = next())) return usage(a); }
+    else if (!strcmp(a, "--faces")) faces = true;   // the picker's tile grid over the scene
     else return usage(a);
   }
 
@@ -233,6 +234,7 @@ int main(int argc, char** argv) {
     else app::playDaydream(0);
   }
   if (idle) app::playIdle(idle);
+  if (faces) app::showFaces();
 
   if (shot) {
     double renderNs = 0;

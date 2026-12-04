@@ -38,6 +38,7 @@ q --shot "$OUT/baby_left.png"     --frames 40 --baby --pointer 10,150
 q --shot "$OUT/tween_mid.png"     --frames 30 --toggle-at 20
 q --shot "$OUT/away.png"          --frames 40 --away
 q --shot "$OUT/picker_return.png" --frames 40 --picker-at 20
+q --shot "$OUT/picker_faces.png"  --frames 2 --faces                         # every species' face tile
 q --shot "$OUT/swap_return.png"   --frames 40 --swap-at 20
 q --shot "$OUT/night.png"         --frames 40 --night
 q --shot "$OUT/sad_left.png"      --frames 40 --emotion sad --pointer 10,90       # fixed eyes stay, head leans

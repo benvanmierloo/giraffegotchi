@@ -2,27 +2,22 @@
 #include <stdint.h>
 #include <lvgl.h>
 #include "../pet.h"              // Emotion
-#include "../render/sprite.h"    // SpriteBuf (the pose buffer)
+#include <stddef.h>
 #include "../species/species.h"  // SpeciesAnchors
 
-// The ONE seam between the pose writers and whichever drawing path the active
-// species uses (openspec pet-parts-rig, design D5). It branches once on
-// activeSpecies().parts:
-//   - sprite species (parts == nullptr): exactly the old sprite::decode* calls
-//     into the pose buffer shown by the pet lv_image;
-//   - parts species: the pet rig (src/rig/), which borrows the pose buffer as
-//     its parts arena (design D4). No pose PNG is ever decoded for it: any
-//     sprite decode would scribble over the arena.
-// Nothing outside this module calls sprite::decode* for the pet pose.
+// The ONE seam between the pose writers and the pet rig (src/rig/; openspec
+// pet-parts-rig D5, parts-all-animals D4). Every species is a parts animal: the
+// rig copies its everyday parts into the parts arena (one block allocated first
+// at boot, never reallocated) and draws the rest from flash.
 namespace pet_view {
 
-// Build the rig objects (once, at boot) under `parent`, right after `petImg`
-// (z-order: scene < pet < foreground). `pose` is the pose buffer / parts arena.
-void begin(lv_obj_t* parent, SpriteBuf* pose, lv_obj_t* petImg);
+// Build the rig objects (once, at boot) under `parent` (z-order: scene < pet <
+// foreground). `arena` (cap bytes) is the parts arena.
+void begin(lv_obj_t* parent, uint8_t* arena, size_t cap);
 
 // The active species changed (and at boot): place the pet, attach the rig and
-// copy the arena (parts species) or detach it and show the sprite image. The
-// pose content follows from the next showEmotion().
+// copy its everyday parts into the arena. The expression follows from the next
+// showEmotion().
 void onSpeciesChanged();
 
 // Pose writers (exactly one per frame; the Engine / main keep the priority).
@@ -31,22 +26,19 @@ void showIdleFrame(const char* pose);     // idle rotation frame / tic frame
 enum class Special : uint8_t { None, Kick1, Kick2 };
 void showSpecial(Special s, Emotion e);   // kick bodies; None = back to emotion `e`
 
-// Someone else used the pose buffer (the picker's icons): restore it.
-void restoreAfterArena();
-
 // Away (school / grandma): the pet is not drawn at all. Keeps expression,
 // proportions and position.
 void setVisible(bool visible);
 bool visible();
 
-// Where the animations attach (design D9): for a rig species, derived every
-// frame from the live head / mouth (they track breathing, lean, proportions);
-// for a sprite species, the descriptor's fixed anchors, unchanged.
+// Where the animations attach (design D9): derived every frame from the live
+// head / mouth (they track breathing, lean, proportions); the descriptor's
+// fixed anchors while the rig is hidden or not placed yet.
 SpeciesAnchors anchors();
 
 // Per-frame animation cues (design D7), cleared after each tick(). The finger
 // keeps priority over any look target; of several targets the highest `prio`
-// wins. Ignored by sprite species.
+// wins.
 enum : uint8_t { LOOK_DREAM = 1, LOOK_PROP = 2 };
 void lookAt(int x, int y, uint8_t prio);   // watch this point with the open pupils
 enum class Mouth : uint8_t { Auto, Open, Closed };
@@ -55,7 +47,7 @@ void mouthCue(Mouth m);
 // Every frame, before lv_timer_handler(): breathing, blink, gaze (rig only).
 void tick(uint32_t now, bool touchDown, int tx, int ty);
 
-bool onRig();   // is the active species drawn by the rig?
+bool onRig();   // is a part set attached? (always, for a shipped species)
 
 #ifdef DEBUG_KEYS
 // Dev preset (design D10): toggle the spike's baby proportions (600 ms tween).

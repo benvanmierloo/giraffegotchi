@@ -1,5 +1,5 @@
 #include "engine.h"
-#include "pet_view.h"          // the one pose-write seam (sprite decode or the rig)
+#include "pet_view.h"          // the one pose-write seam (the rig)
 #include "../ui.h"                 // art primitives + geometry accessors
 #include "../species/registry.h"   // activeSpecies() — specs + anchors from the descriptor
 #include <math.h>
@@ -15,7 +15,7 @@ void Engine::start(uint32_t now) {
 bool Engine::setPose(Emotion e) {
   if (e == emotion_ && loaded_) return false;   // unchanged floor — leave the pet as is
   emotion_ = e;
-  pet_view::showEmotion(e);                     // sprite: emotion -> pose -> descriptor folder; rig: expression
+  pet_view::showEmotion(e);                     // the rig's expression for e
   loaded_ = true;
   return true;
 }
@@ -72,23 +72,16 @@ void Engine::tickIdle(uint32_t now) {
 // ---------------------------------------------------------------- foreground pool
 namespace {
 
-const int      FOOD_R = 13;
 const uint32_t SLEEP_CYCLE_MS = 2400;
 const uint32_t SLEEP_STEP_MS = 100;
 const int      SLEEP_ZS = 3;
-const int      DREAM_OBJ = 64;     // dream-object size (px) == prep_sprite DREAM_PX
+const int      DREAM_OBJ = 64;     // dream-object size (px), the cut tool's [[prop]] dreamN size
 const int      BUBBLES = 4;
 
-// Food: the active species' sprite, decoded once per FoodItem*. Keyed on the
-// POINTER, not the sprite name: two species can both name it "food" (identical
-// literals pool to one pointer), so keying on the name showed the previous
-// species' food after a swap.
-SpriteBuf       s_food;
-const FoodItem* s_foodItem = nullptr;
-bool            s_foodOk   = false;
-
-lv_obj_t* s_foodImg;
-lv_obj_t* s_apple;     int s_appleR = 0;          // drawn apple (species with no food sprite)
+// Food: the active species' const image, drawn straight from flash (no buffer,
+// no decode). s_foodSrc is what the lv_image currently shows.
+lv_obj_t*   s_foodImg;
+const void* s_foodSrc = nullptr;
 lv_obj_t* s_glass;     int s_glassFill = -1;
 // The sleep Z's share ONE object spanning their path: a frame where any Z moved
 // invalidates one small area instead of up to six (old + new per Z). Measured on
@@ -98,9 +91,7 @@ lv_obj_t* s_dream;     lv_obj_t* s_dreamImg;
 lv_obj_t* s_fly;       bool s_flyFlap = false;
 lv_obj_t* s_bub[BUBBLES]; int s_bubKind[BUBBLES] = {0};   // r (3/4) or -3 (pop sparkle)
 
-SpriteBuf      s_dreamBuf;                        // borrows the scratch buffer (setDreamScratch); never owns
-const Species* s_dreamSp   = nullptr;
-int            s_dreamIcon = -1;
+const void* s_dreamSrc = nullptr;   // the wish object the bubble shows (const image in flash)
 
 lv_area_t coords(lv_event_t* e) {
   lv_area_t a;
@@ -108,10 +99,9 @@ lv_area_t coords(lv_event_t* e) {
   return a;
 }
 
-// Object boxes: apple 32x36 anchored (+16,+20); glass 18x24 centred; Z 16x22
+// Object boxes: glass 18x24 centred; Z 16x22
 // top-left; dream cloud 110x92 anchored (+56,+35); butterfly 31x20 (+15,+9);
 // bubble 9x9 centred.
-void appleDraw(lv_event_t* e) { DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e); drawApple(dc, a.x1 + 16, a.y1 + 20, s_appleR); }
 void glassDraw(lv_event_t* e) { DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e); drawDrink(dc, a.x1 + 9, a.y1 + 12, s_glassFill); }
 void zDraw(lv_event_t* e) {
   DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e);
@@ -139,22 +129,11 @@ void moveTo(lv_obj_t* o, int x, int y) {
   if (lv_obj_get_x(o) != x || lv_obj_get_y(o) != y) lv_obj_set_pos(o, x, y);
 }
 
-void ensureFood() {
-  const FoodItem* food = activeSpecies().food;
-  if (food == s_foodItem) return;
-  s_foodItem = food;
-  s_foodOk = false;
-  sprite::release(s_food);
-  if (!food) return;
-  // A missing food sprite safely no-ops: decode fails -> buffer freed -> nothing shown.
-  if (sprite::alloc(s_food, food->w, food->h) && sprite::decodePose(s_food, food->sprite)) s_foodOk = true;
-  else sprite::release(s_food);
-}
-
-void releaseDream() {   // the buffer is borrowed: unbind + forget, never free
-  if (s_dreamImg) lv_image_set_src(s_dreamImg, nullptr);
-  s_dreamBuf.path[0] = 0;
-  s_dreamSp = nullptr; s_dreamIcon = -1;
+// Point an lv_image at a const image (or nothing) only when it changes.
+void setSrc(lv_obj_t* img, const void*& cur, const void* src) {
+  if (src == cur) return;
+  cur = src;
+  lv_image_set_src(img, src);
 }
 
 }  // namespace
@@ -163,16 +142,13 @@ namespace anim {
 
 void buildForeground(lv_obj_t* parent) {
   s_foodImg = lv_image_create(parent);
-  s_food.img = s_foodImg;
   draw::show(s_foodImg, false);
-  s_apple = draw::obj(parent, 0, 0, 32, 36, appleDraw);  draw::show(s_apple, false);
   s_glass = draw::obj(parent, 0, 0, 18, 24, glassDraw);  draw::show(s_glass, false);
   s_zBox = draw::obj(parent, 0, 0, 16, 22, zDraw);
   draw::show(s_zBox, false);
   s_dream = draw::obj(parent, 0, 0, 110, 92, dreamDraw);
   s_dreamImg = lv_image_create(s_dream);
   lv_obj_set_pos(s_dreamImg, 56 - DREAM_OBJ / 2, 35 - DREAM_OBJ / 2);
-  s_dreamBuf.img = s_dreamImg;
   draw::show(s_dream, false);
   s_fly = draw::obj(parent, 0, 0, 31, 20, flyDraw);  draw::show(s_fly, false);
   for (int i = 0; i < BUBBLES; i++) {
@@ -210,25 +186,15 @@ void showEat(bool active, uint32_t t, Consume kind) {
   }
   draw::show(s_glass, water);
 
-  // Food: the species' own sprite; the drawn apple only for a species with no FoodItem.
-  bool showSprite = false, showApple = false;
-  if (food) {
-    ensureFood();
-    if (activeSpecies().food) {
-      if (s_foodOk) {
-        moveTo(s_foodImg, mx - s_food.dsc.header.w / 2, y - s_food.dsc.header.h / 2);
-        showSprite = true;
-      }
-    } else {
-      int r = step < 0 ? FOOD_R : FOOD_R - step * (FOOD_R / EAT_BITES + 1);
-      if (r < 2) r = 2;
-      moveTo(s_apple, mx - 16, y - 20);
-      if (r != s_appleR) { s_appleR = r; lv_obj_invalidate(s_apple); }
-      showApple = true;
-    }
+  // Food: the species' own image from flash. No food art (img null) draws
+  // nothing; the eat animation still runs (no borrowed or drawn fallback).
+  const FoodItem* fi = activeSpecies().food;
+  const bool showFood = food && fi && fi->img;
+  if (showFood) {
+    setSrc(s_foodImg, s_foodSrc, fi->img);
+    moveTo(s_foodImg, mx - fi->w / 2, y - fi->h / 2);
   }
-  draw::show(s_foodImg, showSprite);
-  draw::show(s_apple, showApple);
+  draw::show(s_foodImg, showFood);
 }
 
 void showSleepZ(bool active, uint32_t sinceStart) {
@@ -261,38 +227,21 @@ void showSleepZ(bool active, uint32_t sinceStart) {
   draw::show(s_zBox, active);
 }
 
-void setDreamScratch(uint8_t* data, size_t cap) {
-  s_dreamBuf.data = data;
-  s_dreamBuf.cap  = data ? cap : 0;
-}
-
-// The wish object is decoded into a BORROWED scratch buffer (the kick ball's —
-// a daydream never overlaps a kick), so a daydream allocates nothing: a 12 KB
-// malloc per bubble fragmented the heap until LVGL's draw-time mallocs failed.
+// The wish object draws straight from flash (a const image the cut tool built),
+// so a daydream allocates and decodes nothing.
 bool showDaydream(bool show, int icon) {
   const Species& sp = activeSpecies();
-  if (!show || sp.dreamN == 0) {
+  const void* obj = show && sp.dreams && icon >= 0 && icon < sp.dreamN ? sp.dreams[icon] : nullptr;
+  if (!obj) {   // hidden, or no art -> no bubble
     draw::show(s_dream, false);
-    if (s_dreamIcon >= 0 || s_dreamSp) releaseDream();
     return false;
   }
-  if (s_dreamSp != &sp || s_dreamIcon != icon) {   // (re)decode on a new (species, icon)
-    releaseDream();
-    s_dreamSp = &sp; s_dreamIcon = icon;
-    char pose[24];
-    snprintf(pose, sizeof(pose), "dream%d", icon + 1);   // prep flattens objects/ -> <folder>/dreamN.png
-    s_dreamBuf.img = nullptr;                      // decode, then bind (the image may show another dsc)
-    if (s_dreamBuf.data && sprite::decodePose(s_dreamBuf, pose)) sprite::bind(s_dreamBuf, s_dreamImg);
-    else s_dreamBuf.path[0] = 0;                   // no art -> no bubble (and don't retry every frame)
-  }
-  const bool ok = s_dreamBuf.path[0] != 0;
-  if (ok) {
-    const SpeciesAnchors a = pet_view::anchors();   // up-right of the live head
-    moveTo(s_dream, a.dreamCx - 56, a.dreamCy - 35);
-    pet_view::lookAt(a.dreamCx, a.dreamCy, pet_view::LOOK_DREAM);   // glance at the bubble
-  }
-  draw::show(s_dream, ok);
-  return ok;
+  setSrc(s_dreamImg, s_dreamSrc, obj);
+  const SpeciesAnchors a = pet_view::anchors();   // up-right of the live head
+  moveTo(s_dream, a.dreamCx - 56, a.dreamCy - 35);
+  pet_view::lookAt(a.dreamCx, a.dreamCy, pet_view::LOOK_DREAM);   // glance at the bubble
+  draw::show(s_dream, true);
+  return true;
 }
 
 void showButterfly(bool active, uint32_t t, uint32_t period) {
@@ -339,7 +288,6 @@ void onSpeciesChanged() {
   showDaydream(false, 0);
   showButterfly(false, 0, 1);
   showBubbles(false, 0);
-  // The food cache is keyed on the FoodItem*; it re-decodes on the next FEED.
 }
 
 }  // namespace anim

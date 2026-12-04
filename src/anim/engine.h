@@ -3,14 +3,13 @@
 #include <lvgl.h>
 #include "../pet.h"               // Emotion
 #include "../species/species.h"   // AnimSpec / AnimSet (played from the active descriptor)
-#include "../render/sprite.h"     // SpriteBuf (the pose buffer)
 
 // --- Foreground animation state (owned by orchestration; the engine shows it) ---
-// Foreground effects are LVGL objects created AFTER the pet image, so they sit in
+// Foreground effects are LVGL objects created AFTER the pet rig, so they sit in
 // front of it and cross the pet's area with no split code. They never touch the
-// pose buffer (AD-5). Anchors (mouth / sleep-Z / daydream) come from
-// pet_view::anchors(): the rig's live head and mouth for a parts species, the
-// descriptor's fixed anchors otherwise. The animations also tell pet_view what
+// pet's parts (AD-5). Anchors (mouth / sleep-Z / daydream) come from
+// pet_view::anchors(): the rig's live head and mouth (the descriptor's fixed
+// anchors while the rig is not placed). The animations also tell pet_view what
 // the pet should watch (lookAt) and when to chomp (mouthCue).
 enum class Consume : uint8_t { Apple, Water };
 
@@ -29,21 +28,18 @@ void buildForeground(lv_obj_t* parent);
 
 // Per-frame: position / show / hide each effect from its state. `active=false`
 // hides it. Each is a pure function of (active, elapsed time) + the descriptor.
-void showEat(bool active, uint32_t t, Consume kind);      // food sprite / apple / glass at the mouth
+void showEat(bool active, uint32_t t, Consume kind);      // the species' food image / the glass at the mouth
 void showSleepZ(bool active, uint32_t sinceStart);        // rising Z's beside the head
 bool showDaydream(bool show, int icon);                   // thought bubble; false if no art (nothing shown)
 void showButterfly(bool active, uint32_t t, uint32_t period);
 void showBubbles(bool active, uint32_t t);
-void onSpeciesChanged();                                  // hide everything, drop per-species caches
-// The daydream object decodes into this borrowed buffer (>= 64x64 RGB565A8);
-// the owner must expect it overwritten whenever a daydream shows.
-void setDreamScratch(uint8_t* data, size_t cap);
+void onSpeciesChanged();                                  // hide everything
 }
 
 // The data-driven animation engine (AD-12). Species-agnostic: it plays the
 // AnimSpecs of the active descriptor and resolves the single pose writer per
 // frame by priority (kick > tic > emotion, AD-5). Every pose write goes through
-// anim/pet_view (sprite decode or the pet rig, by the active species).
+// anim/pet_view (the pet rig).
 namespace anim {
 
 class Engine {

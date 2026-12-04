@@ -7,6 +7,7 @@
 #include <lvgl.h>
 
 #include "pet.h"                 // Emotion (pure header, no hardware)
+#include "rig/face_icon.h"       // the picker tiles' faces (firmware: openPicker)
 // CMakeLists.txt defines SIM_HAVE_<SPECIES> for every src/art/<species>_parts.c
 // it found, so a species shows up here as soon as it has been cut.
 #ifdef SIM_HAVE_PANDA
@@ -241,10 +242,35 @@ void setNight(bool night) {
 bool night() { return s_night; }
 
 void pickerRoundTrip() {
-  memset(s_arena, 0xA5, sizeof(s_arena));   // the picker's icons overwrite the pose buffer
+  // The picker no longer borrows the arena (its faces draw from flash), but a
+  // re-attach after a scribble must still bring every part back.
+  memset(s_arena, 0xA5, sizeof(s_arena));
   s_rig.attach(s_rig.partSet(), s_rig.arenaBytes() ? s_arena : nullptr, ARENA_BYTES);
   printf("[sim] picker round-trip: arena scribbled + parts re-copied (%u B)\n",
          (unsigned)s_rig.arenaBytes());
+}
+
+// The firmware picker's tile grid (src/main.cpp buildPicker/pickerFill): a dark
+// panel, 4 columns of 72x80 tiles, each with the species' face (64 px box) and
+// its name. Every cut species, in the sim's order.
+void showFaces() {
+  const int32_t COLS = 4, TW = 72, TH = 80, GAP = 5, ICON = 64;
+  lv_obj_t* pk = rect(lv_layer_top(), 0, 0, SCR_W, SCR_H);
+  lv_obj_set_style_bg_color(pk, c565(0x2104), 0);
+  const int32_t rows = (SPECIES_COUNT + COLS - 1) / COLS;
+  const int32_t gx = (SCR_W - (COLS * TW + (COLS - 1) * GAP)) / 2;
+  const int32_t gy = (SCR_H - (rows * TH + (rows - 1) * GAP)) / 2;
+  for (int i = 0; i < SPECIES_COUNT; i++) {
+    lv_obj_t* t = rect(pk, gx + (i % COLS) * (TW + GAP), gy + (i / COLS) * (TH + GAP), TW, TH);
+    lv_obj_set_style_bg_color(t, c565(0x3186), 0);
+    lv_obj_set_style_radius(t, 8, 0);
+    if (lv_obj_t* f = buildFaceIcon(t, SPECIES[i].parts, ICON)) lv_obj_align(f, LV_ALIGN_TOP_MID, 0, 2);
+    lv_obj_t* l = lv_label_create(t);
+    lv_label_set_text(l, SPECIES[i].name);
+    lv_obj_set_style_text_color(l, lv_color_white(), 0);
+    lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -1);
+  }
+  printf("[sim] picker faces: %d tiles\n", SPECIES_COUNT);
 }
 
 void nextSpecies() {

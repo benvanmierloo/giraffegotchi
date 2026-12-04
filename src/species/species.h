@@ -2,15 +2,14 @@
 #include <stdint.h>
 
 // The Species descriptor: the single source of truth for everything animal-
-// specific (AD-11). Pure data — no Arduino/TFT/FS headers. The giraffe is the
-// reference entry (species/giraffe.cpp). Later epics READ this; Story 1.4 only
-// declares it, so nothing consumes it yet (behavior-neutral).
+// specific (AD-11). Pure data — no Arduino/TFT/LVGL headers. Every species is a
+// parts animal: its art (parts + props) is compiled in from src/art/.
 
-// On-screen sprite placement + world seams. The footprint is the box
-// (x, y, w, h); the compositing band covers it (BAND_H == h). horizonY is the
+// On-screen placement + world seams. The footprint is the box (x, y, w, h);
+// the rig stands the feet at the part set's boxFeet inside it. horizonY is the
 // sky/ground split for this species' world.
 struct SpeciesGeometry {
-  int w, h;        // pose-buffer / band dimensions
+  int w, h;        // footprint dimensions
   int x, y;        // top-left placement on the 320x240 screen
   int horizonY;    // sky/ground split
 };
@@ -25,10 +24,11 @@ struct SpeciesAnchors {
 };
 
 // --- Animation data model (AD-12) — pure data, played by the anim engine ---
-// An animation is data: a variable-length frame list (pose names resolved from
-// assetFolder), a per-frame cadence, a layer tag, and (for foreground anims) the
-// anchor it attaches to. Pose-layer anims write the pose buffer under the AD-5
-// priority; foreground-layer anims compose into the band and never touch it.
+// An animation is data: a variable-length frame list (pose names: idle looks
+// and tics the pet rig plays, see PetRig::playIdle), a per-frame cadence, a
+// layer tag, and (for foreground anims) the anchor it attaches to. Pose-layer
+// anims are the single pose writer under the AD-5 priority; foreground-layer
+// anims are separate objects and never touch the pet.
 enum class AnimLayer : uint8_t { Pose, Foreground };
 enum class AnchorRef : uint8_t { None, Mouth, SleepZ, Daydream };
 
@@ -52,12 +52,13 @@ struct AnimSet {
 // declares them, so they never leak into a data-only animal (FR10).
 enum Capability : uint16_t { CAP_NONE = 0, CAP_KITE = 1 << 0, CAP_KICK = 1 << 1 };
 
-// Optional per-species food (FR11). When a descriptor supplies one, the eat
-// animation draws this sprite at the mouth anchor; otherwise it falls back to the
-// drawn apple primitive. Drink/water is universal (the glass), never per-species.
+// Per-species food (FR11): a const image compiled into the firmware by the cut
+// tool (src/art/<species>_props.c, `<SP>_PROP_FOOD`), drawn straight from flash
+// at the mouth anchor. img == nullptr (no food art yet) draws nothing; there is
+// no borrowed or drawn fallback. Drink/water is universal (the glass).
 struct FoodItem {
-  const char* sprite;   // pose name in the species folder (decoded like other poses)
-  int w, h;             // sprite dimensions
+  const void* img;      // const lv_image_dsc_t* (species.h stays LVGL-free)
+  int w, h;             // image size, px
 };
 
 // --- Biome data (AD-15) — the world a species lives in ---
@@ -94,17 +95,16 @@ struct Biome {
 struct Species {
   const char* name;         // internal id + registry key (findSpecies); lowercase ("giraffe")
   const char* displayName;  // the pet's given name, shown in the picker ("george")
-  const char* assetFolder;  // LittleFS asset root; sprite paths resolve from it + pose name
   SpeciesGeometry geom;
   SpeciesAnchors  anchors;
   uint16_t        caps;     // OR of Capability flags — the signature moves this species has
 
-  // --- structure only (later epics populate these; not read yet, AD-11) ---
-  const AnimSet*  anims;    // Epic 2
-  const Biome*    biome;    // Epic 3
-  const FoodItem* food;     // Epic 2/5 (null => drawn apple)
-  const char*     icon;     // picker icon sprite name, 64x64 (null => name-only tile)
-  uint8_t         dreamN;   // daydream wish-objects in <folder>/objects/ (dream1..dreamN.png; 0 => no daydreams)
-  // Trailing on purpose: species that leave it out get nullptr (aggregate init).
-  const PartSet*  parts;    // non-null => drawn by the pet rig (src/rig/); null => whole-pose sprites
+  const AnimSet*  anims;
+  const Biome*    biome;
+  const FoodItem* food;     // its own food (img may be null: no food art yet, nothing drawn)
+  // Props compiled in by the cut tool (src/art/<species>_props.{c,h}); const
+  // lv_image_dsc_t* behind const void* so this header stays LVGL-free.
+  const void*     ball;     // kick ball, 80x80 (null => the kick plays without a ball)
+  const void* const* dreams; uint8_t dreamN;   // daydream wish objects, 64x64 (0 => no daydreams)
+  const PartSet*  parts;    // the generated part set: every species is drawn by the pet rig (src/rig/)
 };

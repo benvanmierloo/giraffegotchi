@@ -1,6 +1,5 @@
 #include <Arduino.h>
 #include <SPI.h>
-#include <LittleFS.h>
 #include <TFT_eSPI.h>
 #include <XPT2046_Touchscreen.h>
 #include <WiFi.h>
@@ -13,7 +12,7 @@
 #include "anim/engine.h"
 #include "anim/pet_view.h"
 #include "render/display.h"
-#include "render/sprite.h"
+#include "rig/face_icon.h"   // picker tiles: each species' face from its parts
 #include "core/care.h"
 #include "core/setup_rules.h"
 #include "care_config.h"
@@ -65,18 +64,25 @@ XPT2046_Touchscreen ts(XPT2046_CS, XPT2046_IRQ);
 Pet pet;
 anim::Engine engine;   // data-driven animation engine (owns the emotion-base pose floor, AD-5/AD-12)
 
-// The pose buffer: ONE RGB565A8 allocation sized for the largest species, made
-// first thing at boot (least fragmented heap) and never reallocated on a swap.
-// Sprite species: the pet lv_image shows it. Parts species: the pet rig borrows
-// it as its parts arena (pet-parts-rig D4). All pose writes go through pet_view.
-static SpriteBuf s_pose;
-static lv_obj_t* s_petImg = nullptr;
+// The parts arena: ONE block made first thing at boot (least fragmented heap)
+// and never reallocated. The pet rig copies the active species' everyday
+// (RAM-tier) parts into it on every attach; tools/cut_parts.py fails a species
+// whose RAM tier exceeds it. All pose writes go through pet_view.
+static const size_t ARENA_BYTES = 72000;
+static uint8_t*  s_arena = nullptr;
 static bool      s_wasHome = true;   // last frame's presence == Home (pet visible)
 
-static const int BALL_PX = 80;                      // beach-ball sprite size (fixed buffer, 19,200 B)
-static SpriteBuf s_ball;
-static lv_obj_t* s_ballImg = nullptr;
-static bool      s_ballOk = false;
+extern "C" void lv_image_cache_drop(const void* src);   // not in LVGL 9.6's public headers
+
+// The kick ball rotates every frame, so it draws from RAM: the active species'
+// const ball (src/art/<sp>_props.c) is copied into this fixed buffer when a kick
+// starts. Allocated once at boot; a kick never allocates.
+static const int    BALL_PX = 80;                       // ball image size (the cut tool's [[prop]] ball)
+static const size_t BALL_BYTES = BALL_PX * BALL_PX * 3; // RGB565A8: 19,200 B
+static uint8_t*       s_ballBuf = nullptr;
+static lv_image_dsc_t s_ballDsc = {};
+static lv_obj_t*      s_ballImg = nullptr;
+static bool           s_ballOk = false;
 
 uint32_t lastTick = 0;
 uint8_t  lastStats[4] = {255, 255, 255, 255};  // force first meter update
@@ -334,7 +340,7 @@ static void startPlay(uint32_t now) {
   play_.start  = now;
   play_.nbx = play_.nby = -999;
   s_kickPose = -1;
-  if (k == PLAY_KICK) reloadBall();   // a daydream may have borrowed the ball buffer
+  if (k == PLAY_KICK) reloadBall();   // the active species' ball into the RAM buffer
 }
 
 static void tickPlay(uint32_t now) {                  // expiry
@@ -493,19 +499,18 @@ static const uint32_t NAP_AFTER_MS = care::NO_CLOCK_NAP_MS;
 // --- runtime species swap (AD-13) ---
 static int s_pendingSwap = -1;   // latched swap request (registry index); applied atop loop()
 
-// The pose buffer is sized to the LARGEST species (RGB565A8, 3 B/px) — allocated
-// once so a swap never reallocates it.
-static void maxPose(int& w, int& h) {
-  size_t m = 0; w = h = 0;
-  for (int i = 0; i < speciesCount(); i++) {
-    const size_t n = (size_t)speciesAt(i).geom.w * speciesAt(i).geom.h;
-    if (n > m) { m = n; w = speciesAt(i).geom.w; h = speciesAt(i).geom.h; }
-  }
-}
-
-// (Re)load the beach-ball sprite for the ACTIVE species into the fixed ball buffer.
+// Copy the ACTIVE species' const ball into the fixed RAM buffer. No ball art
+// (or one that doesn't fit) -> no ball; the kick still plays.
 static void reloadBall() {
-  s_ballOk = s_ball.data && sprite::decodePose(s_ball, "beach_ball");
+  const lv_image_dsc_t* b = static_cast<const lv_image_dsc_t*>(activeSpecies().ball);
+  s_ballOk = s_ballBuf && b && b->data && b->data_size <= BALL_BYTES;
+  if (s_ballOk) {
+    lv_image_cache_drop(&s_ballDsc);   // the buffer is rewritten: drop LVGL's cache, re-set the src
+    memcpy(s_ballBuf, b->data, b->data_size);
+    s_ballDsc = *b;
+    s_ballDsc.data = s_ballBuf;
+    lv_image_set_src(s_ballImg, &s_ballDsc);
+  }
   Serial.printf("[ball] %s: %s\n", activeSpecies().name, s_ballOk ? "ok" : "none");
 }
 
@@ -524,12 +529,12 @@ static void applySpeciesSwap(int idx) {
   save::captureActive(pet);
   setActiveSpecies(idx);
 
-  // 3. the NEW animal's own care state, sprites and anim state
+  // 3. the NEW animal's own care state, parts and anim state
   save::loadActive(pet);
   anim::onSpeciesChanged();
   showBall(false); showKite(false, 0); tickClean(millis());
   s_ballOk = false;                   // reloaded for the new species when a kick starts
-  pet_view::onSpeciesChanged();       // place; attach the rig (parts) or show the sprite image
+  pet_view::onSpeciesChanged();       // place; attach the rig (copies the parts into the arena)
   engine.forcePose(shownEmotion());
   engine.enterIdle(millis());
   s_wasHome = pet.presence() == Presence::Home;   // an animal loaded at grandma's stays hidden
@@ -546,11 +551,11 @@ static void applySpeciesSwap(int idx) {
 }
 
 // --- animal picker (long-press BOOK) ---
-// A full-screen panel on lv_layer_top(): 4-column grid of tiles (icon + name),
-// back button. While it's up the scene is hidden, so the icons are decoded as
-// opaque RGB565 (key -> tile colour, 8 KB each) INTO THE POSE BUFFER as an arena
-// — the picker adds no heap. On close pet_view restores it (re-decode the pose,
-// or re-copy the rig's parts arena).
+// A full-screen panel on lv_layer_top(): 4-column grid of tiles (face + name),
+// back button. Each face is the species' head, ears/crest, pupils and smile
+// drawn straight from its part set in flash, scaled to fit (rig/face_icon): no
+// decode, no pixel buffer, and the parts arena is never touched. While it's up
+// the scene is hidden.
 static const uint32_t LONG_PRESS_MS = 800;   // BOOK held this long -> open the picker
 static const uint32_t BOOK_GRACE    = 160;   // bridge brief touch flicker at the panel edge
 static uint32_t s_pressStart   = 0;
@@ -560,20 +565,18 @@ static bool     s_longFired    = false;
 
 static const uint16_t PK_BG   = 0x2104;      // neutral dark panel
 static const uint16_t PK_TILE = 0x3186;      // tile fill
-static const int PK_COLS = 4, PK_PAGE = 8;   // 8 icons x 8 KB fit the 72 KB pose arena
+static const int PK_COLS = 4, PK_PAGE = 8;   // two rows of tiles per page; "more" pages beyond
 static const int PK_TW = 72, PK_TH = 80, PK_GAP = 5, PK_ICON = 64;
-static const size_t PK_ICON_BYTES = PK_ICON * PK_ICON * 2;
 
 static lv_obj_t* s_pk = nullptr;             // panel (exists only while open)
 static lv_obj_t* s_pkBody;                   // title + grid + bottom row (hidden during "swapping...")
 static lv_obj_t* s_pkTile[PK_PAGE];
-static lv_obj_t* s_pkIcon[PK_PAGE];
+static lv_obj_t* s_pkFace[PK_PAGE];          // the tile's face container (rebuilt per page)
 static lv_obj_t* s_pkName[PK_PAGE];
 static lv_obj_t* s_pkMore;
 static lv_obj_t* s_pkSwapping;
 static const uint32_t GEAR_HOLD_MS = 3000;   // grown-ups' gear: only a 3 s hold opens the confirm (D13)
 static uint32_t s_gearAt = 0;                // gear pressed at (0 = not held)
-static lv_image_dsc_t s_pkDsc[PK_PAGE];
 static int s_pkPage = 0;
 
 static int pickerPages() { return (speciesCount() + PK_PAGE - 1) / PK_PAGE; }
@@ -588,14 +591,9 @@ static void pickerFill(int page) {
     draw::show(s_pkTile[slot], true);
     lv_label_set_text(s_pkName[slot], s.displayName);
     lv_obj_set_style_border_width(s_pkTile[slot], i == active ? 2 : 0, 0);
-    bool ok = false;
-    if (s.icon && s_pose.data && (size_t)(slot + 1) * PK_ICON_BYTES <= s_pose.cap) {
-      char path[40];
-      snprintf(path, sizeof(path), "%s/%s.png", s.assetFolder, s.icon);
-      lv_image_cache_drop(&s_pkDsc[slot]);
-      ok = sprite::decodeOpaque(s_pose.data + slot * PK_ICON_BYTES, PK_ICON_BYTES, path, PK_TILE, &s_pkDsc[slot]);
-    }
-    lv_image_set_src(s_pkIcon[slot], ok ? &s_pkDsc[slot] : nullptr);   // no icon -> the name stands alone
+    if (s_pkFace[slot]) lv_obj_delete(s_pkFace[slot]);
+    s_pkFace[slot] = buildFaceIcon(s_pkTile[slot], s.parts, PK_ICON);   // null set -> the name stands alone
+    if (s_pkFace[slot]) lv_obj_align(s_pkFace[slot], LV_ALIGN_TOP_MID, 0, 2);
   }
   draw::show(s_pkMore, pickerPages() > 1);
 }
@@ -605,7 +603,7 @@ static void openPicker() {
   buildPicker();                        // built on open, deleted on close: ~11 KB only while up
   s_pickerOpen = true;
   s_bookHolding = false;
-  draw::show(ui::sceneRoot(), false);   // pet hidden: the pose buffer is free to use as the icon arena
+  draw::show(ui::sceneRoot(), false);   // the scene is hidden while the picker covers it
   draw::show(s_pkBody, true);
   draw::show(s_pkSwapping, false);
   pickerFill(0);
@@ -623,7 +621,6 @@ static void hidePicker() {
 }
 
 static void closePicker() {
-  pet_view::restoreAfterArena();        // the icons overwrote the pose buffer: restore it first
   hidePicker();
   logHeap("picker closed");
 }
@@ -681,8 +678,7 @@ static void buildPicker() {
   for (int slot = 0; slot < PK_PAGE; slot++) {
     lv_obj_t* t = pickerButton(grid, PK_TW, PK_TH, PK_TILE, 8);
     lv_obj_add_event_cb(t, onPickerTile, LV_EVENT_PRESSED, (void*)(intptr_t)slot);
-    s_pkIcon[slot] = lv_image_create(t);
-    lv_obj_align(s_pkIcon[slot], LV_ALIGN_TOP_MID, 0, 2);
+    s_pkFace[slot] = nullptr;           // pickerFill builds it
     s_pkName[slot] = label(t, "");
     lv_obj_align(s_pkName[slot], LV_ALIGN_BOTTOM_MID, 0, -1);
     s_pkTile[slot] = t;
@@ -867,11 +863,11 @@ void setup() {
     setupmode::run(hw, firstTime, !settings::present() || intent == setupmode::Intent::FirstTime);
   }
 
-  // Pose buffer FIRST, while the heap is least fragmented: one ~72 KB block.
-  int pw, ph; maxPose(pw, ph);
-  if (!sprite::alloc(s_pose, pw, ph)) Serial.println("[pose] !!! pose buffer malloc FAILED — pet won't render");
-  sprite::alloc(s_ball, BALL_PX, BALL_PX);
-  logHeap("sprite buffers");
+  // Parts arena FIRST, while the heap is least fragmented: one 72,000 B block.
+  s_arena = static_cast<uint8_t*>(malloc(ARENA_BYTES));
+  if (!s_arena) Serial.println("[arena] !!! parts arena malloc FAILED — every part draws from flash");
+  s_ballBuf = static_cast<uint8_t*>(malloc(BALL_BYTES));
+  logHeap("arena + ball");
 
 
   // WiFi + NTP BEFORE LVGL: the WiFi driver needs ~55 KB of heap while it's up,
@@ -887,8 +883,7 @@ void setup() {
   displayBegin();
   logHeap("lvgl display");
 
-  // Filesystem + persisted state: save::restore sets the ACTIVE species.
-  if (!LittleFS.begin()) Serial.println("LittleFS mount failed — run 'bun uploadfs'");
+  // Persisted state (NVS): save::restore sets the ACTIVE species.
   save::begin();
   save::setClockKnown(s_timeSynced);   // every write stamps last-seen (0 while the clock is unknown)
   save::restore(pet);   // v2 (or a one-time v1 migration); a v1 dead=1 migrates to away
@@ -910,15 +905,11 @@ void setup() {
   lv_obj_t* scr = lv_screen_active();
   ui::buildScene(scr);
   logHeap("scene objects");
-  s_petImg = lv_image_create(ui::sceneRoot());
-  sprite::bind(s_pose, s_petImg);
-  pet_view::begin(ui::sceneRoot(), &s_pose, s_petImg);   // rig objects right after the pet image
-  pet_view::onSpeciesChanged();                          // place; attach the rig if the active species has parts
+  pet_view::begin(ui::sceneRoot(), s_arena, s_arena ? ARENA_BYTES : 0);   // rig objects after the scene
+  pet_view::onSpeciesChanged();                          // place; attach the rig (parts into the arena)
   logHeap("rig attached");
   anim::buildForeground(ui::sceneRoot());
-  anim::setDreamScratch(s_ball.data, s_ball.cap);   // daydreams borrow the (idle) ball buffer
   s_ballImg = lv_image_create(ui::sceneRoot());
-  sprite::bind(s_ball, s_ballImg);
   lv_image_set_pivot(s_ballImg, BALL_PX / 2, BALL_PX / 2);
   draw::show(s_ballImg, false);
   s_kite = draw::obj(ui::sceneRoot(), 0, 0, 14, 17, kiteDraw);
@@ -1142,7 +1133,7 @@ void loop() {
 #ifdef DEBUG_KEYS
     show = show && !s_dbgAway;
 #endif
-    pet_view::setVisible(show);         // away = not drawn (sprite image or rig)
+    pet_view::setVisible(show);         // away = the rig is not drawn
     if (!home) {                        // stop every foreground animation
       eat.active = play_.active = cln.active = dream.active = false;
       play_.nbx = play_.nby = -999;
