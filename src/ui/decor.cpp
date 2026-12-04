@@ -28,7 +28,11 @@ constexpr uint32_t TWINKLE_MS = 600;
 constexpr int CAKE_X = 4, CAKE_Y = 148;
 constexpr int PUMPKIN_X = 282, PUMPKIN_Y = 168;
 
-lv_obj_t* s_layer = nullptr;
+// Two thin layers, not one full-screen one: LVGL draws every object that overlaps an
+// invalidated area, so a full-screen layer ran its callback for every grass blade,
+// particle and pet part on every frame. Each layer only covers what it draws.
+lv_obj_t* s_layer = nullptr;           // the bunting / lights string (y STRIP_Y0..STRIP_Y1)
+lv_obj_t* s_drifts = nullptr;          // the snow drifts along the horizon
 lv_obj_t* s_cake = nullptr;
 lv_obj_t* s_pumpkin = nullptr;
 int s_horizon = 165;
@@ -71,21 +75,27 @@ void drawString(DrawCtx& dc, bool flags) {
 
 void layerDraw(lv_event_t* e) {
   DrawCtx dc = draw::ctx(e);
-  if (snow()) {                                      // drifts along the horizon (behind the grass and the pet)
-    for (int x = 14, i = 0; x < SCR_W + 30; x += 46, i++) {
-      const int rx = 24 + (i * 7) % 11, ry = 6 + (i * 5) % 3;
-      draw::fillEllipse(dc, x, s_horizon + 2, rx, ry, 0xFFFF);
-      draw::fillEllipse(dc, x + 6, s_horizon + 5, rx - 8, ry - 2, 0xEF7D);   // soft shade underneath
-    }
-  }
   if (bunting()) drawString(dc, true);
   else if (lights()) drawString(dc, false);
+}
+
+// The drift band: the pills below reach from s_horizon - DRIFT_UP to s_horizon + DRIFT_DOWN.
+constexpr int DRIFT_UP = 7, DRIFT_DOWN = 12;
+
+void driftsDraw(lv_event_t* e) {
+  DrawCtx dc = draw::ctx(e);
+  for (int x = 14, i = 0; x < SCR_W + 30; x += 46, i++) {    // behind the grass and the pet
+    const int rx = 24 + (i * 7) % 11, ry = 6 + (i * 5) % 3;
+    draw::fillEllipse(dc, x, s_horizon + 2, rx, ry, 0xFFFF);
+    draw::fillEllipse(dc, x + 6, s_horizon + 5, rx - 8, ry - 2, 0xEF7D);   // soft shade underneath
+  }
 }
 
 void applyProps() {
   draw::show(s_cake, bunting());
   draw::show(s_pumpkin, s_known && s_now.special == season::Special::Pumpkin);
-  draw::show(s_layer, snow() || bunting() || lights());
+  draw::show(s_layer, bunting() || lights());
+  draw::show(s_drifts, snow());
 }
 
 void applyAmbient() {
@@ -123,8 +133,10 @@ void fireGreeting() {
 
 void build(lv_obj_t* sceneRoot) {
   if (s_layer) return;
-  s_layer = draw::obj(sceneRoot, 0, 0, SCR_W, SCR_H, layerDraw);
+  s_layer = draw::obj(sceneRoot, 0, STRIP_Y0, SCR_W, STRIP_Y1 - STRIP_Y0 + 1, layerDraw);
   draw::show(s_layer, false);
+  s_drifts = draw::obj(sceneRoot, 0, s_horizon - DRIFT_UP, SCR_W, DRIFT_UP + DRIFT_DOWN + 1, driftsDraw);
+  draw::show(s_drifts, false);
   s_cake = lv_image_create(sceneRoot);
   lv_image_set_src(s_cake, &icon_cake);
   lv_obj_set_pos(s_cake, CAKE_X, CAKE_Y);
@@ -140,7 +152,7 @@ void build(lv_obj_t* sceneRoot) {
 void setHorizon(int y) {
   if (y == s_horizon) return;
   s_horizon = y;
-  if (s_layer && snow()) lv_obj_invalidate(s_layer);
+  if (s_drifts) lv_obj_set_y(s_drifts, s_horizon - DRIFT_UP);   // invalidates the old and the new band
 }
 
 void setBirthday(int month, int day, const char* name) {
@@ -178,6 +190,7 @@ void setDate(int month, int day) {
   applyProps();
   applyAmbient();
   lv_obj_invalidate(s_layer);
+  lv_obj_invalidate(s_drifts);
   printf("[decor] %d-%02d: ambient %d, special %d%s\n", month, day, (int)s_now.ambient, (int)s_now.special,
          s_pending ? ", greeting pending" : "");
 }
