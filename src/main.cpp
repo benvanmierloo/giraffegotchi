@@ -116,8 +116,11 @@ uint8_t  lastStats[4] = {255, 255, 255, 255};  // force first meter update
 uint8_t  lastPoop = 255;                        // force first poop update
 
 // LVGL assert (e.g. a draw-time malloc failure): log the heap, then reboot —
-// a restart (state is saved every few seconds) beats a frozen screen.
+// a restart (state is saved every few seconds) beats a frozen screen. Marked as a crash in the power
+// record, so inside the night it boots dark like a panic (power-saving D8).
+static void powerRecMarkCrash();
 extern "C" void lvAssertHook(void) {
+  powerRecMarkCrash();
   Serial.printf("[lv-assert] free=%u largest8bit=%u minfree=%u — restarting\n", (unsigned)ESP.getFreeHeap(),
                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT), (unsigned)ESP.getMinFreeHeap());
   Serial.flush();
@@ -224,8 +227,11 @@ struct PowerBootRec {
 };
 static const uint32_t POWER_REC_MAGIC      = 0x50574231;   // "PWB1"
 static const uint32_t POWER_REC_TIME_CHECK = 1;
+static const uint32_t POWER_REC_CRASH      = 2;            // a software restart after an LVGL assert
 RTC_NOINIT_ATTR static PowerBootRec s_powerRec;
+static void powerRecMarkCrash() { s_powerRec.reason = POWER_REC_CRASH; }   // (the magic is set at every boot)
 enum class DarkBoot : uint8_t { None, TimeCheck, NightReset };
+static bool     s_swCrash     = false;            // this boot follows an LVGL-assert restart (ESP_RST_SW)
 static DarkBoot s_darkBoot    = DarkBoot::None;   // this boot starts with the screen dark
 static bool     s_recKept     = false;            // the record survived the reset (a software / panic reset)
 static int64_t  s_utcBefore   = 0;
@@ -243,6 +249,7 @@ static void takePowerRec() {
       s_darkBoot  = DarkBoot::TimeCheck;
       s_utcBefore = s_powerRec.utcBefore;
     }
+    s_swCrash = rr == ESP_RST_SW && s_powerRec.reason == POWER_REC_CRASH;
   }
   s_powerRec = {POWER_REC_MAGIC, 0, 0, s_lastSyncUtc, s_lastCheckUtc};
   Serial.printf("[power] boot: reset reason %d, record %s%s\n", (int)rr, s_recKept ? "kept" : "new",
@@ -2134,12 +2141,12 @@ static void devSeed() {
 }
 
 // Which boots start with the screen dark (power-saving D8, "The screen never lights by itself at night"):
-// the nightly time check (record), and an unexpected reset (panic, watchdog, brownout) inside the night
+// the nightly time check (record), and an unexpected reset (panic, watchdog, brownout, an LVGL assert) inside the night
 // window by the clock (synced, or kept: syncTime ran first). Power-on and settings restarts light.
 static void decideDarkBoot() {
   const esp_reset_reason_t rr = esp_reset_reason();
   if (s_darkBoot == DarkBoot::None && s_timeSynced &&
-      (rr == ESP_RST_PANIC || rr == ESP_RST_INT_WDT || rr == ESP_RST_TASK_WDT || rr == ESP_RST_WDT ||
+      (s_swCrash || rr == ESP_RST_PANIC || rr == ESP_RST_INT_WDT || rr == ESP_RST_TASK_WDT || rr == ESP_RST_WDT ||
        rr == ESP_RST_BROWNOUT)) {
     const time_t t = time(nullptr);
     struct tm lt;
