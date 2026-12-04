@@ -31,6 +31,9 @@
 #include "art/duck_props.h"
 #include "art/groundhog_props.h"
 #include "art/flamingo_props.h"
+#include "art/giraffe_props.h"
+#include "ui/drink.h"              // the drink glass (anim::showEat draws the same)
+#include "render/draw.h"
 #include "species/egg_looks.h"
 // CMakeLists.txt defines SIM_HAVE_<SPECIES> for every src/art/<species>_parts.c
 // it found, so a species shows up here as soon as it has been cut.
@@ -67,25 +70,27 @@ struct SimSpecies {
   int32_t w, h, x, y, horizon;
   uint16_t skyDay, groundDay, skyNight, groundNight;
   EggLook egg;
+  const lv_image_dsc_t* food;    // the meal and the snack (src/species/<species>.cpp)
+  const lv_image_dsc_t* snack;
 };
 const SimSpecies SPECIES[] = {
 #ifdef SIM_HAVE_PANDA
-  {"panda", &PANDA_PARTSET, 150, 160, 85, 34, 165, 0x861C, 0x4469, 0x0845, 0x0903, EGG_PANDA},       // grove
+  {"panda", &PANDA_PARTSET, 150, 160, 85, 34, 165, 0x861C, 0x4469, 0x0845, 0x0903, EGG_PANDA, &PANDA_PROP_FOOD, &PANDA_PROP_SNACK},       // grove
 #endif
 #ifdef SIM_HAVE_DUCK
-  {"duck", &DUCK_PARTSET, 150, 160, 85, 34, 165, 0x8D74, 0x5348, 0x08A3, 0x0881, EGG_DUCK},         // marsh
+  {"duck", &DUCK_PARTSET, 150, 160, 85, 34, 165, 0x8D74, 0x5348, 0x08A3, 0x0881, EGG_DUCK, &DUCK_PROP_FOOD, &DUCK_PROP_SNACK},         // marsh
 #endif
 #ifdef SIM_HAVE_GROUNDHOG
-  {"groundhog", &GROUNDHOG_PARTSET, 150, 150, 85, 44, 165, 0x6DBC, 0x4E4C, 0x0865, 0x0A22, EGG_GROUNDHOG},  // meadow
+  {"groundhog", &GROUNDHOG_PARTSET, 150, 150, 85, 44, 165, 0x6DBC, 0x4E4C, 0x0865, 0x0A22, EGG_GROUNDHOG, &GROUNDHOG_PROP_FOOD, &GROUNDHOG_PROP_SNACK},  // meadow
 #endif
 #ifdef SIM_HAVE_CHEETAH
-  {"cheetah", &CHEETAH_PARTSET, 150, 160, 85, 34, 165, 0x7DBB, 0xCD2A, 0x0885, 0x20E2, EGG_CHEETAH},   // plains
+  {"cheetah", &CHEETAH_PARTSET, 150, 160, 85, 34, 165, 0x7DBB, 0xCD2A, 0x0885, 0x20E2, EGG_CHEETAH, &CHEETAH_PROP_FOOD, &CHEETAH_PROP_SNACK},   // plains
 #endif
 #ifdef SIM_HAVE_GIRAFFE
-  {"giraffe", &GIRAFFE_PARTSET, 150, 160, 85, 34, 165, 0x6DBC, 0xCD4B, 0x0865, 0x2104, EGG_GIRAFFE},   // savanna
+  {"giraffe", &GIRAFFE_PARTSET, 150, 160, 85, 34, 165, 0x6DBC, 0xCD4B, 0x0865, 0x2104, EGG_GIRAFFE, &GIRAFFE_PROP_FOOD, &GIRAFFE_PROP_SNACK},   // savanna
 #endif
 #ifdef SIM_HAVE_FLAMINGO
-  {"flamingo", &FLAMINGO_PARTSET, 150, 160, 85, 34, 165, 0x5DFB, 0x4657, 0x08C6, 0x0946, EGG_FLAMINGO}, // lagoon
+  {"flamingo", &FLAMINGO_PARTSET, 150, 160, 85, 34, 165, 0x5DFB, 0x4657, 0x08C6, 0x0946, EGG_FLAMINGO, &FLAMINGO_PROP_FOOD, &FLAMINGO_PROP_SNACK}, // lagoon
 #endif
 };
 const int SPECIES_COUNT = sizeof(SPECIES) / sizeof(SPECIES[0]);
@@ -103,7 +108,10 @@ play::Trick s_trick = play::Trick::Flip;
 uint32_t s_trickT0 = 0;
 uint8_t s_trickKey = 0xFF;
 bool s_trickSpark = false;
-lv_obj_t* s_prop = nullptr;   // stand-in for the food / ball / bubble
+lv_obj_t* s_prop = nullptr;   // stand-in for the ball / bubble
+lv_obj_t* s_eatImg = nullptr;   // the meal / snack image (anim::showEat)
+lv_obj_t* s_glass = nullptr;    // the drink glass
+int s_eatKind = 0, s_glassFill = 100;   // 0 meal, 1 snack, 2 drink
 enum Anim { A_NONE, A_EAT, A_KICK, A_DREAM };
 Anim s_anim = A_NONE;
 uint32_t s_animT0 = 0;
@@ -186,6 +194,15 @@ bool begin(bool parts_in_ram) {
   s_prop = rect(scr, 0, 0, 12, 12);   // created after the rig: in front of the pet
   lv_obj_set_style_radius(s_prop, 6, 0);
   lv_obj_set_hidden(s_prop, true);
+  s_eatImg = lv_image_create(scr);
+  lv_obj_set_hidden(s_eatImg, true);
+  s_glass = draw::obj(scr, 0, 0, 20, 26, [](lv_event_t* e) {
+    DrawCtx dc = draw::ctx(e);
+    lv_area_t a;
+    lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
+    drawDrink(dc, a.x1 + 10, a.y1 + 13, s_glassFill);
+  });
+  draw::show(s_glass, false);
   const PartSet& ps = *s_sp->parts;
   s_rig.setFeet(s_sp->x + (ps.boxFeetX >= 0 ? ps.boxFeetX : s_sp->w / 2),
                 s_sp->y + (ps.boxFeetY >= 0 ? ps.boxFeetY : s_sp->h));
@@ -230,7 +247,7 @@ void tick(const RigInput& in0) {
     if (s_mouthOpenCue) { in.force_mouth = 1; s_mouthOpenCue = false; }
   }
   if (memory_game::active()) memory_game::tick(in.now_ms);
-  bool prop = false;
+  bool prop = false, eating = false;
   int32_t px = 0, py = 0;
   lv_color_t pc = lv_color_hex(0x3A9A3A);
   const uint32_t t = in.now_ms - s_animT0;
@@ -244,7 +261,10 @@ void tick(const RigInput& in0) {
       py = t < EAT_DROP_MS ? drop + (int32_t)((a.mouthY - drop) * ((float)t / EAT_DROP_MS)) : a.mouthY;
       if (t < EAT_DROP_MS) in.force_mouth = t * 10 >= EAT_DROP_MS * 6 ? 1 : 2;
       else in.force_mouth = (t - EAT_DROP_MS) % EAT_BITE_MS < EAT_BITE_MS / 2 ? 1 : 2;
-      prop = true;
+      in.has_target = in.watch = true;
+      in.tx = px;
+      in.ty = py;
+      eating = true;
     }
   } else if (s_anim == A_KICK) {
     if (t >= KICK_MS) { s_anim = A_NONE; s_rig.setBody(-1); }
@@ -274,6 +294,19 @@ void tick(const RigInput& in0) {
     lv_obj_set_pos(s_prop, px - 6, py - 6);
   }
   lv_obj_set_hidden(s_prop, !prop);
+  const lv_image_dsc_t* eatSrc = eating && s_eatKind != 2 ? (s_eatKind == 1 ? s_sp->snack : s_sp->food) : nullptr;
+  if (eatSrc) {
+    lv_image_set_src(s_eatImg, eatSrc);
+    lv_obj_set_pos(s_eatImg, px - (int32_t)eatSrc->header.w / 2, py - (int32_t)eatSrc->header.h / 2);
+  }
+  lv_obj_set_hidden(s_eatImg, !eatSrc);
+  if (eating && s_eatKind == 2) {   // the glass drains in gulps (anim::showEat)
+    const int step = t < EAT_DROP_MS ? -1 : (int)((t - EAT_DROP_MS) / EAT_BITE_MS);
+    const int fill = step < 0 ? 100 : 100 - (step + 1) * 100 / 3;
+    if (fill != s_glassFill) { s_glassFill = fill < 0 ? 0 : fill; lv_obj_invalidate(s_glass); }
+    lv_obj_set_pos(s_glass, px - 10, py - 13);
+  }
+  draw::show(s_glass, eating && s_eatKind == 2);
   if (s_trickOn) {
     play::TrickPose tp;
     if (play::trickPose(s_trick, in.now_ms - s_trickT0, tp)) {
@@ -321,12 +354,7 @@ void showSleepBlanket() { bedtime::showSleeping(true, Rect{(int16_t)s_sp->x, (in
 void showPlayMenu() { playmenu::open(nullptr); }
 void startCatch(uint32_t now_ms) {
   actionbar::setVisible(false); hud::setVisible(false); gameshell::show(true);
-  const lv_image_dsc_t* food = nullptr;
-  if (!strcmp(s_sp->name, "panda")) food = &PANDA_PROP_FOOD;
-  else if (!strcmp(s_sp->name, "cheetah")) food = &CHEETAH_PROP_FOOD;
-  else if (!strcmp(s_sp->name, "duck")) food = &DUCK_PROP_FOOD;
-  else if (!strcmp(s_sp->name, "groundhog")) food = &GROUNDHOG_PROP_FOOD;
-  else if (!strcmp(s_sp->name, "flamingo")) food = &FLAMINGO_PROP_FOOD;   // giraffe: no food art, stars only
+  const lv_image_dsc_t* food = s_sp->food;   // the animal's own meal (catch)
   static const catch_game::PetHooks hooks = {catchFeet, catchMouth, catchMouthOpen};
   catch_game::start(now_ms, hooks, food, food ? 40 : 0, food ? 40 : 0, 256, 12345);
   s_catchOn = true;
@@ -499,7 +527,10 @@ void swapRoundTrip() {
          (unsigned)s_rig.arenaBytes());
 }
 
-void playEat(uint32_t now_ms) { s_anim = A_EAT; s_animT0 = now_ms; printf("[sim] eat\n"); }
+void playEat(uint32_t now_ms, int kind) {
+  s_anim = A_EAT; s_animT0 = now_ms; s_eatKind = kind;
+  printf("[sim] %s\n", kind == 1 ? "snack" : kind == 2 ? "drink" : "eat");
+}
 void playKick(uint32_t now_ms) { s_anim = A_KICK; s_animT0 = now_ms; printf("[sim] kick\n"); }
 void playDaydream(uint32_t now_ms) { s_anim = A_DREAM; s_animT0 = now_ms; printf("[sim] daydream\n"); }
 void playTrick(int kind, uint32_t now) { s_trickOn = true; s_trick = (play::Trick)kind; s_trickT0 = now; s_trickKey = 0xFF; }

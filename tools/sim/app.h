@@ -39,7 +39,7 @@ bool night();
 // The firmware's animations on the rig (design D7), with a stand-in prop (a
 // small square: bamboo, ball, thought bubble) so the gaze has something to
 // follow. Same timing and cues as src/anim/engine.cpp / src/main.cpp.
-void playEat(uint32_t now_ms);
+void playEat(uint32_t now_ms, int kind = 0);   // 0 the meal, 1 the snack, 2 the drink (anim::showEat)
 void playKick(uint32_t now_ms);
 void playDaydream(uint32_t now_ms);
 // An idle look / tic by pose name (happy, happy2, happy3, blink, ears_up,

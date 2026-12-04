@@ -50,6 +50,9 @@ q --shot "$OUT/baby_sick.png"     --frames 40 --emotion sick --baby     # overla
 q --shot "$OUT/eat_drop.png"      --frames 6  --emotion excited --play eat    # ~230 ms: mouth closed, eyes up
 q --shot "$OUT/eat_arrive.png"    --frames 12 --emotion excited --play eat    # ~430 ms: mouth opens
 q --shot "$OUT/eat_chomp.png"     --frames 17 --emotion excited --play eat    # ~590 ms: a bite closes it
+q --shot "$OUT/snack_arrive.png"  --frames 12 --emotion excited --play snack  # the treat (never the meal)
+q --shot "$OUT/drink_full.png"    --frames 12 --emotion excited --play drink  # the glass at the mouth, full
+q --shot "$OUT/drink_gulp.png"    --frames 25 --emotion excited --play drink  # two gulps down
 q --shot "$OUT/kick_roll.png"     --frames 10 --emotion excited --play kick   # ball rolling in, eyes on it
 q --shot "$OUT/kick_windup.png"   --frames 31 --emotion excited --play kick   # ~1056 ms: kick1 body
 q --shot "$OUT/kick_extend.png"   --frames 36 --emotion excited --play kick   # ~1221 ms: kick2 body

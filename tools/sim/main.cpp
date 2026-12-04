@@ -16,7 +16,7 @@
 //                 [--baby] [--away] [--night] [--blink 0|1|2] [--mouth 0|1]
 //                 [--frames N] [--toggle-at F] [--scale S] [--aa 0|1]
 //                 [--in-ram 0|1] [--picker-at F] [--swap-at F] [--bench]
-//                 [--play eat|kick|dream] [--idle POSE] [--trick flip|dance --trick-t MS] [--faces] [--picker-names]
+//                 [--play eat|snack|drink|kick|dream] [--idle POSE] [--trick flip|dance --trick-t MS] [--faces] [--picker-names]
 //                 [--namepad [PREFILL] [--accents]]   (the naming keypad: empty, typed, or the accent pad)
 //                 [--needs H,T,F,C] [--name N] [--age A] [--badge B]      (top bar, candy-redesign)
 //                 [--date M-D] [--birthday M-D] [--child NAME] [--lang nl|en]   (seasons / special days / birthday)
@@ -242,8 +242,9 @@ int main(int argc, char** argv) {
     else if (!strcmp(a, "--aa")) { if (!(v = next())) return usage(a); PetRig::antialias = atoi(v) != 0; }
     else if (!strcmp(a, "--in-ram")) { if (!(v = next())) return usage(a); inRam = atoi(v) != 0; }
     else if (!strcmp(a, "--bench")) bench = true;
-    else if (!strcmp(a, "--play")) {   // eat | kick | dream, starting at frame 0
-      if (!(play = next()) || (strcmp(play, "eat") && strcmp(play, "kick") && strcmp(play, "dream")))
+    else if (!strcmp(a, "--play")) {   // eat | snack | drink | kick | dream, starting at frame 0
+      if (!(play = next()) || (strcmp(play, "eat") && strcmp(play, "snack") && strcmp(play, "drink") &&
+                               strcmp(play, "kick") && strcmp(play, "dream")))
         return usage(play ? play : a);
     }
     else if (!strcmp(a, "--needs")) { if (!(v = next()) || sscanf(v, "%d,%d,%d,%d", &nh[0], &nh[1], &nh[2], &nh[3]) != 4) return usage(a); }
@@ -311,6 +312,8 @@ int main(int argc, char** argv) {
   if (press && ptrX >= 0) { s_fakePt.x = ptrX; s_fakePt.y = ptrY; }   // goes down at frame 5, once layout exists
   if (play) {
     if (!strcmp(play, "eat")) app::playEat(0);
+    else if (!strcmp(play, "snack")) app::playEat(0, 1);
+    else if (!strcmp(play, "drink")) app::playEat(0, 2);
     else if (!strcmp(play, "kick")) app::playKick(0);
     else app::playDaydream(0);
   }
