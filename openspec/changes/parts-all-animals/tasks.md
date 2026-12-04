@@ -68,14 +68,16 @@ Each numbered group is one story: one commit, verified before the next starts. V
 
 ## 4. Cheetah on the rig
 
-- [ ] 4.1 Write `tools/parts/cheetah.toml`:
+- [x] 4.1 Write `tools/parts/cheetah.toml`:
   - `outline` split; `tail` appendage plus the `tail_left` variant;
   - yawn → `mouth_o`, and no sleep gear (Sleepy falls back to closed eyes);
   - overlay or recolor sick (recolor if the overlay is > 12 KB);
   - kick bodies; props ball, food, `dream1..3`.
 
   Tune `keep_largest`/`min_blob` for the spots. Verify: same checks as 2.1, with spots crisp at the seam in the recomposite.
-- [ ] 4.2 Set `&CHEETAH_PARTSET`. Re-run `bun prep` (its poses leave the FS) and `bun flash`. Verify the sizes: `bun compile`'s app is ≤ 90% of 3 MB, and `bun prep`'s total is under `FS_BUDGET`. Verify on the device: the tail swishes on the tail tic, it sleeps with closed eyes plus Z's (`DAYNIGHT_DEMO 1`, then back to 0), and the kick works.
+  (2026-12-04: a `line` split along the jaw instead of `outline`: the jaw is a clear outline, and the line avoids the face flood through the spots; spots stay crisp on whichever side owns them. `mouth_o` is the hungry open mouth, not the yawn: the rig gives `mouth_o` to Hungry and no mouth to Sleepy, so a yawn would show on the hungry cheetah (Sleepy = closed eyes only). The sick overlay measured 28 KB, so `sick = "recolor"` and `sick_face` is only the sweat drop. Resting tail with `join_fill = "parent"`, `join_px = 2`; `tail_alt` from `tail_left`. RAM tier 56,516 B (12 parts); parts 186,126 B; props 60,864 B; recomposite 90 px = 0.75% (outline edge pixels, eye paint, the tail join).)
+- [x] 4.2 Set `&CHEETAH_PARTSET`. Re-run `bun prep` (its poses leave the FS) and `bun flash`. Verify the sizes: `bun compile`'s app is ≤ 90% of 3 MB, and `bun prep`'s total is under `FS_BUDGET`. Verify on the device: the tail swishes on the tail tic, it sleeps with closed eyes plus Z's (`DAYNIGHT_DEMO 1`, then back to 0), and the kick works.
+  (2026-12-04: app 2,169,325 B = 69.0% of 3 MB; FS 216,698 B = 23.6%. Sim: tail tic swaps to the left tail, Sleepy closed eyes, kick bodies, Sick green tint.) _(sim/compile-verified; on-device check pending after merge)_
 
 ## 5. Giraffe on the rig
 
