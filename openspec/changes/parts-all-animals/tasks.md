@@ -81,7 +81,7 @@ Each numbered group is one story: one commit, verified before the next starts. V
 
 ## 5. Giraffe on the rig
 
-- [ ] 5.1 Write `tools/parts/giraffe.toml`:
+- [x] 5.1 Write `tools/parts/giraffe.toml`:
   - `neck` split, with the neck fill under the jaw;
   - `ear_l`/`ear_r` appendages with tic offsets from `ears_up`/`ears_down`;
   - `tail` plus `tail_left`; `closed` from `blink2`;
@@ -90,12 +90,14 @@ Each numbered group is one story: one commit, verified before the next starts. V
   - `leanPx = 3`.
 
   Cut it. Verify: same checks as 2.1; the ears join the head without a hole at either tic offset.
-- [ ] 5.2 Set `&GIRAFFE_PARTSET`. Re-run `bun prep` (its poses leave the FS) and `bun flash`. Verify the sizes: `bun compile`'s app is ≤ 90% of 3 MB, and `bun prep`'s total is under `FS_BUDGET`. Verify on the device:
+  (2026-12-04: neck split found row 492; ears tic from `ears_up` (+0,-3)/(+1,-3), joined without a hole in the sim; tail `join_fill = "parent"`, `join_px = 2`. No `ears_down` offset: the rig has one ear tic (`ears_up`). The sleep gear runs down to the chin and carries the sleepy pose's closed smile, because Sleepy shows no mouth and the head's own mouth is the open grin. The kick poses draw the head smaller than the body, so the head-window search put the standing foot ~9 px under the ground: `[register] kick1/kick2` fix the neck top and the foot instead, and the new `canvas_pad = [120, 0]` keeps the kick2 leg from being clipped at the reference canvas edge. The hungry mouth (`mouth_o`) is the art's pale muzzle and frown, since the giraffe has no open O mouth. RAM tier 33,932 B (12 parts); parts 155,757 B; props 19,200 B (ball only, no food art); recomposite 8 px.)
+- [x] 5.2 Set `&GIRAFFE_PARTSET`. Re-run `bun prep` (its poses leave the FS) and `bun flash`. Verify the sizes: `bun compile`'s app is ≤ 90% of 3 MB, and `bun prep`'s total is under `FS_BUDGET`. Verify on the device:
   - the giraffe reads as itself;
   - head lean carries the gaze;
   - ears flick and the tail swishes;
   - Sick tints green at low opacity (switch to an overlay if it looks muddy);
   - the kite play (`CAP_KITE`) still works alongside the rig.
+  (2026-12-04: app 2,327,005 B = 74.0% of 3 MB; FS 110,837 B = 12.1%. Sim: lean at the left and right pointer keeps the neck continuous; ears flick; tail swaps; Sick tint; kick bodies on the ground.) _(sim/compile-verified; on-device check pending after merge)_
 
 ## 6. Flamingo on the rig
 

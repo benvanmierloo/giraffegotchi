@@ -1,0 +1,360 @@
+# Cut config for the giraffe ("george"). Read by tools/cut_parts.py:
+#
+#   bun run cutparts giraffe
+#
+# Boxes / seeds / lines are SOURCE px on img/giraffe/happy.png (828x1158);
+# other poses are registered to it first. See tools/parts/panda.toml and
+# docs/development-guide.md "Cut parts" for every key.
+#
+# Anatomy (openspec parts-all-animals D1): a big head on a long spotted neck,
+# so a `neck` split at the narrowest neck row under the jaw (the neck stays in
+# the body and continues up behind the jaw). The side ears are appendages that
+# flick on the ear tic; the tufted tail is swapped for the tail_left tail on
+# the tail tic. The happy mouth is the open grin (the base mouth_smile). The
+# whole black eye travels over the face; the head lean (leanPx 3) carries most
+# of the gaze. Sick tints the whole body green (recolor), like the art.
+
+species     = "giraffe"
+reference   = "happy"
+# The sprite framing bun prep used (union bbox 1110 rows fitted to 154 px).
+target_h    = 154
+source_h    = 1110
+arena_bytes = 72000
+# Where the rig's feet stand in the 150x160 sprite box (measured against
+# data/giraffe/happy.png).
+box_feet    = [68, 153]
+leanPx      = 3
+
+palette_sources = ["happy", "blink", "excited"]
+palette_extra = ["sick", "dirty", "reading", "kick2", "thirsty", "sleepy", "hungry"]
+
+sick = "recolor"                   # the whole body goes green, like the art
+sick_colour = [96, 200, 72]
+sick_opa = 90
+
+# The kick2 leg reaches past the 828 px reference canvas: room on the right.
+canvas_pad = [120, 0]
+
+# The 3-frame blink: blink2 is the closed one.
+[sources]
+closed = "blink2"
+
+# The kick poses draw the head smaller than the body: the head-window search
+# (scale 1.05 / 1.086) put the standing foot ~9 px under the ground. These fix
+# the neck top under the jaw (row 492, neck centre x 358) and the foot on the
+# ground line instead: [scale, dx, dy].
+[register]
+kick1 = [0.97, -172, -9]
+kick2 = [0.96, -166, 13]
+
+# ---------------------------------------------------------------------------
+[base]
+split = "neck"
+neck_box = [270, 480, 440, 560]
+# The head can rise 2 (breath) + 3 (excited hop) px: the neck band covers 6.
+overlap_px = 6
+
+[[base.paint]]
+mask   = "pupil_l"
+dilate = 2
+clip   = "face"
+colour = [254, 187, 23]            # the face yellow
+[[base.paint]]
+mask   = "pupil_r"
+dilate = 2
+clip   = "face"
+colour = [254, 187, 23]
+
+# ---------------------------------------------------------------------------
+[masks.eyezone_l]
+source = "happy"
+box    = [212, 250, 318, 368]
+select = "A > 128"
+
+[masks.eyezone_r]
+source = "happy"
+box    = [390, 250, 504, 368]
+select = "A > 128"
+
+# ---------------------------------------------------------------------------
+[[part]]
+role   = "body"
+method = "base"
+ram    = true
+
+[[part]]
+role   = "head"
+method = "base"
+ram    = true
+
+[[part]]
+role   = "pupil_l"                 # the black eye + its white highlights
+source = "happy"
+method = "feature"
+within = "eyezone_l"
+select = "(L < 80) | (L > 200)"
+seed   = "L < 80"
+fill_holes = true
+ram    = true
+
+[[part]]
+role   = "pupil_r"
+source = "happy"
+method = "feature"
+within = "eyezone_r"
+select = "(L < 80) | (L > 200)"
+seed   = "L < 80"
+fill_holes = true
+ram    = true
+
+[[part]]
+role   = "closed_l"
+source = "closed"
+method = "feature"
+box    = [200, 250, 330, 370]
+select = "L < 70"
+ram    = true
+
+[[part]]
+role   = "closed_r"
+source = "closed"
+method = "feature"
+box    = [380, 250, 515, 370]
+select = "L < 70"
+ram    = true
+
+# Mouths: the area under the muzzle. The happy open grin is the base smile;
+# open mouths add what differs below (the neck cut sits just under the chin).
+[[part]]
+role   = "mouth_smile"             # the open grin
+source = "happy"
+method = "region"
+within = "face"
+box    = [250, 382, 470, 500]
+ram    = true
+
+[[part]]
+role   = "mouth_open"
+source = "excited"
+method = "region"
+within = "face"
+box    = [250, 382, 470, 500]
+extra  = [[250, 470, 470, 540]]
+ram    = true
+
+# ---------------------------------------------------------------------------
+# Expression eyes (brows included); the reading set carries the glasses, each
+# half up to the bridge in the middle.
+[[part]]
+role   = "eyes_star_l"
+source = "excited"
+method = "region"
+within = "face"
+box    = [190, 210, 352, 362]
+ram    = true
+
+[[part]]
+role   = "eyes_star_r"
+source = "excited"
+method = "region"
+within = "face"
+box    = [352, 210, 525, 362]
+ram    = true
+
+[[part]]
+role   = "eyes_sad_l"
+source = "sad"
+method = "region"
+within = "face"
+box    = [190, 210, 352, 362]
+
+[[part]]
+role   = "eyes_sad_r"
+source = "sad"
+method = "region"
+within = "face"
+box    = [352, 210, 525, 362]
+
+[[part]]
+role   = "eyes_hungry_l"
+source = "hungry"
+method = "region"
+within = "face"
+box    = [190, 210, 352, 362]
+
+[[part]]
+role   = "eyes_hungry_r"
+source = "hungry"
+method = "region"
+within = "face"
+box    = [352, 210, 525, 362]
+
+[[part]]
+role   = "eyes_tired_l"
+source = "thirsty"
+method = "region"
+within = "face"
+box    = [190, 210, 352, 362]
+
+[[part]]
+role   = "eyes_tired_r"
+source = "thirsty"
+method = "region"
+within = "face"
+box    = [352, 210, 525, 362]
+
+[[part]]
+role   = "eyes_bored_l"
+source = "bored"
+method = "region"
+within = "face"
+box    = [190, 210, 352, 362]
+
+[[part]]
+role   = "eyes_bored_r"
+source = "bored"
+method = "region"
+within = "face"
+box    = [352, 210, 525, 362]
+
+[[part]]
+role   = "eyes_read_l"
+source = "reading"
+method = "region"
+within = "face"
+box    = [190, 210, 352, 362]
+
+[[part]]
+role   = "eyes_read_r"
+source = "reading"
+method = "region"
+within = "face"
+box    = [352, 210, 525, 362]
+
+# Expression mouths.
+[[part]]
+role   = "mouth_frown"
+source = "sad"
+method = "region"
+within = "face"
+box    = [250, 382, 470, 500]
+
+[[part]]
+role   = "mouth_wavy"
+source = "sick"
+method = "region"
+within = "face"
+box    = [250, 382, 470, 500]
+
+[[part]]
+role   = "mouth_o"
+source = "hungry"
+method = "region"
+within = "face"
+box    = [250, 382, 470, 500]
+
+[[part]]
+role   = "mouth_tongue"
+source = "thirsty"
+method = "region"
+within = "face"
+box    = [250, 382, 470, 500]
+extra  = [[250, 470, 470, 540]]
+
+[[part]]
+role   = "mouth_flat"
+source = "bored"
+method = "region"
+within = "face"
+box    = [250, 382, 470, 500]
+
+# ---------------------------------------------------------------------------
+# Overlays.
+[[part]]
+role   = "sweat"
+source = "thirsty"
+method = "overlay"
+box    = [420, 300, 560, 420]
+min_blob = 2
+
+[[part]]
+role   = "dirt_face"
+source = "dirty"
+method = "overlay"
+box    = [150, 100, 580, 500]
+min_blob = 2
+
+[[part]]
+role   = "dirt_body"
+source = "dirty"
+method = "overlay"
+box    = [150, 500, 640, 1158]
+attach = "body"
+min_blob = 2
+
+[[part]]
+role   = "fly"
+source = "dirty"
+method = "overlay"
+box    = [620, 60, 828, 300]
+min_blob = 1
+
+[[part]]
+role   = "book"
+source = "reading"
+method = "overlay"
+box    = [150, 560, 600, 900]
+attach = "body"
+
+[[part]]
+role   = "sleep_gear"              # mask + nightcap + the closed sleepy smile
+source = "sleepy"
+method = "overlay"
+# Down to the chin: Sleepy shows no mouth part, and the head's own mouth is
+# the open grin, so the gear carries the sleepy pose's closed smile too.
+box    = [0, 0, 828, 492]
+solid  = [[0, 0, 828, 492]]
+
+# Ears (at rest, cut out of the head) and the tail.
+[[part]]
+role   = "ear_l"
+method = "appendage"
+box    = [30, 100, 172, 310]
+tic_source = "ears_up"
+
+[[part]]
+role   = "ear_r"
+method = "appendage"
+box    = [552, 100, 700, 310]
+tic_source = "ears_up"
+
+[[part]]
+role   = "tail"
+method = "appendage"
+box    = [538, 780, 680, 1000]
+attach = "body"
+join_fill = "parent"
+join_px = 2
+
+[[part]]
+role   = "tail_alt"
+source = "tail_left"
+method = "appendage"
+box    = [0, 780, 210, 1000]
+attach = "body"
+
+# Kick bodies (the 1254x1254 kick poses, registered).
+[[part]]
+role   = "body_kick1"
+source = "kick1"
+method = "variant_body"
+
+[[part]]
+role   = "body_kick2"
+source = "kick2"
+method = "variant_body"
+
+# ---------------------------------------------------------------------------
+[[prop]]
+role   = "ball"
+size   = 80

@@ -288,7 +288,14 @@ class Cutter:
         path = self.src_dir / f"{self.aliases.get(name, name)}.png"
         if not path.exists():
             raise CutError(f"missing source pose {path.relative_to(ROOT)}")
-        return np.array(Image.open(path).convert("RGBA")).astype(np.int32)
+        im = np.array(Image.open(path).convert("RGBA")).astype(np.int32)
+        # canvas_pad = [right, bottom]: transparent px added to every pose, so
+        # a registered kick body that reaches past the reference canvas isn't
+        # clipped. Right/bottom only: every config coordinate stays valid.
+        pr, pb = self.cfg.get("canvas_pad", [0, 0])
+        if pr or pb:
+            im = np.pad(im, ((0, int(pb)), (0, int(pr)), (0, 0)))
+        return im
 
     def _raw_img(self, name):
         if name not in self._raw:
