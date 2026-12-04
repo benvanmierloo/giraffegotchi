@@ -9,6 +9,7 @@
 #include "pet.h"
 #include "ui.h"
 #include "io/save.h"
+#include "io/play_save.h"
 #include "anim/engine.h"
 #include "anim/pet_view.h"
 #include "render/display.h"
@@ -118,6 +119,24 @@ static void updateGiraffe(Emotion e) { engine.forcePose(e); }
 
 // Full scene repaint after a day/night phase flip (controls are separate objects).
 static bool s_pickerOpen = false;
+
+// --- interaction mode (play-and-games D2) ---
+// One mode at a time. Entering a mode first exits the current one; a species swap forces Normal;
+// the picker opens only in Normal. Catch and Memory are "game modes": the care clock is frozen
+// (D5) by advancing lastTick without feeding pet.update. The per-mode enter/exit hooks (bath
+// sponge, blanket, menu, games) are added by their own groups inside modeExit/modeEnter.
+enum class Mode : uint8_t { Normal, Bath, Bedtime, Menu, Catch, Memory };
+static Mode s_mode = Mode::Normal;
+static bool inGameMode() { return s_mode == Mode::Catch || s_mode == Mode::Memory; }
+static void modeExit(Mode) {}    // hide the mode's objects, restore the scene (filled in by groups 3-7)
+static void modeEnter(Mode) {}   // show the mode's objects
+static void setMode(Mode m) {
+  if (m == s_mode) return;
+  modeExit(s_mode);
+  s_mode = m;
+  modeEnter(m);
+  Serial.printf("[play] mode %u\n", (unsigned)m);
+}
 static void repaintScene() { ui::repaint(); }
 
 // --- day/night cycle ---
@@ -587,6 +606,8 @@ static void reloadBall() {
 static void applySpeciesSwap(int idx) {
   if (idx < 0 || idx >= speciesCount() || idx == activeSpeciesIndex()) return;
 
+  setMode(Mode::Normal);                // a swap always leaves any mode first (D2)
+
   // 1. cancel every in-flight animation + reset pose ownership
   eat.active = play_.active = cln.active = slp.active = dream.active = false;
   play_.nbx = play_.nby = -999;
@@ -669,6 +690,7 @@ static void pickerFill(int page) {
 
 static void buildPicker();
 static void openPicker() {
+  if (s_mode != Mode::Normal) return;   // the picker opens only in Normal (D2)
   buildPicker();                        // built on open, deleted on close: ~11 KB only while up
   s_pickerOpen = true;
   s_bookHolding = false;
@@ -973,6 +995,8 @@ void setup() {
   // the catch-up while the active record is an Egg.
   save::restoreLife(pet);
   lifeRefreshAll("boot");
+  play_save::begin();   // own NVS key "play": points, tricks, best catch per animal (play-and-games D8)
+  Serial.printf("[play] tr: %s | %s\n", tr(TextId::PlayCaught), tr(TextId::TrickFlip));   // 1.4 check: Dutch by default
   Serial.printf("[life] active %s kind%u stage%u rate%u\n", activeSpecies().name,
                 save::lifeRec(activeSpeciesIndex()).kind, save::lifeRec(activeSpeciesIndex()).stage,
                 life::needRateQ8((life::Stage)save::lifeRec(activeSpeciesIndex()).stage));
@@ -1158,7 +1182,7 @@ void loop() {
   }
 #endif
 
-  pet.update(now - lastTick);
+  if (!inGameMode()) pet.update(now - lastTick);   // a game freezes the care clock (D5): no retroactive decay
   lastTick = now;
   ui::setPhase(now);   // breeze phase for grass/clouds/birds/critters
 
@@ -1355,6 +1379,7 @@ void loop() {
     logCare("offline nap");
   }
 
+  play_save::tick(now);
   save::tick(now, pet);   // persist on change, throttled (≤ once / 5 s)
 
   pet_view::tick(now, s_touchDown, s_tx, s_ty);   // rig: breathe, blink, eyes follow the finger
