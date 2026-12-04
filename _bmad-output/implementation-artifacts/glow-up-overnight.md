@@ -13,7 +13,7 @@ Nobody saw the screen or touched it. Touch/visual checks are listed under "Morni
 
 | Change | Status | Last commit | Notes |
 |---|---|---|---|
-| kind-care-rules | all groups done (6.3/8.3 n/a: rig lands later), archived | (see archive commit) | + school mode (1/4 clock, call home early), bedtime/lights out/grumpy morning, boot catch-up + heartbeat + offline nap. `bun native` 60 tests; fw 1,319,541 B release (62.9%) of 2 MB; setup done free≈80.0 KB largest 19.4 KB (unchanged) |
+| kind-care-rules | all groups done (6.3/8.3 n/a: rig lands later), archived (2026-12-04-kind-care-rules) | 933bd01 | + school mode (1/4 clock, call home early), bedtime/lights out/grumpy morning, boot catch-up + heartbeat + offline nap. `bun native` 60 tests; fw 1,319,541 B release (62.9%) of 2 MB; setup done free≈80.0 KB largest 19.4 KB (unchanged) |
 
 ## Open questions for the user
 
