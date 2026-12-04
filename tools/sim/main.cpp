@@ -16,7 +16,7 @@
 //                 [--baby] [--away] [--night] [--blink 0|1|2] [--mouth 0|1]
 //                 [--frames N] [--toggle-at F] [--scale S] [--aa 0|1]
 //                 [--in-ram 0|1] [--picker-at F] [--swap-at F] [--bench]
-//                 [--play eat|kick|dream] [--idle POSE] [--faces] [--picker-names]
+//                 [--play eat|kick|dream] [--idle POSE] [--trick flip|dance --trick-t MS] [--faces] [--picker-names]
 //                 [--namepad [PREFILL] [--accents]]   (the naming keypad: empty, typed, or the accent pad)
 //                 [--needs H,T,F,C] [--name N] [--age A] [--badge B]      (top bar, candy-redesign)
 //                 [--date M-D] [--birthday M-D] [--child NAME] [--lang nl|en]   (seasons / special days / birthday)
@@ -179,6 +179,7 @@ int main(int argc, char** argv) {
   int ptrX = -1, ptrY = -1, latch = -1;
   const char* play = nullptr;
   const char* idle = nullptr;
+  int trick = -1;
   const char *hudName = nullptr, *hudAge = nullptr, *hudBadge = nullptr, *sayText = nullptr, *banners[5];
   int eggWarmth = -1, stage = 0, giftBit = -1;
   int bathPct = -1, bathX = 160, bathY = 120, burstAtX = -1, burstAtY = -1;
@@ -269,6 +270,8 @@ int main(int argc, char** argv) {
     else if (!strcmp(a, "--birthday")) { if (!(v = next()) || sscanf(v, "%d-%d", &bdayM, &bdayD) != 2) return usage(a); }
     else if (!strcmp(a, "--child")) { if (!(childName = next())) return usage(a); }
     else if (!strcmp(a, "--lang")) { if (!(v = next())) return usage(a); langEn = !strcmp(v, "en"); }
+    else if (!strcmp(a, "--trick")) { if (!(v = next())) return usage(a); trick = !strcmp(v, "dance") ? 1 : 0; }
+    else if (!strcmp(a, "--trick-t")) { if (!(v = next())) return usage(a); frames = atoi(v) / 33 + 1; }
     else if (!strcmp(a, "--idle")) { if (!(idle = next())) return usage(a); }
     else if (!strcmp(a, "--egg")) { if (!(v = next()) || (eggWarmth = atoi(v)) < 0) return usage(a); }
     else if (!strcmp(a, "--faces")) faces = true;
@@ -312,6 +315,7 @@ int main(int argc, char** argv) {
     else app::playDaydream(0);
   }
   if (idle) app::playIdle(idle);
+  if (trick >= 0) app::playTrick(trick, s_fakeMs);
   if (faces) app::showFaces();
   if (pickerNames) app::showPickerNames();
   if (namepad) app::showNamepad(namepadText, accents);

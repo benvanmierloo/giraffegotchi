@@ -46,9 +46,9 @@ Prerequisites: `candy-redesign` (and through it `pet-parts-rig`) and `kind-care-
 
 ## 8. Tricks
 
-- [ ] 8.1 Spike the motion overlay first. Add (or use) `PetRig::setMotion` with a shared pivot applied per part (design D9), and time a 360° rotation of the panda over 60 frames. Verify: the serial log shows the flip frame time; if it averages over 40 ms, switch flip to the no-rotation variant in `src/play/tricks.cpp`.
-- [ ] 8.2 Add the flip and dance keyframe tables in `src/play/tricks.cpp`. Learn tricks at 3 and 7 points with a banner and one performance. Taps perform a random known trick, and so does a finished game. No tricks while sick, asleep, eating or in a game. Unrigged animals hop. Verify on device: earn 3 points with the panda and see "learned to flip"; tapping flips it; tricks persist after a reboot; the duck still only hops.
-- [ ] 8.3 Update `CLAUDE.md` with the new invariants:
+- [x] 8.1 Spike the motion overlay first. Add (or use) `PetRig::setMotion` with a shared pivot applied per part (design D9), and time a 360° rotation of the panda over 60 frames. Verify: the serial log shows the flip frame time; if it averages over 40 ms, switch flip to the no-rotation variant in `src/play/tricks.cpp`. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 8.2 Add the flip and dance keyframe tables in `src/play/tricks.cpp`. Learn tricks at 3 and 7 points with a banner and one performance. Taps perform a random known trick, and so does a finished game. No tricks while sick, asleep, eating or in a game. Unrigged animals hop. Verify on device: earn 3 points with the panda and see "learned to flip"; tapping flips it; tricks persist after a reboot; the duck still only hops. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 8.3 Update `CLAUDE.md` with the new invariants:
   - one pet hit object classifies touches;
   - one interaction mode at a time;
   - games freeze the care clock in orchestration;

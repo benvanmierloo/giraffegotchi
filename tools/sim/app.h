@@ -45,6 +45,7 @@ void playDaydream(uint32_t now_ms);
 // An idle look / tic by pose name (happy, happy2, happy3, blink, ears_up,
 // ears_down, tail_left); unknown names are ignored, like on the board.
 void playIdle(const char* name);
+void playTrick(int kind, uint32_t now);   // 0 flip, 1 dance (a motion overlay on the rig)
 
 // A re-attach after something scribbled over the arena: the rig re-copies its
 // parts. (The picker no longer touches the arena; this stays as an arena check.)

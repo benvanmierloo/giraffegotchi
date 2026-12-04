@@ -102,6 +102,20 @@ class PetRig {
   void playIdle(const char* name);
   void blinkNow() { next_blink_ = 0; }
 
+  // A whole-pet motion overlay (a trick, play-and-games D9), applied per part about one shared
+  // pivot: offset, rotation, squash/stretch. Face, blink and eye-follow keep running. While it
+  // is set each slot turns about its own centre (no layer buffer). clearMotion() restores the
+  // normal top-left placement.
+  struct Motion {
+    int16_t dx = 0, dy = 0;           // px
+    int16_t angle10 = 0;              // 0.1 degree, clockwise
+    int16_t sx256 = 256, sy256 = 256; // squash / stretch about the pivot
+    int16_t pivotUp = 0;              // pivot px above the feet
+  };
+  void setMotion(const Motion& m) { motion_ = m; motion_on_ = true; }
+  void clearMotion() { motion_on_ = false; }
+  bool motionActive() const { return motion_on_; }
+
   // Tween to new proportions over `tween_ms` (smoothstep; 0 = snap).
   void setProportions(const RigProportions& p, uint32_t tween_ms, uint32_t now_ms);
   const RigProportions& proportionsTarget() const { return to_; }
@@ -131,7 +145,7 @@ class PetRig {
     S_TAIL, S_BODY, S_DIRT_BODY, S_BOOK, S_EAR_L, S_EAR_R, S_CREST, S_HEAD, S_SICK_FACE, S_DIRT_FACE,
     S_EYE_L, S_EYE_R, S_MOUTH, S_SWEAT, S_SLEEP_GEAR, S_FLY, S_COUNT
   };
-  struct Placed { int32_t x, y, sx, sy; bool vis; };
+  struct Placed { int32_t x, y, sx, sy; bool vis; bool centre; int32_t rot; int32_t pw, ph; };
 
   void show(Slot s, int role, float ox, float oy, float scale, float sy_mul);
   void hideSlot(Slot s);
@@ -171,6 +185,8 @@ class PetRig {
   bool idle_ear_ = false;               // ear tic with ears / crest: at their tic offset
   bool tinted_ = false;                 // skin slots carry the sick recolor
   int8_t glance_side_ = 1;
+  Motion motion_;
+  bool motion_on_ = false;
   bool hop_pending_ = false;
   uint32_t hop_t0_ = 0;
   float breath_ph_ = 0.f;               // 0..1, advanced by dt / the expression's period

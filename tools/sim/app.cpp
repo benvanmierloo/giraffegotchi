@@ -1,3 +1,4 @@
+#include "../../src/play/tricks.h"
 #include "app.h"
 
 #include <stdio.h>
@@ -97,6 +98,9 @@ uint8_t s_arena[ARENA_BYTES] __attribute__((aligned(4)));
 const uint32_t BABY_TWEEN_MS = 600;
 
 PetRig s_rig;
+bool s_trickOn = false;
+play::Trick s_trick = play::Trick::Flip;
+uint32_t s_trickT0 = 0;
 lv_obj_t* s_prop = nullptr;   // stand-in for the food / ball / bubble
 enum Anim { A_NONE, A_EAT, A_KICK, A_DREAM };
 Anim s_anim = A_NONE;
@@ -268,6 +272,14 @@ void tick(const RigInput& in0) {
     lv_obj_set_pos(s_prop, px - 6, py - 6);
   }
   lv_obj_set_hidden(s_prop, !prop);
+  if (s_trickOn) {
+    play::TrickPose tp;
+    if (play::trickPose(s_trick, in.now_ms - s_trickT0, tp)) {
+      PetRig::Motion m;
+      m.dx = tp.dx; m.dy = tp.dy; m.angle10 = tp.angle10; m.sx256 = tp.sx256; m.sy256 = tp.sy256; m.pivotUp = tp.pivotUp;
+      s_rig.setMotion(m);
+    } else { s_trickOn = false; s_rig.clearMotion(); }
+  }
   s_rig.update(in);
   gift::tick(in.now_ms);
   decor::tick(in.now_ms, true);
@@ -479,6 +491,7 @@ void swapRoundTrip() {
 void playEat(uint32_t now_ms) { s_anim = A_EAT; s_animT0 = now_ms; printf("[sim] eat\n"); }
 void playKick(uint32_t now_ms) { s_anim = A_KICK; s_animT0 = now_ms; printf("[sim] kick\n"); }
 void playDaydream(uint32_t now_ms) { s_anim = A_DREAM; s_animT0 = now_ms; printf("[sim] daydream\n"); }
+void playTrick(int kind, uint32_t now) { s_trickOn = true; s_trick = (play::Trick)kind; s_trickT0 = now; }
 void playIdle(const char* name) { s_rig.playIdle(name); printf("[sim] idle %s\n", name); }
 
 }  // namespace app

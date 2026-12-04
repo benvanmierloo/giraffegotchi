@@ -74,6 +74,8 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 - **Display on HSPI, touch on VSPI** (separate buses); upright only (`setRotation(1)`).
 - Species swap is **latched, applied only at the top of `loop()`** (atomic; no frame straddles two species). The arena is never realloc'd on swap; the rig re-attaches.
 
+- **Play (play-and-games)**: ONE pet hit object (`ui/pethit`) classifies every touch on the pet (cuddle rub / tap / bath), never per-feature hit tests. ONE interaction mode at a time (`s_mode`: Normal, Bath, Bedtime, Menu, Catch, Memory; `setMode` exits the old before entering the new). Games freeze the care clock in orchestration (`loop()` skips decay; `lastTick` resets on exit), not in `Pet`. Play points, learned tricks and bests live in their own NVS key `"play"` (`io/play_save`, versioned, per species slot), never in the care blob. **Tricks are a rig overlay, not a pose write**: `play/tricks.cpp` keyframes -> `pet_view::trick` -> `PetRig::setMotion` (offset / rotation / squash about a shared pivot; each slot turns about its own centre, so no layer buffer; identity restores the top-left placement). Refused while sick, asleep, eating, hidden, in a game or while the feet are steered; `FLIP_ROTATES` in `play/tricks.h` switches the flip to the no-rotation variant if the rotating one costs too much on the board. Debug key `t` grants both tricks and performs them.
+
 ## Setup mode (first-time-setup)
 
 - Boot gate in `main.cpp` `setup()`: no completed settings (NVS namespace `"setup"`, key `"cfg"`, `src/io/settings.*`) or a settings request -> `src/setup/setup_mode.cpp` (AP + captive portal + gzipped bilingual page `src/setup/portal.html`, Wi-Fi check, Later), which never builds the pet and always leaves by restart.
@@ -86,7 +88,7 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 
 ## Testing
 
-- `bun native` — Unity tests over the pure core and the rig's expression table (hardware-free; the automated safety net). Keep core hardware-free.
+- `bun native` — Unity tests over the pure core and the rig's expression table (hardware-free; the automated safety net; 106 test cases at last count). Keep core hardware-free.
 - render/anim/main are hardware-bound → look-check the rig on the Mac (`bun run sim:shots`), then verify on-device (Elliot flashes + watches; serial traces `[daynight]`/`[care]`/`[save]`/`[swap]`/`[heap]`). Behavior-neutral A/B baseline: `_bmad-output/implementation-artifacts/epic1-baseline.md`.
 
 ## State (2026-12-03)

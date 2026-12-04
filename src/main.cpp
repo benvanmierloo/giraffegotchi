@@ -1271,6 +1271,33 @@ static bool canTouchPet() {
   return pet.presence() == Presence::Home && !s_eggOn && !s_pickerOpen && s_mode == Mode::Normal && pet_view::visible();
 }
 
+static uint8_t s_freshTricks = 0;   // tricks the last addPlayPoint() just taught (cleared by announceTricks)
+
+// Tricks (play-and-games 8.2): inGameMode() here is a game being exited (gameFinish); taps run in Normal only. Never sick, asleep, eating, hidden or in a game (the rig refuses a
+// trick while a game steers the feet). `which` < 0 picks a random known trick; false = nothing ran.
+static bool performTrick(uint32_t now, int which = -1) {
+  if (petAsleep() || pet.sick() || eat.active || play_.active || !(s_mode == Mode::Normal || inGameMode()) || pet.presence() != Presence::Home) return false;
+  play::Trick t;
+  if (which >= 0) t = (play::Trick)which;
+  else if (!play::pickTrick(play_save::rec(activeSpeciesIndex()).tricks, esp_random(), t)) return false;
+  const bool ok = pet_view::trick(t, now);
+  if (ok) Serial.printf("[play] trick %s\n", t == play::Trick::Flip ? "flip" : "dance");
+  return ok;
+}
+
+// Banner + one performance for a freshly learned trick (the higher one wins when both are new).
+static void announceTricks(uint32_t now) {
+  const uint8_t f = s_freshTricks;
+  s_freshTricks = 0;
+  if (!f) return;
+  const bool dance = (f & play::TRICK_DANCE) != 0;
+  char b[48];
+  const life::LifeRec& lr = activeLife();
+  snprintf(b, sizeof(b), tr(dance ? TextId::TrickDance : TextId::TrickFlip), life::named(lr) ? lr.name : activeSpecies().displayName);
+  fx::banner(b, fx::Burst::Stars);
+  if (pet_view::onRig()) performTrick(now, dance ? (int)play::Trick::Dance : (int)play::Trick::Flip);
+}
+
 // One play point for the active animal; tricks learned at 3 / 7 points are recorded (and saved at once).
 static play_save::Rec& addPlayPoint() {
   play_save::Rec& r = play_save::rec(activeSpeciesIndex());
@@ -1278,13 +1305,14 @@ static play_save::Rec& addPlayPoint() {
   r.points = play::addPoint(r.points);
   const uint8_t fresh = play::newTricks(before, r.points);
   play_save::markDirty();
-  if (fresh) { r.tricks |= fresh; play_save::writeNow(); }
+  if (fresh) { r.tricks |= fresh; s_freshTricks |= fresh; play_save::writeNow(); }
   return r;
 }
 
 static void creditCuddleSession() {
   if (s_cdBeats >= play_tune::CUDDLE_SESSION_BEATS) {
-    const play_save::Rec& r = addPlayPoint();   // the performance of a newly learned trick is group 8
+    const play_save::Rec& r = addPlayPoint();
+    announceTricks(millis());
     Serial.printf("[play] %s cuddle x%d -> pts=%u tricks=%u\n", activeSpecies().name, s_cdBeats, (unsigned)r.points, (unsigned)r.tricks);
   }
   s_cdSession = false;
@@ -1323,7 +1351,9 @@ static void onPetEdge(pethit::Edge edge, int x, int y) {
     s_cdRelMs = now; s_cdRelX = x; s_cdRelY = y;
     if (s_cuddle.end(now)) {
       s_cdSession = false;
-      if (!petAsleep() && !pet.sick() && !eat.active && !play_.active) pet_view::hop(now);   // a tap: a small hop (group 8 adds tricks)
+      if (!petAsleep() && !pet.sick() && !eat.active && !play_.active && !pet_view::tricking()) {
+        if (!performTrick(now)) pet_view::hop(now);   // a tap: a random learned trick, else a small hop
+      }
     }
   }
 }
@@ -1487,6 +1517,8 @@ static void gameFinish(Mode m) {
     else { const SpeciesAnchors a = pet_view::anchors(); fx::burst(fx::Particle::Heart, a.mouthX, a.mouthY - 6, 2, 30); }
     Serial.printf("[play] memory %d pair(s)%s -> pts=%u\n", n, full ? " (all)" : "", (unsigned)r.points);
   }
+  if (s_freshTricks) announceTricks(now);                          // the new trick, performed once
+  else performTrick(now);                                          // else a known one, if any (D9: a happy pet shows off)
 }
 
 // The bedtime lamp: lays the blanket if needed (bedtime did), tucks the pet in, lights out after the tap lifts.
@@ -1761,6 +1793,13 @@ void loop() {
       r.warmth = r.warmth > 75 ? 99 : (uint8_t)(r.warmth + 25);
       egg::wobble(now);
       Serial.printf("[life] DEBUG: warmth %u\n", r.warmth);
+    }
+    else if (c == 't') {                  // grant both tricks and perform the next one (flip, dance, ...)
+      static int nextTrick = 0;
+      play_save::rec(activeSpeciesIndex()).tricks = play::TRICK_FLIP | play::TRICK_DANCE;
+      play_save::markDirty();
+      Serial.printf("[play] DEBUG: trick %s\n", performTrick(now, nextTrick) ? "ok" : "refused");
+      nextTrick ^= 1;
     }
     else if (c == 's' && !s_pickerOpen && !s_eggOn && !namepad::isOpen()) s_pendingSwap = (activeSpeciesIndex() + 1) % speciesCount();
     else if (c == 'P' && !s_pickerOpen && !s_eggOn && !namepad::isOpen()) openPicker();

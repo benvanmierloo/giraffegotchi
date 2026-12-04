@@ -1,4 +1,5 @@
 #pragma once
+#include "../play/tricks.h"
 #include <stdint.h>
 #include <lvgl.h>
 #include "../pet.h"              // Emotion
@@ -50,6 +51,12 @@ void tick(uint32_t now, bool touchDown, int tx, int ty);
 // A small hop (play-and-games 2.3, a tap on the pet): the feet lift ~14 px and land over
 // ~380 ms. Moves the rig's feet placement only; no pose write. No-op while hidden.
 void hop(uint32_t now);
+
+// A trick (play-and-games 8.2): a whole-pet motion overlay on the rig (flip / dance keyframes,
+// play/tricks.cpp), face / blink / gaze keep running; never a pose write. Refused (false) while
+// hidden, in game steering, or while another trick runs. A hop is dropped while a trick runs.
+bool trick(play::Trick t, uint32_t now);
+bool tricking();
 
 // Game steering (play-and-games 6.2, catch): while on, the feet stand at (x, y) instead of the
 // resting placement (a hop is suppressed). Off restores the rest placement. Feet move only.
