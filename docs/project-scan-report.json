@@ -11,7 +11,7 @@
   "repository_type": "monolith",
   "findings": {
     "project_classification": "monolith, 1 part, ESP32 Arduino/C++ firmware (PlatformIO)",
-    "technology_stack": "Arduino framework on ESP32; TFT_eSPI + XPT2046 + PNGdec; native Unity tests",
+    "technology_stack": "Arduino framework on ESP32; TFT_eSPI + XPT2046 + LVGL; native Unity tests",
     "source_loc": { "main.cpp": 891, "ui.cpp": 684, "pet.cpp": 105, "pet.h": 81, "ui.h": 93, "total": 1854 }
   },
   "completed_steps": [

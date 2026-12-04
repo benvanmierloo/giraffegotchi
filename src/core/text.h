@@ -23,6 +23,11 @@ enum class TextId : uint16_t {
   GrownupsAsk, GrownupsOpen, BootHintSettings, BootHintErase, EraseTitle, EraseInfo, EraseHold,
   // seasons / special days (candy-redesign D11): BdayNamed takes the child's name (%s)
   BdayNamed, Bday, NewYear,
+  // life stages (hatch-and-grow): the egg hint and the hatch banner
+  EggHint, Hatched,
+  // play-and-games (D10b): PlayCaught takes the count (%d), TrickFlip/TrickDance the pet's name (%s)
+  PlayCatch, PlayMemory, PlayQuick, PlayCaught, PlayAllPairs, PlayNewBest, PlayTryAgain,
+  PlayHihi, PlayScrub, PlaySqueaky, TrickFlip, TrickDance, PlaySleeping,
   Count
 };
 

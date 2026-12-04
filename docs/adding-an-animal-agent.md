@@ -5,8 +5,12 @@ A step-by-step contract for an **AI coding agent** (Claude Code, Cursor, etc.) a
 rules so you don't relearn them the painful way. The README has the human-facing version; this
 file is the one to load into an agent's context.
 
-**Golden rule: an animal is _data + art_. You add ONE `.cpp` descriptor and register it. You do
-NOT touch the render / anim / core / hardware layers.** If a task seems to need an engine change,
+Every animal is drawn by the **pet rig** from parts cut out of its pose PNGs by
+`tools/cut_parts.py`, and its props (food, ball, daydream objects) are compiled into the firmware.
+There is no filesystem, sprite decode or `data/` folder: `bun upload` ships everything.
+
+**Golden rule: an animal is _data + art_. You add art, ONE cut config (`tools/parts/<name>.toml`)
+and ONE `.cpp` descriptor, and register it. You do NOT touch the render / anim / core / hardware layers.** If a task seems to need an engine change,
 stop and surface that — it means the descriptor model is missing something, and that's a design
 decision for Elliot, not a silent edit.
 
@@ -22,24 +26,27 @@ Read these first (they are the source of truth; this playbook can drift):
 
 - `src/species/species.h` — the `Species` / `AnimSpec` / `Biome` / `FoodItem` structs. Field order
   and types here win over any example below.
-- `src/species/giraffe.cpp` — reference descriptor with a tree hook + 2 capabilities.
-- `src/species/groundhog.cpp` — reference descriptor with its own food + no capabilities.
+- `src/species/panda.cpp` (round head, kick, no trees) and `src/species/giraffe.cpp` (tree hook,
+  the other anatomy) — reference descriptors.
+- `docs/part-friendly-art.md` — what art cuts cleanly into parts, and why.
+- `docs/development-guide.md` → "Cut parts" — every key of the cut config.
 - `CLAUDE.md` → "Invariants / gotchas" — the rules that freeze the device if broken.
 
-Confirm the art state (the two pipelines may already be done):
+Confirm the art state:
 
 ```bash
-ls img/<name>/          # cleaned source art (transparent PNGs)
-ls data/<name>/         # prepped sprites (RGB565 PNGs the firmware loads) — these are what ship
+ls img/<name>/              # source poses (transparent PNGs); img/<name>/objects/ for props
+ls tools/parts/<name>.toml  # the cut config
+ls src/art/<name>_parts.c   # the generated parts (committed)
 ```
 
-- Both populated → art is done; go straight to the descriptor (Step 3).
-- `img/<name>/` only → run the prep pipeline (Step 2).
-- Neither → art must be generated first (Step 1). Art generation is usually **Elliot's lane**
+- All three present → art is done; go straight to the descriptor (Step 4).
+- `img/<name>/` only → clean it (Step 2) and write the cut config (Step 3).
+- Nothing → art must be generated first (Step 1). Art generation is usually **Elliot's lane**
   (ChatGPT + hand-tuning); don't fabricate PNGs. Flag it and continue with everything you _can_ do.
 
 **Then get the name.** Two identifiers, both required (see the descriptor table): the internal
-`name` (lowercase, = the `img/`/`data/` folder, e.g. `cheetah`) and the `displayName` — the pet's
+`name` (lowercase, = the `img/<name>/` folder, e.g. `cheetah`) and the `displayName` — the pet's
 **given name** shown in the picker (e.g. giraffe→`george`, flamingo→`frances`, cheetah→`spot`,
 lowercase to match). **Ask the human for the given name — do NOT invent one.** It's a personal
 choice, not a derivable value; guessing it is the one step that reliably gets redone.
@@ -49,77 +56,101 @@ choice, not a derivable value; guessing it is the one step that reliably gets re
 ## 1. Art (usually human-run) — generate the pose set
 
 Prompt lives in `docs/PET_PROMPT.md`: fill its two `{{...}}` slots (animal + look), paste into
-ChatGPT, save the 19 poses into `img/<name>/` (props/food under `img/<name>/objects/`).
+ChatGPT, save the poses into `img/<name>/` (props under `img/<name>/objects/`). The prompt already
+asks for the part-friendly rules in `docs/part-friendly-art.md`: **one canvas size for every pose
+(kicks included)**, pupils centred with room to travel, a clear chin/neck line, separate ears and
+tail, at most 16 flat colours.
 
-Required pose names (the descriptor references these strings):
-`happy happy2 happy3 hungry sad excited sleepy sick reading thirsty bored dirty dead blink
-ears_up ears_down tail_left` + signature-move poses (`kick1`, `kick2`) + `icon` + optional `food`
-+ optional daydream objects (`objects/dream1`, `dream2`, … — 64×64, one per `dreamN`).
+Poses the cut reads: `happy blink excited happy3 sad hungry thirsty bored reading sleepy sick dirty`
+(+ `ears_up`, `tail_left` if the animal has ears/crest/tail, + `kick1`, `kick2` for `CAP_KICK`).
+`happy2` and `ears_down` are optional. **No `dead`, no `icon`.** Props in `objects/`: `food`,
+`beach_ball` (only with `CAP_KICK`), optional `dream1` … `dreamN` (food 40×40, ball 80×80, dreams
+64×64 on the device).
 
-A single-frame pose (e.g. only `blink.png`, no `blink2/3`) is fine — the engine is
-variable-length. Never hardcode "3 frames".
+A single-frame blink is fine — the engine is variable-length. Never hardcode "3 frames".
 
 `sleepy` is the **night-sleep** pose (the only time it's shown — `Emotion::Sleepy` is night-only,
 drawn with rising Z's). Draw it **fully asleep, eyes closed** — not merely drowsy — or the animal
 looks awake while it "sleeps".
 
-## 2. Prep pipeline — clean + convert
+## 2. Clean the art
 
 ```bash
 bun run cleanart <name>   # bg-remove + align frames; originals -> img/<name>/.backups/
-bun prep <name>           # keys transparency + aligns + reports flash budget -> data/<name>/
 ```
 
-Revert a bad clean with `bun run cleanart:revert <name>`. `bun prep` prints a per-sprite byte
-budget — watch the flash total (the firmware image already sits ~69% of 1.31 MB).
+Revert a bad clean with `bun run cleanart:revert <name>`. Check that every pose is transparent
+(no baked-in checkerboard) and on one canvas size; `cleanart` pads frames to a common size. Re-run
+it after adding a pose.
 
-**Transparency invariant:** magenta `0xF81F` is the key, read at runtime from pixel `[0]`. It must
-never appear inside a silhouette. `prep_sprite.py`'s `MAGENTA_RGB` and the runtime key stay in
-lockstep — don't change one without the other.
+## 3. Cut config + cut — `tools/parts/<name>.toml`
 
-## 3. Descriptor — `src/species/<name>.cpp`
+Copy the toml with the **nearest anatomy**, then edit its boxes (source px on `img/<name>/happy.png`):
 
-Copy `groundhog.cpp` (has food, no caps) or `giraffe.cpp` (has caps + tree hook) and edit values.
-`extern const Species` for external linkage. Fill every field:
+| Anatomy | Copy | `[base] split` |
+|---|---|---|
+| round head, ring outline closes around the face | `panda.toml` / `cheetah.toml` | `outline` |
+| long neck | `giraffe.toml` / `flamingo.toml` | `neck` (`neck_box`) |
+| one blob, no neck | `duck.toml` / `groundhog.toml` | `line` (polyline under the chin) |
+
+```bash
+bun run cutparts <name> --dry-run   # table only: per part rect, bytes, tier; the RAM-tier total vs the arena
+bun run cutparts <name>             # writes src/art/<name>_parts.{c,h}, <name>_props.{c,h}, img/<name>/.parts/*.png
+```
+
+Look at the previews in `img/<name>/.parts/` (`_recomposite.png` next to `_reference.png`,
+`_bob.png`, `_tic.png`) — the exit status only proves the tool ran. It fails, writing nothing,
+when a base role is missing, a selector finds nothing, or the RAM-tier parts exceed the 72,000 B
+arena. The config needs `[[prop]]` entries for `food` (40), `ball` (80, if it kicks) and
+`dream1..N` (64).
+
+Then **look-check on the desktop simulator** (no board needed):
+
+```bash
+bun run sim:shots <name>    # emotion/gaze/blink/baby/kick/... PNGs -> tools/sim/shots/<name>/
+bun run sim -- --species <name> --shot out.png --emotion sad
+```
+
+The simulator lists a species from a row in `tools/sim/app.cpp` (an `#ifdef SIM_HAVE_<NAME>`
+include of `art/<name>_parts.h` and a table row with its `geom` and biome sky colours): add it.
+
+## 4. Descriptor — `src/species/<name>.cpp`
+
+Copy `panda.cpp` (food + kick) or `giraffe.cpp` (tree hook) and edit values. `extern const Species`
+for external linkage. Fill every field:
 
 | Field | What it is | How to pick it |
 |---|---|---|
-| `name` | lowercase internal id + registry key + asset folder + save id | must equal the `img/`/`data/` folder name |
+| `name` | lowercase internal id + registry key + `img/` folder + save id | must equal the `img/<name>/` folder name |
 | `displayName` | the pet's given name in the picker | **ASK the human — never invent it** (see Step 0). e.g. `"frances"`, lowercase; separate from `name` |
-| `assetFolder` | LittleFS root, `"/<name>"` | leading slash |
-| `geom` | `{ w, h, x, y, horizonY }` — pose-buffer size + screen placement | check a prepped sprite's real size (`data/<name>/happy.png`); reuse giraffe's `{150,160,85,34,165}` if same footprint |
-| `anchors` | mouth / food-drop / sleep-Z / daydream screen points | copy the reference, then **refine on device** — these are visual |
-| `caps` | OR of `Capability` flags for signature moves | only flags whose **art + code** exist: `CAP_KICK` needs `kick` poses; `CAP_KITE` needs the kite. Omit → that code never runs |
-| `anims` | `&<X>_ANIMS` (idle rotation + tics) | frame lists are pose-name arrays; sizes are per-species |
+| `geom` | `{ w, h, x, y, horizonY }` — footprint + screen placement | reuse `{150,160,85,34,165}`; the cut's `box_feet` stands the feet inside it |
+| `anchors` | mouth / food-drop / sleep-Z / daydream screen points | copy the reference, then **refine on device** — these are visual (the rig derives the live ones from the head; these are the fallback) |
+| `caps` | OR of `Capability` flags for signature moves | only flags whose **art + code** exist: `CAP_KICK` needs `kick1`/`kick2` parts and the `ball` prop. Omit → that code never runs |
+| `anims` | `&<X>_ANIMS` (idle rotation + tics) | frame lists are pose-name arrays the rig plays (`happy2`, `happy3`, `blink`, `ears_up`/`ears_down`, `tail_left`); sizes are per-species |
 | `biome` | `&<X>_BIOME` — REQUIRED, see below | build a real world, don't borrow one |
-| `food` | `&<X>_FOOD` — REQUIRED, see below | define one even if the sprite art lands later |
-| `icon` | picker tile sprite name | `"icon"` (null → name-only tile; icons are never scaled, must be 64×64) |
-| `dreamN` | count of daydream wish-objects (optional) | `0` = no daydreams, or N → loads `data/<name>/dream1..N.png` (source in `img/<name>/objects/`, flattened by prep). Safe to ship `0` or set N before the art exists |
+| `food` | `&<X>_FOOD` — REQUIRED, see below | define one even if the art lands later |
+| `ball` | `&<X>_PROP_BALL`, or `nullptr` | the kick ball from `src/art/<name>_props.h`; `nullptr` = the kick plays without a ball |
+| `dreams`, `dreamN` | `<X>_PROP_DREAMS`, `<X>_PROP_DREAM_N` | from `src/art/<name>_props.h`; `nullptr, 0` = no daydreams |
+| `parts` | `&<X>_PARTSET` | `extern "C" const PartSet <X>_PARTSET;` — REQUIRED (non-null) |
 
 ### Food (required)
 
 ```cpp
-static const FoodItem <X>_FOOD = { "food", 40, 40 };   // sprite name in data/<name>/, w, h
+static const FoodItem <X>_FOOD = { &<X>_PROP_FOOD, 40, 40 };   // the compiled-in prop, w, h
 ```
 
-Pick a thematic food (flamingo → shrimp; that's why they're pink). It decodes from
-`data/<name>/food.png`. **If that sprite isn't on the FS yet, the eat animation safely draws
-nothing** — `sprite::decode` fails, the buffer is released, nothing is shown. No crash.
-So you can commit the descriptor before the art exists; just flag the gap.
+Pick a thematic food (flamingo → shrimp; that's why they're pink). It is a const image in flash
+cut from `img/<name>/objects/food.png` (the `food` `[[prop]]`). With no art yet, set
+`img = nullptr`: the eat animation safely draws nothing, no crash. So you can commit the
+descriptor before the art exists; just flag the gap.
 
 ### Daydream objects (optional)
 
-```cpp
-/* dreams */ 3,   // -> objects/dream1.png, dream2.png, dream3.png
-```
-
 While idle + content, the pet floats a thought bubble that cycles through `dreamN` wish-objects —
 one per thing the animal daydreams about (a treat, a toy, a heart). Source PNGs go in
-`img/<name>/objects/dream1.png` … `dreamN.png`; `prep` sizes them to a **64×64 square** and
-flattens them to `data/<name>/dream1.png` … `dreamN.png` (no `objects/` subfolder on the FS —
-same as `food`). Set `dreamN = 0` to opt out entirely (no bubble). **Missing PNGs safely no-op** —
-decode fails → buffer freed → nothing drawn (not an empty cloud), so you can set `dreamN` before the
-art lands, same as food. `prep`'s `DREAM_PX` and the engine's `DREAM_OBJ` must stay in lockstep.
+`img/<name>/objects/dream1.png` … `dreamN.png`, with a `[[prop]]` each (64×64) in the cut config;
+the cut writes `<X>_PROP_DREAMS[]` and `<X>_PROP_DREAM_N`. Pass `nullptr, 0` to opt out (no
+bubble). The bubble draws the object straight from flash.
 
 ### Biome (required)
 
@@ -146,55 +177,63 @@ static const Biome <X>_BIOME = {
   it cheap (few primitives). A new tree shape is the ONE case that needs a render-layer function.
   Prefer `nullptr` (no trees) unless a tree is core to the animal's world; if you add a hook,
   that's a flagged render-layer change, not a silent one.
-- Keep every prop out of the pet box (x `85..235`) so it never fights the sprite.
+- Keep every prop out of the pet box (x `85..235`) so it never fights the pet.
 
-## 4. Register — `src/species/registry.cpp`
+
+## 5. Register — `src/species/registry.cpp`
 
 ```cpp
 extern const Species FLAMINGO;                                   // add the extern
 static const Species* const SPECIES[] = { &GIRAFFE, &GROUNDHOG, &FLAMINGO };  // add the pointer
 ```
 
-That's it — the picker, save system, and swap logic read the array. The pose buffer auto-sizes to
-the largest species, so a bigger animal needs no other change.
+That's it — the picker, save system, and swap logic read the array. The picker tile is drawn from
+the part set's head (`rig/face_icon`), so there is no icon to make. The parts arena is a fixed
+72,000 B and the cut tool guarantees the RAM tier fits, so a bigger animal needs no other change.
 
-## 5. Verify — gates in order
+## 6. Verify — gates in order
 
 ```bash
-bun native     # 43 hardware-free tests over pet+sky — must stay green (regression gate)
-bun compile    # REQUIRED: native does NOT compile the descriptors; this catches C++ errors + link
+bun native             # hardware-free tests (pet, sky, rig expressions, ...) — must stay green
+bun compile            # REQUIRED: native does NOT compile the descriptors; this catches C++ errors + link
+bun run cutparts all   # the grand flash total vs the app budget (warns above 85%)
 ```
 
-`bun compile` also prints the flash budget — confirm it still fits. Then hand off to Elliot for the
-on-device gate (only he has the hardware):
+Then hand off to Elliot for the on-device gate (only he has the hardware):
 
 ```bash
-bun flash      # firmware + sprites (use when data/ changed; bun upload for code-only)
+bun upload     # firmware + all compiled-in art (there is no separate sprite flash)
 ```
 
 On device: hold **BOOK** → the new tile appears in the picker → select it → watch idle, blink,
-ears, tail, eat, sleep, day/night. Serial traces `[daynight]` `[save]` `[swap]` `[prank]`.
-Anchors and palette are the two things you'll almost always tweak here.
+eye-follow, ears, tail, eat, sleep, day/night. Serial traces `[daynight]` `[save]` `[swap]` `[rig]`
+`[heap]`. Anchors and palette are the two things you'll almost always tweak here.
 
 ---
 
 ## Invariants that bite (do not relearn these)
 
-- **Nothing species-specific outside the `Species` descriptor.** No paths/geometry/palette/food in
-  render or engine code.
+- **Nothing species-specific outside the `Species` descriptor** (and its cut config). No
+  paths/geometry/palette/food in render or engine code.
 - **No direct panel draws.** Everything on screen is an LVGL object or a custom-draw callback
   (`draw::` helpers, which cull against the clip area). Never write to the panel.
-- **One pose-buffer writer per frame**, priority `dead > kick > tic > emotion`. Foreground effects
-  (eat/sleep/food) are separate LVGL objects in front of the pet and never touch the pose buffer.
-- **Magenta `0xF81F` is the transparency key in PNGs** (never inside a silhouette); it's consumed at
-  decode time only (`render/sprite.cpp`) and is real alpha afterwards.
+- **Every animal has its own food and biome.** `food->img == nullptr` draws nothing, but we ship one.
+- **One pet writer per frame**, priority `kick > tic > emotion`, always through `anim/pet_view`.
+  Foreground effects (eat/sleep/food) are separate LVGL objects in front of the pet and never touch
+  its parts.
+- **Never edit `src/art/*` by hand** — they are generated by `bun run cutparts`; fix the toml or the
+  art and re-cut. Commit the generated files.
+- **The RAM tier must fit the 72,000 B arena** (`arena_bytes`); the cut tool refuses otherwise. The
+  arena is allocated once at boot and never reallocated.
 - **Species swap is latched, applied only at the top of `loop()`** — atomic, no frame straddles two
-  species. The pose buffer is allocated once at the max size; never realloc on swap.
+  species.
+- **Heap is tight (no PSRAM):** no per-frame big mallocs. Everything animal-specific is const flash
+  data apart from the arena and the 80×80 kick-ball buffer.
 
 ## Worked example: the flamingo ("frances")
 
-`src/species/flamingo.cpp` is the reference for this playbook. It has: 150×160 giraffe-sized
-footprint; 3-frame idle + single-frame blink; `CAP_KICK` (one-leg kick, no kite); its own
-`FL_FOOD` (shrimp, art pending) and its own `LAGOON` biome (turquoise water, flamingo-pink
-sunrise/sunset, teal reeds, no trees). Only open gap: generate `img/flamingo/objects/food.png`
-(shrimp) → `bun prep flamingo` and the eat animation lights up.
+`src/species/flamingo.cpp` + `tools/parts/flamingo.toml` are the reference for a `neck` split with a
+tiny face: 150×160 footprint; 3-frame idle + single-frame blink; `CAP_KICK` (one-leg kick, no
+kite); its own `FL_FOOD` (shrimp) and its own `LAGOON` biome (turquoise water, flamingo-pink
+sunrise/sunset, teal reeds, no trees); `leanPx = 3` so the head lean carries the gaze its ~3 px
+pupils cannot. For a round head, read `panda.toml`; for one blob with a beak, `duck.toml`.

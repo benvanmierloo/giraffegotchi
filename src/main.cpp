@@ -9,6 +9,7 @@
 #include "pet.h"
 #include "ui.h"
 #include "io/save.h"
+#include "io/play_save.h"
 #include "anim/engine.h"
 #include "anim/pet_view.h"
 #include "render/display.h"
@@ -25,6 +26,7 @@
 #include "ui/hud.h"
 #include "ui/fx.h"
 #include "ui/decor.h"
+#include "ui/egg.h"
 #include <esp_random.h>
 
 // Developer seed values, injected from .env by tools/load_env.py (SEED_*; none in env:gift)
@@ -118,6 +120,24 @@ static void updateGiraffe(Emotion e) { engine.forcePose(e); }
 
 // Full scene repaint after a day/night phase flip (controls are separate objects).
 static bool s_pickerOpen = false;
+
+// --- interaction mode (play-and-games D2) ---
+// One mode at a time. Entering a mode first exits the current one; a species swap forces Normal;
+// the picker opens only in Normal. Catch and Memory are "game modes": the care clock is frozen
+// (D5) by advancing lastTick without feeding pet.update. The per-mode enter/exit hooks (bath
+// sponge, blanket, menu, games) are added by their own groups inside modeExit/modeEnter.
+enum class Mode : uint8_t { Normal, Bath, Bedtime, Menu, Catch, Memory };
+static Mode s_mode = Mode::Normal;
+static bool inGameMode() { return s_mode == Mode::Catch || s_mode == Mode::Memory; }
+static void modeExit(Mode) {}    // hide the mode's objects, restore the scene (filled in by groups 3-7)
+static void modeEnter(Mode) {}   // show the mode's objects
+static void setMode(Mode m) {
+  if (m == s_mode) return;
+  modeExit(s_mode);
+  s_mode = m;
+  modeEnter(m);
+  Serial.printf("[play] mode %u\n", (unsigned)m);
+}
 static void repaintScene() { ui::repaint(); }
 
 // --- day/night cycle ---
@@ -192,6 +212,11 @@ static void feedSchool(bool synced, uint32_t ymd, int wday, int nowMin) {
 #ifdef DEBUG_KEYS
   if (s_dbgSchool >= 0) school = s_dbgSchool == 1;
 #endif
+  // Hatch day is a home day (hatch-and-grow D11b): no school for an egg, while naming is
+  // pending, or for a baby on day 1 (applied after the debug override: an egg is never hidden).
+  const life::LifeRec& lr = save::lifeRec(activeSpeciesIndex());
+  if (school && life::schoolExempt(lr, life::currentDay(lr, synced ? (int64_t)time(nullptr) : 0, synced ? tzOffsetMinutes() : 0)))
+    school = false;
   pet.setSchool(school);
 }
 
@@ -581,11 +606,133 @@ static void reloadBall() {
   Serial.printf("[ball] %s: %s\n", activeSpecies().name, s_ballOk ? "ok" : "none");
 }
 
+// --- the egg (hatch-and-grow D6) ---
+// While the active animal is an Egg the egg screen replaces the pet, the controls and the
+// meters; needs are frozen (pet.update is skipped in loop()) and the catch-up is skipped.
+static bool     s_eggOn = false;        // the egg screen is up
+static uint8_t  s_eggTaps = 0;          // presses since the last eggStep
+static uint32_t s_eggRem = 0;           // eggStep's passive-warmth remainder (runtime only)
+static uint32_t s_eggLast = 0;          // last eggStep time
+static uint8_t  s_eggSavedW = 0;        // warmth at the last "dirty" mark
+static const uint32_t EGG_STEP_MS = 250;   // one eggStep per EGG_TAP_GAP_MS: taps are counted at most that often
+
+static life::LifeRec& activeLife() { return save::lifeRec(activeSpeciesIndex()); }
+
+// The rig's proportions for the active animal's CELEBRATED stage (the party tweens to the
+// real stage later); an egg / unstarted animal is drawn at 1.0 (and hidden anyway).
+static void applyStageProfile(uint32_t now) {
+  const life::LifeRec& r = activeLife();
+  const life::StageProfile p = life::stageProfile(r.kind == (uint8_t)life::Kind::Hatched ? (life::Stage)r.celebrated
+                                                                                        : life::Stage::Egg);
+  pet_view::setProportions(p.body, p.head, p.eyeBoost, 0, now);
+}
+
+static void onEggPress(lv_event_t*) {
+  if (s_eggTaps < 255) s_eggTaps++;
+  egg::wobble(millis());
+}
+
+static void enterEggScreen(uint32_t now) {
+  s_eggOn = true;
+  s_eggTaps = 0;
+  s_eggRem = 0;
+  s_eggLast = now;
+  const life::LifeRec& r = activeLife();
+  s_eggSavedW = r.warmth;
+  eat.active = play_.active = cln.active = slp.active = dream.active = false;
+  fx::clear();
+  pet_view::setVisible(false);
+  actionbar::setVisible(false);
+  if (ui::ctxButton()) draw::show(ui::ctxButton(), false);
+  hud::setVisible(false);
+  egg::setGround(GROUND_COLOR);
+  egg::show(activeSpecies().egg, life::crackLevel(r.warmth));
+  Serial.printf("[life] egg screen: %s warmth %u cracks %u\n", activeSpecies().name, r.warmth, life::crackLevel(r.warmth));
+}
+
+static void leaveEggScreen() {
+  s_eggOn = false;
+  egg::hide();
+  actionbar::setVisible(true);
+  if (ui::ctxButton()) draw::show(ui::ctxButton(), true);
+  hud::setVisible(true);
+}
+
+// Make the screen match the ACTIVE record: Unstarted becomes an Egg the first time the animal is
+// active; an Egg shows the egg screen; a Hatched animal shows the pet at its stage's proportions.
+static void syncEggScreen(uint32_t now) {
+  life::LifeRec& r = activeLife();
+  if (r.kind == (uint8_t)life::Kind::Unstarted) {
+    life::clear(r, life::Kind::Egg);
+    save::markLifeDirty();
+    Serial.printf("[life] egg started: %s\n", activeSpecies().name);
+  }
+  if (r.kind == (uint8_t)life::Kind::Egg) {
+    if (!s_eggOn) enterEggScreen(now);
+    return;
+  }
+  if (s_eggOn) leaveEggScreen();
+  applyStageProfile(now);
+}
+
+// The egg is full: burst open. Needs start full, the rig shows at baby proportions at once,
+// and the record becomes a Hatched baby on day 1 (naming comes next, group 3).
+static void hatchNow(uint32_t now) {
+  life::LifeRec& r = activeLife();
+  const int64_t utc = s_timeSynced ? (int64_t)time(nullptr) : 0;
+  life::hatch(r, utc);
+  pet.load(100, 100, 100, 100, 0);                 // a fresh baby: full needs, no poop
+  leaveEggScreen();
+  s_wasHome = pet.presence() == Presence::Home;
+  pet_view::setVisible(s_wasHome);
+  applyStageProfile(now);
+  engine.forcePose(shownEmotion());
+  engine.enterIdle(now);
+  lastStats[0] = lastStats[1] = lastStats[2] = lastStats[3] = 255;   // meters + poop refresh this frame
+  lastPoop = 255;
+  fx::burst(fx::Particle::Star, egg::CX, egg::CY, 6, 46);
+  fx::burst(fx::Particle::Spark, egg::CX, egg::CY, 6, 56);
+  fx::banner(tr(TextId::Hatched), fx::Burst::Stars);
+  save::markDirty();
+  save::markLifeDirty();
+  save::writeNow(pet);
+  save::writeLifeNow();
+  Serial.printf("[life] hatched %s epoch %lu\n", activeSpecies().name, (unsigned long)r.hatchEpoch);
+}
+
+// One egg frame: warmth from time and taps, cracks, save progress, hatch at 100.
+static void eggTick(uint32_t now) {
+  egg::tick(now);
+  egg::setGround(GROUND_COLOR);
+  if (now - s_eggLast < EGG_STEP_MS) return;
+  const uint32_t el = now - s_eggLast;
+  s_eggLast = now;
+  const uint8_t taps = s_eggTaps;
+  s_eggTaps = 0;
+  life::LifeRec& r = activeLife();
+  const uint8_t crackBefore = life::crackLevel(r.warmth);
+  const bool full = life::eggStep(r, s_eggRem, el, taps);
+  const uint8_t crack = life::crackLevel(r.warmth);
+  if (crack != crackBefore) {
+    egg::setCracks(crack);
+    egg::wobble(now);
+    Serial.printf("[life] egg cracks %u (warmth %u)\n", crack, r.warmth);
+  }
+  // Save progress: on each crack and every ~5 points (the throttled save::tick does the write).
+  if (crack != crackBefore || r.warmth >= s_eggSavedW + 5 || full) {
+    s_eggSavedW = r.warmth;
+    save::markLifeDirty();
+  }
+  if (full) hatchNow(now);
+}
+
 // Apply a latched species swap as ONE atomic sequence (AD-13). Only ever called
 // from the top of loop(), never inline mid-frame, so no frame straddles two
 // species. Nothing big is (re)allocated.
 static void applySpeciesSwap(int idx) {
   if (idx < 0 || idx >= speciesCount() || idx == activeSpeciesIndex()) return;
+
+  setMode(Mode::Normal);                // a swap always leaves any mode first (D2)
 
   // 1. cancel every in-flight animation + reset pose ownership
   eat.active = play_.active = cln.active = slp.active = dream.active = false;
@@ -614,7 +761,9 @@ static void applySpeciesSwap(int idx) {
   hud::setName(activeSpecies().displayName);
   lastStats[0] = lastStats[1] = lastStats[2] = lastStats[3] = 255;   // meters + poop refresh this frame
   lastPoop = 255;
+  syncEggScreen(millis());            // an unstarted animal becomes its own egg; a hatched one shows at its stage
   save::writeNow(pet);
+  save::writeLifeNow();
   Serial.printf("[swap] now %s\n", activeSpecies().name);
   logHeap("swap");
 }
@@ -667,6 +816,7 @@ static void pickerFill(int page) {
 
 static void buildPicker();
 static void openPicker() {
+  if (s_mode != Mode::Normal) return;   // the picker opens only in Normal (D2)
   buildPicker();                        // built on open, deleted on close: ~11 KB only while up
   s_pickerOpen = true;
   s_bookHolding = false;
@@ -968,24 +1118,30 @@ void setup() {
   const uint32_t lastSeenAtBoot = save::lastSeen();
   // Life records (own NVS key "life"): load, then reconcile the clock and recompute stages
   // BEFORE the catch-up below. TODO(hatch-and-grow 7.1): set the active stage's rate
-  // (life::needRateQ8) on the pet here, once Pet::setStageRateQ8 exists. TODO(2.3): skip
-  // the catch-up while the active record is an Egg.
+  // (life::needRateQ8) on the pet here, once Pet::setStageRateQ8 exists. The catch-up
+  // below is skipped while the active record is not hatched (task 2.3).
   save::restoreLife(pet);
   lifeRefreshAll("boot");
+  play_save::begin();   // own NVS key "play": points, tricks, best catch per animal (play-and-games D8)
+  Serial.printf("[play] tr: %s | %s\n", tr(TextId::PlayCaught), tr(TextId::TrickFlip));   // 1.4 check: Dutch by default
   Serial.printf("[life] active %s kind%u stage%u rate%u\n", activeSpecies().name,
                 save::lifeRec(activeSpeciesIndex()).kind, save::lifeRec(activeSpeciesIndex()).stage,
                 life::needRateQ8((life::Stage)save::lifeRec(activeSpeciesIndex()).stage));
   // Holiday mode (first-time-setup D14): saved in settings mode, applied once to the
   // active pet, before the catch-up (which then skips it: at grandma's). Persist the
   // pet first, then clear the flag, so a power cut can't lose the trip.
-  // TODO(hatch-and-grow): skip this for an egg (the option has no effect and clears).
+  // An egg has no use for it: the option clears without effect (hatch-and-grow).
   if (settings::holidayPending()) {
-    CareState c = pet.state();
-    c.away = true;
-    pet.restore(c);
-    save::writeNow(pet);
+    if (save::lifeRec(activeSpeciesIndex()).kind == (uint8_t)life::Kind::Hatched) {
+      CareState c = pet.state();
+      c.away = true;
+      pet.restore(c);
+      save::writeNow(pet);
+      Serial.println("[setup] holiday mode: the pet went to grandma's");
+    } else {
+      Serial.println("[setup] holiday mode: ignored (the animal is still an egg)");
+    }
     settings::setHolidayPending(false);
-    Serial.println("[setup] holiday mode: the pet went to grandma's");
   }
 
   // Object tree, back to front: scene, pet, foreground, controls; picker on top.
@@ -1011,6 +1167,8 @@ void setup() {
   hud::setName(activeSpecies().displayName);
   logHeap("controls");
   actionbar::build(scr, ACTIONS, sizeof(ACTIONS) / sizeof(ACTIONS[0]), onButton);
+  egg::build(scr);                     // egg screen overlay (hidden): over the controls, under the banner
+  lv_obj_add_event_cb(egg::overlay(), onEggPress, LV_EVENT_PRESSED, nullptr);
   fx::buildBanner(scr);                // after the action bar: the banner draws over the buttons
   applyContext();
   logHeap("objects built");
@@ -1023,13 +1181,17 @@ void setup() {
   grownups::begin({openSettingsFromPet, settings::factoryReset});   // BOOT button; 3 s erase hold = factory reset (D15)
 
   updateDayNight(true);   // starting phase (scene exists now) before the first paint
-  runCatchUp(lastSeenAtBoot, "boot");   // after restore + the first night/school flags (D8)
+  if (save::lifeRec(activeSpeciesIndex()).kind == (uint8_t)life::Kind::Hatched)
+    runCatchUp(lastSeenAtBoot, "boot"); // after restore + the first night/school flags (D8)
+  else
+    Serial.println("[care] catch-up skipped: the animal is still an egg (needs are frozen)");
   applyContext();
 
   engine.start(millis());
   engine.forcePose(shownEmotion());
   s_wasHome = pet.presence() == Presence::Home;
   pet_view::setVisible(s_wasHome);
+  syncEggScreen(millis());   // an egg: the egg screen replaces the pet; a hatched pet: its stage's proportions
 
   ui::setPoops(pet.poopCount());
   {
@@ -1073,8 +1235,24 @@ void loop() {
     const bool homeNow = pet.presence() == Presence::Home;
     if (grownups::debugKey(c)) {}         // T virtual BOOT, Y open, C cancel
     else if (c == 'O') grownups::openSettingsConfirm();   // as after a 3 s gear hold
-    else if (c == 's' && !s_pickerOpen) s_pendingSwap = (activeSpeciesIndex() + 1) % speciesCount();
-    else if (c == 'P' && !s_pickerOpen) openPicker();
+    else if (c == 'E') {                  // reset life to fresh: panda = egg, the others unstarted
+      for (int i = 0; i < speciesCount(); i++)
+        life::clear(save::lifeRec(i), i == findSpecies("panda") ? life::Kind::Egg : life::Kind::Unstarted);
+      save::markLifeDirty();
+      save::writeLifeNow();
+      Serial.println("[life] DEBUG: reset to fresh (panda=egg); restarting");
+      Serial.flush();
+      esp_restart();
+    }
+    else if (c == 'W' && s_eggOn) { activeLife().warmth = 99; activeLife().tapPts = 0; s_eggSavedW = 99; Serial.println("[life] DEBUG: warmth 99"); }   // next step hatches
+    else if (c == 'u' && s_eggOn) {       // +25 warmth (cracks at 33 / 66 / 90)
+      life::LifeRec& r = activeLife();
+      r.warmth = r.warmth > 75 ? 99 : (uint8_t)(r.warmth + 25);
+      egg::wobble(now);
+      Serial.printf("[life] DEBUG: warmth %u\n", r.warmth);
+    }
+    else if (c == 's' && !s_pickerOpen && !s_eggOn) s_pendingSwap = (activeSpeciesIndex() + 1) % speciesCount();
+    else if (c == 'P' && !s_pickerOpen && !s_eggOn) openPicker();
     else if (c == 'B' && s_pickerOpen) closePicker();
     else if (c == 'h') logHeap("probe");
     else if (c == 'G') { save::writeNow(pet); setupmode::restartInto(setupmode::Intent::Settings); }
@@ -1156,7 +1334,7 @@ void loop() {
   }
 #endif
 
-  pet.update(now - lastTick);
+  if (!s_eggOn && !inGameMode()) pet.update(now - lastTick);   // an egg's needs are frozen (hatch-and-grow); a game freezes the care clock (play D5)
   lastTick = now;
   ui::setPhase(now);   // breeze phase for grass/clouds/birds/critters
 
@@ -1205,7 +1383,7 @@ void loop() {
   // BOOK hold -> picker (alive only), grace-tolerant so a hold at the flaky panel
   // edge sticks. Reads the touch state latched by the indev; the tap (read)
   // already fired on the press.
-  if (!s_pickerOpen) {
+  if (!s_pickerOpen && !s_eggOn) {
     const bool bookTouched = s_touchDown && actionbar::hitRect(ui::BTN_BOOK).contains(s_tx, s_ty);
     if (bookTouched) {
       if (!s_bookHolding) { s_bookHolding = true; s_pressStart = now; s_longFired = false; }
@@ -1227,6 +1405,19 @@ void loop() {
   if (!s_dimmed && now - s_lastInteract > DIM_AFTER_MS) { backlight(BL_DIM); s_dimmed = true; }
 
   ui::animateScenery();   // move movers / sway grass; LVGL redraws only what changed
+
+  // The egg screen: it replaces the pet, the controls and the meters (hatch-and-grow D6).
+  if (s_eggOn) {
+    eggTick(now);
+    if (s_eggOn) {                      // (hatching leaves the egg screen this frame; the rest of loop runs next time)
+      save::tick(now, pet);
+      decor::tick(now, !s_dimmed);
+      fx::tick(now);
+      lv_timer_handler();
+      delay(5);
+      return;
+    }
+  }
 
   // Pet ownership: eat expiry, emotion changes, ambient animations. Exactly one
   // pose writer per frame (kick > tic > emotion).
@@ -1353,6 +1544,7 @@ void loop() {
     logCare("offline nap");
   }
 
+  play_save::tick(now);
   save::tick(now, pet);   // persist on change, throttled (≤ once / 5 s)
 
   pet_view::tick(now, s_touchDown, s_tx, s_ty);   // rig: breathe, blink, eyes follow the finger

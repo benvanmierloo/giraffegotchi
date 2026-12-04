@@ -1,6 +1,6 @@
 # Development Guide — Giraffegotchi
 
-_Updated 2026-12-03 (LVGL renderer, `no_ota.csv` partitions)._
+_Updated 2026-12-04 (every animal on the pet rig; art compiled in; `max_app_4MB.csv`)._
 
 ## Prerequisites
 
@@ -17,18 +17,18 @@ One-time: `bun setup` creates `.venv/` and installs Pillow (Python 3.14 has no P
 | `bun run help` | (lists these commands) |
 | `bun compile` | `pio run -e esp32dev` |
 | `bun upload` | `pio run -e esp32dev -t upload` |
-| `bun uploadfs` | `pio run -e esp32dev -t uploadfs` |
-| `bun flash` | `pio run -e esp32dev -t upload && pio run -e esp32dev -t uploadfs` (two runs: one `pio run` with both `-t` targets uploads the FS image twice and skips the firmware) |
+| `bun upload:gift` | `pio run -e gift -t upload` (gift build: no `.env` credentials; `bun erase` first) |
+| `bun erase` | `pio run -e esp32dev -t erase` (whole flash, NVS included) |
 | `bun native` | `pio test -e native` |
 | `bun monitor` | `pio device monitor -e esp32dev` |
-| `bun prep [name]` | `.venv/bin/python tools/prep_sprite.py [name]` |
+| `bun run cleanart <name>` | `.venv/bin/python tools/clean_art.py <name>` (bg-remove + align raw art; `cleanart:revert` undoes it) |
 | `bun run cutparts <name>` | `.venv/bin/python tools/cut_parts.py <name>` (rig parts, see [Cut parts](#cut-parts-rig-species)) |
 | `bun run sim [-- args]` | `sh tools/sim/run.sh [args]` (build + run the [desktop simulator](#desktop-simulator)) |
 | `bun run sim:shots` | `sh tools/sim/shots.sh` (headless look-check PNGs → `tools/sim/shots/`) |
 
-- **Partitions (interim, openspec `parts-all-animals` D5):** `board_build.partitions = huge_app.csv` (stock table): app 3 MB at `0x10000`, LittleFS `0xE0000` (896 KB) at `0x310000`, NVS unchanged at `0x9000`/`0x5000` (saves survive). `tools/prep_sprite.py` `FS_BUDGET = 0xE0000` must match. It replaced `no_ota.csv` (2 MB app, 1.875 MB FS) because the part sets of all six animals don't fit a 2 MB app. LittleFS moved, so the **first flash after the switch must be `bun flash`** (firmware + FS). Once the sprite path is removed (group 7), the table becomes `max_app_4MB.csv` (3.875 MB app, no FS) with a single `bun upload`. No OTA updates.
+- **Partitions:** `board_build.partitions = max_app_4MB.csv` (stock table): app 3.875 MB (0x3E0000) at `0x10000`, **no filesystem, no OTA**; NVS unchanged at `0x9000`/`0x5000`, so saves survive a partition change. The first `bun upload` after a partition change writes the new table.
 - **Optimization:** built `-O2` (`build_unflags = -Os`) — LVGL's software renderer is ~25% faster than at Arduino's `-Os`.
-- **`bun upload`** for code-only changes; **`bun flash`** (or `bun uploadfs`) whenever `data/` sprites changed. After `uploadfs`, the firmware reads each PNG from flash on draw.
+- **`bun upload`** is the only flash step: the firmware carries every animal's parts and props as `const` images in flash (`src/art/`). There is no `uploadfs`, `data/` folder or sprite decode. After a re-cut (`bun run cutparts`), just `bun compile` / `bun upload`.
 - Port "busy or doesn't exist" ≈ board unplugged or a serial monitor holding it.
 
 ## Environments
@@ -38,14 +38,14 @@ One-time: `bun setup` creates `.venv/` and installs Pillow (Python 3.14 has no P
 | Env | Target | Compiles | Use |
 |---|---|---|---|
 | `esp32dev` | ESP32 | all of `src/` (+ LVGL via `include/lv_conf.h`) | build + flash (upright only; no flipped env) |
-| `native` | host | `pet.cpp` + `core/sky.cpp` (`build_src_filter`) | unit tests, no board |
+| `native` | host | `pet.cpp` + the pure `core/` files + `rig/expression.cpp` (`build_src_filter`) | unit tests, no board |
 | `tools/sim` (CMake, not PlatformIO) | Mac | `src/rig/` + `src/art/*_parts.c` + LVGL 9.6.0 + SDL2 | [desktop simulator](#desktop-simulator) |
 
 ## Desktop simulator
 
 `tools/sim/` is a Mac simulator for the pet rig (openspec `pet-parts-rig`, design D12). It compiles the **real** `src/rig/` and the generated `src/art/*_parts.c` against LVGL **9.6.0**, the same tag `platformio.ini` pins, and renders with the firmware's own `include/lv_conf.h`. So a part, expression or proportion looks the same as on the board, with no flashing.
 - It does not build `main.cpp` or anything board-specific.
-- It shows one species at a time: the panda by default, or `--species NAME` (any species with a generated `src/art/<species>_parts.c`; CMake defines `SIM_HAVE_<SPECIES>` per part set it finds, so a newly cut animal appears after the next build). `--list-species` prints them.
+- It shows one species at a time: the panda by default, or `--species NAME` (any species with a generated `src/art/<species>_parts.c`; CMake defines `SIM_HAVE_<SPECIES>` per part set it finds, and a new animal also needs its `#ifdef SIM_HAVE_<SPECIES>` include and table row in `tools/sim/app.cpp`). `--list-species` prints them.
 - The scene is a stub: a flat sky and ground in that species' biome DAY / NIGHT colours, with its `geom` box and horizon from `src/species/<species>.cpp` (copied into `tools/sim/app.cpp`'s species table).
 - The feet stand where the firmware puts them: the part set's `box_feet` inside the species' `geom` box (the panda: (155, 191)).
 
@@ -160,24 +160,17 @@ SETUP_SKIP=1
 Source art is **transparent-background**, in per-species folders:
 
 ```
-img/<species>/*.png          body poses   -> data/<species>/<pose>.png   (150x160, or per BODY_SIZES)
-img/<species>/objects/*.png  props/food   -> data/<species>/<name>.png   (small, per OBJECT_SIZES)
-img/<species>/icon.png       picker icon  -> data/<species>/icon.png      (64x64)
+img/<species>/*.png          poses (one canvas size per animal) -> parts, via tools/parts/<species>.toml
+img/<species>/objects/*.png  props: food (40 px), beach_ball (80 px), dream1..N (64 px)
 ```
 
-`bun prep` (all) or `bun prep <species>` (one). `prep_sprite.py`:
-- keys **alpha → magenta** (`0xF81F`; the firmware turns it into real alpha when it decodes a sprite); opaque legacy art falls back to border-bg keying,
-- auto-discovers species + poses (no hardcoded pose list; single-frame blink is fine),
-- **aligns** a species' idle/emotion frames to a common bbox so the body doesn't jump between poses (kick/dead framed individually),
-- despeckles stray edge pixels, sizes by asset type,
-- reports the LittleFS budget and **exits non-zero if over** (so `uploadfs` can't silently truncate),
-- **skips the body poses of parts animals**: a species with a cut config `tools/parts/<species>.toml` is drawn from parts compiled into the firmware, so its poses are not written to `data/` (stale ones from an earlier run are deleted). Its props (`objects/`: food, `beach_ball`, `dreamN`) and `icon.png` are still written: they load from LittleFS until the sprite path is removed.
+`bun run cleanart <species>` (`tools/clean_art.py`) comes first: it floods the background from the border (including ChatGPT's fake checkerboard), aligns the body poses to a reference, backs the originals up to `img/<species>/.backups/` (`bun run cleanart:revert <species>` restores them), and pads frames to a common size. Re-run it after adding a pose. Then `bun run cutparts <species>` turns the clean poses into compiled-in parts and props.
 
-Then `bun uploadfs`. Magenta must never appear inside a silhouette (it's the transparency key; `render/sprite.cpp` reads the first decoded pixel as the key and writes alpha 0 for it into an RGB565A8 buffer — after that nothing knows about magenta).
+Draw new art to [`part-friendly-art.md`](./part-friendly-art.md): one canvas for every pose, pupils with room to travel, a clear chin/neck line, separable ears and tail, at most 16 flat colours.
 
 ### Cut parts (rig species)
 
-A species drawn by the pet rig (`src/rig/`, openspec `pet-parts-rig`) is built from separate parts instead of whole poses. The parts are cut from the same `img/<species>/` poses and **compiled into the firmware** as `const` LVGL RGB565A8 images. They are not on LittleFS, and `prep`/`uploadfs` are not involved.
+Every animal is drawn by the pet rig (`src/rig/`) from separate parts, cut from its `img/<species>/` poses and **compiled into the firmware** as `const` LVGL RGB565A8 images in flash.
 
 ```sh
 bun run cutparts panda                      # cut + write src/art/panda_parts.{c,h} and previews
@@ -189,7 +182,7 @@ cp tools/parts/panda.toml /tmp/x.toml && bun run cutparts panda --config /tmp/x.
 
 - **Writes:**
   - `src/art/<species>_parts.{c,h}`: the generated `const PartSet <SPECIES>_PARTSET` plus the image data. Never edit these by hand; commit them.
-  - `src/art/<species>_props.{c,h}` when the config has `[[prop]]` entries: one `const lv_image_dsc_t <SPECIES>_PROP_<ROLE>` per prop, plus `<SPECIES>_PROP_DREAMS[]` / `<SPECIES>_PROP_DREAM_N`. Unreferenced props are dropped by the linker, so they cost no flash until a descriptor uses them.
+  - `src/art/<species>_props.{c,h}` when the config has `[[prop]]` entries: one `const lv_image_dsc_t <SPECIES>_PROP_<ROLE>` per prop, plus `<SPECIES>_PROP_DREAMS[]` / `<SPECIES>_PROP_DREAM_N`. Unreferenced props are dropped by the linker, so they cost no flash until a descriptor uses them. The firmware sizes are food 40, ball 80 (copied into the 80×80 ball buffer), dreams 64.
   - `img/<species>/.parts/`: one preview PNG per part, plus `_recomposite.png` (the parts put back together, resting appendages included) next to `_reference.png` (the voted `happy`). Also `_bob.png` (the rest pose with the head 2 px up, for a `line`/`neck` split or resting appendages), `_tic.png` (every appendage at its tic offset), and `prop_<role>.png` (4x). This folder is gitignored.
 - **Prints:**
   - each pose's alignment to the reference (shift, scale and a % score);
@@ -203,7 +196,7 @@ cp tools/parts/panda.toml /tmp/x.toml && bun run cutparts panda --config /tmp/x.
   - a selector finds no pixels;
   - the RAM-tier parts exceed `arena_bytes`.
 - **Deterministic:** a re-run on unchanged art leaves the generated files byte-identical.
-- After a re-cut, `bun compile` / `bun upload` (or rebuild the simulator). There is no `uploadfs`.
+- After a re-cut, `bun compile` / `bun upload` (or rebuild the simulator).
 
 **The cut config** is `tools/parts/<species>.toml`. See `tools/parts/panda.toml` for a commented example.
 
@@ -214,7 +207,7 @@ cp tools/parts/panda.toml /tmp/x.toml && bun run cutparts panda --config /tmp/x.
 | `arena_bytes` | RAM-tier budget (the 72,000 B pose buffer). RAM parts count padded to 4 B, as the rig copies them |
 | `palette_sources` | poses whose colours make the palette every part snaps to. Default: every pose used |
 | `palette_extra` | poses that only ADD the colours they bring (each judged on its own pixel count, so a small sweat drop or a book isn't drowned out); the base palette keeps its colours |
-| `box_feet` | where the feet stand inside the species' sprite box (geom w×h, device px), so the rig stands where the whole-pose sprite stood. Default: bottom-centre |
+| `box_feet` | where the feet stand inside the species' footprint box (geom w×h, device px). Default: bottom-centre |
 | `diff_tol` | how far apart two palette colours must be to count as "different" for `region`/`overlay` (sum of \|dR\|+\|dG\|+\|dB\|, default 48) |
 | `sources` | a table renaming pose names to files, e.g. `[sources]` `closed = "blink2"`: every `source`, `tic_source`, `reference` and palette entry named `closed` loads `img/<species>/blink2.png` |
 | `register` | a table fixing a pose's alignment instead of the head-window search: `[register]` `sleepy = [dx, dy]` (or `[scale, dx, dy]`), source px. For a pose whose head is drawn elsewhere (the duck's slumped sleepy head under its cap); the cut prints it as "fixed by [register]" |
@@ -257,12 +250,13 @@ Notes on the coordinates and selectors:
 
 ## Adding an animal
 
-Data + art only — no engine changes. Full human steps: the **Adding an animal** section in the top-level [README](../README.md#adding-an-animal). Using an AI agent: [`adding-an-animal-agent.md`](adding-an-animal-agent.md) (the playbook — encodes invariants, the food+biome rule, and the ask-the-human-for-a-name step). Flow: drop `img/<name>/` art → `bun run cleanart <name>` (bg-remove + align; re-runnable after adding one pose) → `bun prep <name>` → add `src/species/<name>.cpp` (copy `groundhog.cpp`; give it its own food + biome) → register in `registry.cpp` → `bun native && bun compile` → `bun flash`.
+Data + art only — no engine changes. Full human steps: the **Adding an animal** section in the top-level [README](../README.md#adding-an-animal). Using an AI agent: [`adding-an-animal-agent.md`](adding-an-animal-agent.md) (the playbook — encodes invariants, the food+biome rule, and the ask-the-human-for-a-name step). Flow: drop `img/<name>/` art (see [`part-friendly-art.md`](part-friendly-art.md)) → `bun run cleanart <name>` (bg-remove + align; re-runnable after adding one pose) → copy the nearest `tools/parts/<sp>.toml` to `tools/parts/<name>.toml` → `bun run cutparts <name>` → `bun run sim:shots <name>` (look at the PNGs) → add `src/species/<name>.cpp` (copy `panda.cpp`; give it its own food + biome) → register in `registry.cpp` → `bun native && bun compile` → `bun upload`.
 
 ## Testing
 
-- **`core` (pet + sky) is the tested surface** — 43 Unity tests (`test/test_pet`, `test/test_sky`) cover decay/clamp/poop/emotion/night/load and the solar/phase math. They run on `native` (no hardware includes) — keep it that way.
-- `render`/`anim`/`species`/`io`/`main` are hardware-bound; verify by flashing + watching the device and the serial traces (`[daynight]`, `[save]`, `[swap]`, `[prank]`).
+- **The pure core is the tested surface** — Unity tests (`test/test_*`: pet, sky, care, life, text, the rig's expression table, …) cover decay/clamp/poop/emotion/night/load, the solar/phase math and more. They run on `native` (no hardware includes) — keep it that way.
+- **The rig and the generated parts are look-checked on the desktop simulator** (`bun run sim:shots`), no board needed.
+- `render`/`anim`/`species`/`io`/`main` are hardware-bound; verify by flashing + watching the device and the serial traces (`[daynight]`, `[save]`, `[swap]`, `[rig]`, `[heap]`).
 - The Epic 1 behavior-neutral A/B baseline lives in `_bmad-output/implementation-artifacts/epic1-baseline.md` — a good on-device checklist after render changes.
 
 ## Conventions
