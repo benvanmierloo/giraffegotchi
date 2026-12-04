@@ -26,12 +26,13 @@ both are given.
 
 | motion | before: loop / render avg / render max | after: loop / render avg / render max |
 |---|---|---|
-| flip | 92-112 / 75-76 / 87-96 | 30-36 / 29-32 / 62-70 (one run in six: 47 / 42 / 84) |
-| dance | 106-130 / 89-110 / 99-123 | 30-34 / 30-32 / 60-69 (one run in six: 46 / 42 / 81) |
+| flip | 92-112 / 75-76 / 87-96 | 30-36 / 29-32 / 62-70 (at ~72 s after reset: 47 / 42 / 84) |
+| dance | 106-130 / 89-110 / 99-123 | 30-34 / 30-32 / 60-69 (at ~48 s after reset: 43-46 / 40-42 / 80-81) |
 | hop (unchanged) | 58-69 / 53-67 / 65-70 | 50-57 / 52-53 / 61-65 |
 
-The two outliers were runs where the idle renders between poses were busy too (40-50 ms instead of
-25-30), not the trick's poses.
+The over-40 runs reproduce at the same script times after reset (the dance at ~48 s, the flip at ~72 s),
+in every capture of the script that reached them; there the idle renders between poses are 40-50 ms instead of 25-30, so
+something else in the scene is busy then. Cause not identified.
 
 Root cause, in two parts:
 - **Per-part transforms (~20-35 ms a frame).** `setMotion` re-set pivot / scale / rotation on all 16 slots
@@ -40,15 +41,17 @@ Root cause, in two parts:
 - **Moving the pet at all (~45 ms a frame under snow).** Any whole-pet move redraws everything behind its
   box (the hop, no transforms: render 53-67 ms; decor off: 39-40; decor + scenery off: 36-39). Moving only
   the head is barely cheaper (~45-60 ms for the frame it changes; the head is two thirds of the pet).
-- A bug made the old rotating flip's last frame worse: un-turning reset the pivot before the rotation, so
-  each part swung about its corner for one frame (the landing frame was 126 ms; 54 ms after the fix).
+- A latent ordering in `PetRig::show()` that the new upside-down pose exposed: un-turning reset the pivot
+  before the rotation, so each part swung about its corner for one frame (the landing frame measured 126 ms
+  on an intermediate build; 54 ms after the fix). The old flip ended at a full turn, so it rarely hit it.
 
 The fix: tricks are held poses (a few per trick, no tween), whole-pixel offsets of the pet and the head
 group, the rig's ear tic / tail flick / grin / shut eyes, no per-frame scale. So a pose costs one expensive
 frame and the frames in between cost what idle costs. Per-render trace (flip, after): the pose-change
 frames are 47-70 ms, every other frame 11-35 ms. The flip keeps one transformed pose (upside down at the
 top, nearest-neighbour, 61-70 ms once) and two whole-pet steps; the dance has one small jump at the end.
-Sim-checked: grown-up and baby panda, duck (crest, no ears), baby flamingo.
+Sim-checked: grown-up and baby panda, duck (crest, no ears), baby flamingo, the grown-up with its tiara
+(the gift hides for the upside-down pose: `PetRig::anchors` is false then).
 
 ## LIFE_DEMO walk
 egg (cracks at 33/66/90) -> hatch -> keypad default name -> baby (rate x384) -> kid at day 3 (party, gift 0x01) ->

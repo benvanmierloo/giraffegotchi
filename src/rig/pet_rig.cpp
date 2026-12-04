@@ -542,6 +542,9 @@ void PetRig::setTint(bool on) {
 
 bool PetRig::anchors(RigAnchors& a) const {
   if (!set_ || !visible_) return false;
+  // Upside down (the flip's top) there is no head top to hang things on: the worn gift and the
+  // other anchor users hide / fall back for that one held pose.
+  if (motion_on_ && motion_.upsideDown) return false;
   const Placed& h = last_[S_HEAD];
   if (!h.vis || h.sx == INT32_MIN) return false;
   const PartSet& p = *set_;

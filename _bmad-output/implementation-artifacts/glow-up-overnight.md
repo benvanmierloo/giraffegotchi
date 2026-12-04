@@ -107,7 +107,14 @@ Nobody saw the screen or touched it. Touch/visual checks are listed under "Morni
 - [hatch-and-grow/8] Found and fixed on the board: swapping to an animal that has not started hatched its egg instantly (`eggTick` computed `now - s_eggLast` unsigned, and a swap sets `s_eggLast` from a millis() a few ms after the frame's `now`). Now a signed compare. The catch game had the same class of start-time underflow from the debug key path; its tick now clamps. — decided for now: fixed, no action needed.
 - [hatch-and-grow/8.2] Real-time hatch check (erase NVS, normal build, day 1 baby and day 2 next morning) not run, to keep the board's gifted state — decided for now: left unticked, for Elliot.
 
+- [trick-perf] Tricks reworked for frame time (248d886+): the flip is ONE held upside-down pose at the top (not a full turn, not a squash/stretch); the dance is head/eyes/ears/tail bops to a 200 ms beat with a small jump at the end (no body sway, no tilt) — decided for now: held whole-pixel poses, flip 30-36 / dance 30-34 ms/frame on the board (was 92-130).
+- [trick-perf] `play_tune::TRICK_FLIP_MS` 1000 -> 1100 ms (room for the upside-down hold); the spark burst fires at the landing, not the top (sparks over a turned pet re-run the transform) — decided for now: as stated.
+- [trick-perf] The worn gift (and every head-anchor user) hides for the ~340 ms upside-down pose (`PetRig::anchors` is false then): a procedural gift can't be drawn upside down — decided for now: hide.
+- [trick-perf] Over-40 trick runs reproduce at the same script times after reset (the dance at ~48 s, the flip at ~72 s; there the idle frames between poses are 40-50 ms instead of 25-30) — cause not identified (another scene animation?); decided for now: left.
+- [trick-perf] `FLIP_UPSIDE_DOWN = false` (the tuck fallback) compiles and passes the native tests but was never run in the sim or on the board.
+
 ## Morning checks (need eyes/fingers on the device)
+- [trick-perf] Tap the pet (with tricks learned) or DEBUG_KEYS `t`: the flip (crouch, stretch, upside down with eyes shut, land with sparks, grin) and the dance (head bops with ears / tail / eyes, little jump) read as a salto and a dance and are fun; the dance's 4 px sway may be too subtle on the real panel.
 
 - [kind-care-rules/1b.3] Buttons read ETEN / DRINK / SPELEN / WASSEN (SPELEN + WASSEN in the smaller 12 px font), meters H / D / P / S; no clipped letters. Picker: "kies een dier", "terug", "meer", "wisselen...". (DEBUG_KEYS `L` toggles to English.)
 - [kind-care-rules/4-6] Context button (SNACK / PIL / THUIS) and status chip ("Bij oma! Tik op THUIS") placement and legibility; tap SNACK, MEDS, HOME for real; six fast taps no longer kill; pet hidden at grandma's; BOOK hold still opens the picker there. A v1-saved dead animal boots at grandma's (migration code only, not re-tested on the board).

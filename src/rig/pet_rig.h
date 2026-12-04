@@ -129,7 +129,7 @@ class PetRig {
   // Is screen point (x, y) on the pet (head or body rectangle, as last placed)?
   bool contains(int32_t x, int32_t y) const;
 
-  // Live anchors (design D9). False when detached, hidden or not placed yet.
+  // Live anchors (design D9). False when detached, hidden, not placed yet or upside down.
   bool anchors(RigAnchors& a) const;
   bool tweening() const { return tween_ms_ != 0; }
 
