@@ -19,6 +19,11 @@ constexpr int CX = 160, CY = 118;        // its centre on the 320x240 screen (st
 // Build the overlay (hidden) on `screen`, AFTER the action bar and BEFORE the banner.
 void build(lv_obj_t* screen);
 
+// A small egg in its own look (no shadow, no cracks) for the picker's Unstarted / Egg tiles: a custom-draw
+// child of `parent` of height `h` (width follows the egg's proportions). `look` must outlive the object
+// (speciesAt(i).egg does). The caller positions it.
+lv_obj_t* drawIcon(lv_obj_t* parent, const EggLook* look, int h);
+
 lv_obj_t* overlay();                     // the press target: add main's LV_EVENT_PRESSED handler here
 void show(const EggLook& look, uint8_t cracks);
 void hide();

@@ -58,58 +58,76 @@ void polyline(DrawCtx& dc, int ox, int oy, const Pt* p, int n, uint16_t c) {
   }
 }
 
-void eggDraw(lv_event_t* e) {
-  DrawCtx dc = draw::ctx(e);
-  lv_area_t a;
-  lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
-  const int ox = a.x1 + BOX_W / 2;              // egg centre
-  const int oy = a.y1 + 4 + H / 2;
-  const int halfH = H / 2, halfW = W / 2;
-  const uint16_t base = s_look.base, rim = mix(s_look.base, 0x0000, 70), mark = s_look.mark;
+// Paint one egg centred on (ox, oy), scaled by sc (1.0 = W x H); every offset and radius scales
+// with it. cracks 0..3; shadow = the ground shadow under it (the full-size egg only).
+void paint(DrawCtx& dc, int ox, int oy, float sc, const EggLook& look, uint8_t cracks, bool shadow, uint16_t ground) {
+  auto S = [sc](int v) { return (int)lroundf((float)v * sc); };
+  auto R = [sc](int v) { const int r = (int)lroundf((float)v * sc); return r < 1 ? 1 : r; };   // radii never vanish
+  const int halfH = S(H / 2), halfW = S(W / 2);
+  const uint16_t base = look.base, rim = mix(look.base, 0x0000, 70), mark = look.mark;
 
-  // Soft shadow on the ground.
-  draw::fillEllipse(dc, ox, oy + halfH + 4, halfW - 2, 8, mix(s_ground, 0x0000, 90));
+  if (shadow) draw::fillEllipse(dc, ox, oy + halfH + 4, halfW - 2, 8, mix(ground, 0x0000, 90));
 
   // Shell: one rim-coloured rect and one body rect per row, only for the rows in the clip.
   const int y0 = oy - halfH, y1 = oy + halfH;
   const int ra = dc.clip.y1 > y0 ? dc.clip.y1 : y0, rb = dc.clip.y2 < y1 ? dc.clip.y2 : y1;
+  const int edge = sc < 0.6f ? 1 : 2;
   for (int y = ra; y <= rb; y++) {
     const int hw = halfWidth(y - oy, halfH, halfW);
     if (hw <= 0) continue;
     draw::fillRect(dc, ox - hw, y, hw * 2, 1, rim);
-    if (hw > 2) draw::fillRect(dc, ox - hw + 2, y, hw * 2 - 4, 1, base);
+    if (hw > edge) draw::fillRect(dc, ox - hw + edge, y, hw * 2 - edge * 2, 1, base);
   }
 
   // Pattern (every mark sits well inside the shell, so no per-pixel clipping to the shape).
-  switch (s_look.pattern) {
+  switch (look.pattern) {
     case EggPattern::Patches:
-      for (const Mark& m : PATCHES) draw::fillEllipse(dc, ox + m.x, oy + m.y, m.rx, m.ry, mark);
+      for (const Mark& m : PATCHES) draw::fillEllipse(dc, ox + S(m.x), oy + S(m.y), R(m.rx), R(m.ry), mark);
       break;
     case EggPattern::Spots:
-      for (const Mark& m : SPOTS) draw::fillCircle(dc, ox + m.x, oy + m.y, m.rx, mark);
+      for (const Mark& m : SPOTS) draw::fillCircle(dc, ox + S(m.x), oy + S(m.y), R(m.rx), mark);
       break;
     case EggPattern::Speckles:
       for (int i = 0; i < 16; i++) {            // deterministic scatter: same dots every redraw
         uint32_t h = (uint32_t)(i + 1) * 2654435761u;
         h ^= h >> 15; h *= 2246822519u; h ^= h >> 13;           // mix, so the dots spread evenly
-        const int dy = (int)(h % 96) - 48;                      // -48..47
-        const int hw = halfWidth(dy, halfH, halfW) - 8;
-        if (hw < 4) continue;
+        const int dy = S((int)(h % 96) - 48);                   // -48..47, scaled
+        const int hw = halfWidth(dy, halfH, halfW) - S(8);
+        if (hw < 2) continue;
         const int dx = (int)((h >> 12) % (uint32_t)(hw * 2 + 1)) - hw;
-        draw::fillCircle(dc, ox + dx, oy + dy, 2, mark);
+        draw::fillCircle(dc, ox + dx, oy + dy, R(2), mark);
       }
       break;
     case EggPattern::Plain: break;
   }
 
   // Shine, upper left.
-  draw::fillEllipse(dc, ox - 22, oy - 30, 6, 11, mix(base, 0xFFFF, 150));
+  draw::fillEllipse(dc, ox - S(22), oy - S(30), R(6), R(11), mix(base, 0xFFFF, 150));
 
   // Cracks: cumulative, dark.
   const uint16_t crack = mix(base, 0x0000, 190);
-  if (s_cracks >= 1) polyline(dc, ox, oy, CRACK1, 4, crack);
-  if (s_cracks >= 2) polyline(dc, ox, oy, CRACK2, 4, crack);
-  if (s_cracks >= 3) { polyline(dc, ox, oy, CRACK3, 5, crack); polyline(dc, ox, oy, CRACK4, 4, crack); }
+  if (cracks >= 1) polyline(dc, ox, oy, CRACK1, 4, crack);
+  if (cracks >= 2) polyline(dc, ox, oy, CRACK2, 4, crack);
+  if (cracks >= 3) { polyline(dc, ox, oy, CRACK3, 5, crack); polyline(dc, ox, oy, CRACK4, 4, crack); }
+}
+
+void eggDraw(lv_event_t* e) {
+  DrawCtx dc = draw::ctx(e);
+  lv_area_t a;
+  lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
+  paint(dc, a.x1 + BOX_W / 2, a.y1 + 4 + H / 2, 1.f, s_look, s_cracks, true, s_ground);
+}
+
+// The small egg of the picker tiles: the look rides in the object's user data.
+void iconDraw(lv_event_t* e) {
+  lv_obj_t* o = static_cast<lv_obj_t*>(lv_event_get_target(e));
+  const EggLook* look = static_cast<const EggLook*>(lv_obj_get_user_data(o));
+  if (!look) return;
+  DrawCtx dc = draw::ctx(e);
+  lv_area_t a;
+  lv_obj_get_coords(o, &a);
+  const int h = a.y2 - a.y1 + 1;
+  paint(dc, (a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2, (float)h / (float)H, *look, 0, false, 0);
 }
 
 }  // namespace
@@ -133,6 +151,12 @@ void build(lv_obj_t* screen) {
   lv_obj_set_flag(s_hint, LV_OBJ_FLAG_CLICKABLE, false);
 
   draw::show(s_root, false);
+}
+
+lv_obj_t* drawIcon(lv_obj_t* parent, const EggLook* look, int h) {
+  lv_obj_t* o = draw::obj(parent, 0, 0, h * W / H + 2, h, iconDraw);
+  lv_obj_set_user_data(o, const_cast<EggLook*>(look));
+  return o;
 }
 
 lv_obj_t* overlay() { return s_root; }

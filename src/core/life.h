@@ -61,6 +61,23 @@ void clear(LifeRec& r, Kind k);                       // zeroed record of that k
 void sanitize(LifeRec& r);
 bool named(const LifeRec& r);
 
+// ---- the name (D12) ---------------------------------------------------------------
+// Letters only: A-Z, a-z and the nine accented letters e-acute e-grave e-circ e-diaeresis a-grave
+// c-cedilla i-diaeresis o-diaeresis u-diaeresis (all U+00xx, so 2 bytes) in both cases. At most
+// NAME_MAX_LETTERS, counted as letters, never bytes (8 x 2 bytes + NUL = NAME_BYTES). Stored
+// "first upper, rest lower". All of these are pure and take a NAME_BYTES-sized buffer.
+static constexpr int NAME_MAX_LETTERS = 8;
+bool nameLetter(uint32_t codepoint);                  // is this an accepted name letter?
+int  nameLetters(const char* utf8);                   // the letter count (0 for null / empty)
+// Type one key (UTF-8, exactly one accepted letter) onto the end of `buf`. False, and `buf`
+// unchanged, when the key isn't an accepted letter or the name already has 8 letters.
+bool nameAppend(char* buf, const char* key);
+void nameBackspace(char* buf);                        // drop the last letter (a no-op when empty)
+// `buf` = the accepted letters of `src` (anything else is skipped), at most 8, first upper and the
+// rest lower; always NUL-terminated within NAME_BYTES.
+void nameFrom(char* buf, const char* src);
+void setName(LifeRec& r, const char* src);            // nameFrom() into r.name
+
 // ---- the egg (D6) -----------------------------------------------------------
 static constexpr uint32_t EGG_PASSIVE_MS = 5000;      // 1 warmth point per 5 s: 100 points ~ 8.3 min
 static constexpr uint8_t  EGG_TAP_PTS    = 2;         // per tap

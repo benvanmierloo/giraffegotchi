@@ -341,3 +341,13 @@ layers: particles use plain image opacity, the bubble and banner use translate/p
   hidden (`actionbar::setVisible`, `hud::setVisible`), BOOK-hold and the picker are off, and school never applies
   (`life::schoolExempt`). `pet_view::setProportions` applies `life::stageProfile(celebrated)` at boot, on swap
   and at hatch. Sim: `bun run sim -- --shot X.png --species duck --egg 70`.
+- **Naming and the picker (group 3):** the name rules (letters only: A-Z, a-z and e-acute e-grave e-circumflex
+  e-diaeresis a-grave c-cedilla i-diaeresis o-diaeresis u-diaeresis; at most 8 *letters*, never bytes; stored
+  "first upper, rest lower") are pure in `core/life` (`nameAppend`, `nameFrom`, `nameBackspace`, `setName`).
+  `src/ui/namepad.{h,cpp}` is the keypad: an LVGL buttonmatrix (Belgian AZERTY + an accent pad) and three buttons
+  on `lv_layer_top()`, built on open and deleted on close. `lv_keyboard` / `lv_textarea` stay disabled. `main.cpp`
+  `scheduleNaming` arms it 2.3 s after hatching, at boot and after a swap for a hatched-but-unnamed animal; while
+  it is up `loop()` takes the picker's early return, BOOK-hold is off and the party gate needs a name.
+  `refreshHudName()` feeds the top-bar name slot. Picker tiles show `LifeRec::name` (else `displayName`);
+  unhatched animals draw `egg::drawIcon` in their `EggLook`; a species without a parts rig is a dimmed egg that
+  ignores taps. Sim: `--namepad [TEXT] [--accents]`, `--picker-names`.

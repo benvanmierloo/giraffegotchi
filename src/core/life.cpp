@@ -76,6 +76,89 @@ void clear(LifeRec& r, Kind k) {
 
 bool named(const LifeRec& r) { return r.name[0] != 0; }
 
+// ---- the name -------------------------------------------------------------------
+// Decode one letter (1 or 2 byte UTF-8) at `s`; returns its byte width, or 0 when it isn't one.
+static int decodeAt(const char* s, uint32_t& cp) {
+  const uint8_t c = (uint8_t)s[0];
+  if (c < 0x80) { cp = c; return 1; }
+  if ((c >> 5) == 6 && ((uint8_t)s[1] & 0xC0) == 0x80) { cp = ((uint32_t)(c & 0x1F) << 6) | ((uint8_t)s[1] & 0x3F); return 2; }
+  return 0;
+}
+
+static uint32_t letterCase(uint32_t cp, bool upper) {
+  if (cp < 0x80) {
+    if (upper && cp >= 'a' && cp <= 'z') return cp - 32;
+    if (!upper && cp >= 'A' && cp <= 'Z') return cp + 32;
+    return cp;
+  }
+  // Latin-1: the accented capitals are the small letters - 0x20 (U+00C0..U+00DE).
+  if (upper && cp >= 0xE0 && cp <= 0xFE) return cp - 0x20;
+  if (!upper && cp >= 0xC0 && cp <= 0xDE) return cp + 0x20;
+  return cp;
+}
+
+bool nameLetter(uint32_t cp) {
+  if ((cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z')) return true;
+  switch (letterCase(cp, false)) {
+    case 0xE9: case 0xE8: case 0xEA: case 0xEB: case 0xE0: case 0xE7: case 0xEF: case 0xF6: case 0xFC: return true;
+  }
+  return false;
+}
+
+int nameLetters(const char* s) {
+  int n = 0;
+  while (s && *s) {
+    uint32_t cp;
+    const int w = decodeAt(s, cp);
+    s += w ? w : 1;
+    n++;
+  }
+  return n;
+}
+
+static void putCp(char* out, size_t& o, uint32_t cp) {
+  if (cp < 0x80) out[o++] = (char)cp;
+  else { out[o++] = (char)(0xC0 | (cp >> 6)); out[o++] = (char)(0x80 | (cp & 0x3F)); }
+}
+
+void nameFrom(char* buf, const char* src) {
+  size_t o = 0;
+  int n = 0;
+  while (src && *src && n < NAME_MAX_LETTERS) {
+    uint32_t cp;
+    const int w = decodeAt(src, cp);
+    src += w ? w : 1;
+    if (!w || !nameLetter(cp)) continue;
+    putCp(buf, o, letterCase(cp, n == 0));
+    n++;
+  }
+  buf[o] = 0;
+}
+
+bool nameAppend(char* buf, const char* key) {
+  uint32_t cp;
+  const int w = key ? decodeAt(key, cp) : 0;
+  if (!w || key[w] != 0 || !nameLetter(cp)) return false;
+  if (nameLetters(buf) >= NAME_MAX_LETTERS) return false;
+  const size_t len = strlen(buf);
+  if (len + (size_t)w >= (size_t)NAME_BYTES) return false;
+  memcpy(buf + len, key, (size_t)w + 1);
+  char tmp[NAME_BYTES];
+  nameFrom(tmp, buf);
+  memcpy(buf, tmp, strlen(tmp) + 1);
+  return true;
+}
+
+void nameBackspace(char* buf) {
+  size_t len = strlen(buf);
+  if (!len) return;
+  len--;
+  while (len > 0 && ((uint8_t)buf[len] & 0xC0) == 0x80) len--;   // back to the lead byte
+  buf[len] = 0;
+}
+
+void setName(LifeRec& r, const char* src) { nameFrom(r.name, src); }
+
 // Drop a truncated or invalid UTF-8 tail (and force the NUL).
 static void fixName(char* n) {
   n[NAME_BYTES - 1] = 0;

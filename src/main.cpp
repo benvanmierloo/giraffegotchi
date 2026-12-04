@@ -13,6 +13,7 @@
 #include "anim/engine.h"
 #include "anim/pet_view.h"
 #include "render/display.h"
+#include "ui/namepad.h"
 #include "rig/face_icon.h"   // picker tiles: each species' face from its parts
 #include "core/care.h"
 #include "core/setup_rules.h"
@@ -640,6 +641,46 @@ static const uint32_t EGG_STEP_MS = 250;   // one eggStep per EGG_TAP_GAP_MS: ta
 
 static life::LifeRec& activeLife() { return save::lifeRec(activeSpeciesIndex()); }
 
+// The top bar's name slot: the child's given name once the pet is named, else the species' default.
+static void refreshHudName() {
+  const life::LifeRec& r = activeLife();
+  hud::setName(life::named(r) ? r.name : activeSpecies().displayName);
+}
+
+// --- the naming keypad (hatch-and-grow D12) ---
+// Opens for a hatched animal that has no name yet: ~2.3 s after hatching (the hatch banner plays on the
+// baby first), at boot and after a swap (a power cut while naming, or a first-time pick). It is modal,
+// like the picker: the scene is hidden and loop() returns early. It reopens until the name is saved.
+static uint32_t s_nameAt = 0;                    // 0 = nothing pending; else the time the keypad may open
+static const uint32_t NAME_AFTER_HATCH_MS = 2300, NAME_AFTER_BOOT_MS = 600;
+
+static void scheduleNaming(uint32_t now, uint32_t delayMs) {
+  const life::LifeRec& r = activeLife();
+  if (r.kind != (uint8_t)life::Kind::Hatched || life::named(r)) return;
+  s_nameAt = now + delayMs;
+  if (!s_nameAt) s_nameAt = 1;
+}
+
+static void onNamed(const char* name) {
+  life::LifeRec& r = activeLife();
+  life::setName(r, name);
+  save::markLifeDirty();
+  save::writeLifeNow();
+  refreshHudName();
+  namepad::close();
+  draw::show(ui::sceneRoot(), true);
+  ui::repaint();
+  Serial.printf("[life] named %s: %s\n", activeSpecies().name, r.name);
+  logHeap("naming closed");
+}
+
+static void openNaming() {
+  s_nameAt = 0;
+  draw::show(ui::sceneRoot(), false);            // the scene is hidden while the keypad covers it
+  namepad::open(activeSpecies().displayName, onNamed);   // pre-filled with the animal's default name
+  logHeap("naming open");
+}
+
 // The rig's proportions for the active animal's CELEBRATED stage (the party tweens to the
 // real stage later); an egg / unstarted animal is drawn at 1.0 (and hidden anyway).
 static void applyStageProfile(uint32_t now) {
@@ -776,6 +817,7 @@ static void hatchNow(uint32_t now) {
   fx::burst(fx::Particle::Star, egg::CX, egg::CY, 6, 46);
   fx::burst(fx::Particle::Spark, egg::CX, egg::CY, 6, 56);
   fx::banner(tr(TextId::Hatched), fx::Burst::Stars);
+  scheduleNaming(now, NAME_AFTER_HATCH_MS);        // the keypad opens once the baby has had its moment
   save::markDirty();
   save::markLifeDirty();
   save::writeNow(pet);
@@ -842,10 +884,12 @@ static void applySpeciesSwap(int idx) {
   // 4. the NEW biome's palette at the current phase, then repaint the world
   setSkyPhase(currentSkyPhase());
   ui::onSpeciesChanged();
-  hud::setName(activeSpecies().displayName);
+  refreshHudName();
   lastStats[0] = lastStats[1] = lastStats[2] = lastStats[3] = 255;   // meters + poop refresh this frame
   lastPoop = 255;
   syncEggScreen(millis());            // an unstarted animal becomes its own egg; a hatched one shows at its stage
+  s_nameAt = 0;
+  scheduleNaming(millis(), NAME_AFTER_BOOT_MS);   // hatched but unnamed (a power cut mid-naming): ask again
   save::writeNow(pet);
   save::writeLifeNow();
   Serial.printf("[swap] now %s\n", activeSpecies().name);
@@ -866,7 +910,7 @@ static bool     s_bookHolding  = false;
 static bool     s_longFired    = false;
 
 static const int PK_COLS = 4, PK_PAGE = 8;   // two rows of tiles per page; "more" pages beyond
-static const int PK_TW = 72, PK_TH = 80, PK_GAP = 5, PK_ICON = 64;
+static const int PK_TW = 72, PK_TH = 80, PK_GAP = 5, PK_ICON = 64, PK_EGG_H = 54;
 
 static lv_obj_t* s_pk = nullptr;             // panel (exists only while open)
 static lv_obj_t* s_pkBody;                   // title + grid + bottom row (hidden during "swapping...")
@@ -888,12 +932,22 @@ static void pickerFill(int page) {
     const int i = page * PK_PAGE + slot;
     if (i >= speciesCount()) { draw::show(s_pkTile[slot], false); continue; }
     const Species& s = speciesAt(i);
+    const life::LifeRec& lr = save::lifeRec(i);
+    const bool hatched = lr.kind == (uint8_t)life::Kind::Hatched;
     draw::show(s_pkTile[slot], true);
-    lv_label_set_text(s_pkName[slot], s.displayName);
+    // Her name for the pet once it has one, else the animal's default; an unhatched animal shows its egg.
+    lv_label_set_text(s_pkName[slot], hatched && life::named(lr) ? lr.name : s.displayName);
     lv_obj_set_style_border_width(s_pkTile[slot], i == active ? 3 : 0, 0);   // pink ring on the current animal
     if (s_pkFace[slot]) lv_obj_delete(s_pkFace[slot]);
-    s_pkFace[slot] = buildFaceIcon(s_pkTile[slot], s.parts, PK_ICON);   // null set -> the name stands alone
-    if (s_pkFace[slot]) lv_obj_align(s_pkFace[slot], LV_ALIGN_TOP_MID, 0, 2);
+    if (!s.parts) {                       // no parts rig: a dimmed sleeping egg, not pickable
+      s_pkFace[slot] = egg::drawIcon(s_pkTile[slot], &s.egg, PK_EGG_H);
+      lv_obj_set_style_opa(s_pkFace[slot], LV_OPA_40, 0);
+    } else if (hatched) {
+      s_pkFace[slot] = buildFaceIcon(s_pkTile[slot], s.parts, PK_ICON);
+    } else {                              // Unstarted / Egg: a small egg in its own look
+      s_pkFace[slot] = egg::drawIcon(s_pkTile[slot], &s.egg, PK_EGG_H);
+    }
+    if (s_pkFace[slot]) lv_obj_align(s_pkFace[slot], LV_ALIGN_TOP_MID, 0, hatched && s.parts ? 2 : 2 + (PK_ICON - PK_EGG_H) / 2);
   }
   draw::show(s_pkMore, pickerPages() > 1);
 }
@@ -929,6 +983,7 @@ static void closePicker() {
 static void onPickerTile(lv_event_t* e) {
   const int i = s_pkPage * PK_PAGE + (int)(intptr_t)lv_event_get_user_data(e);
   if (i >= speciesCount()) return;
+  if (!speciesAt(i).parts) return;       // no parts rig: a sleeping egg, it ignores taps
   if (i == activeSpeciesIndex()) { closePicker(); return; }   // current -> no change
   draw::show(s_pkBody, false);           // transient "swapping..." beat (UX-DR4)
   draw::show(s_pkSwapping, true);
@@ -978,6 +1033,9 @@ static void buildPicker() {
     lv_obj_add_event_cb(t, onPickerTile, LV_EVENT_PRESSED, (void*)(intptr_t)slot);
     s_pkFace[slot] = nullptr;           // pickerFill builds it
     s_pkName[slot] = label(t, "");
+    lv_obj_set_width(s_pkName[slot], PK_TW - 4);   // an 8-letter name stays inside its tile
+    lv_label_set_long_mode(s_pkName[slot], LV_LABEL_LONG_MODE_CLIP);
+    lv_obj_set_style_text_align(s_pkName[slot], LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(s_pkName[slot], LV_ALIGN_BOTTOM_MID, 0, -1);
     s_pkTile[slot] = t;
   }
@@ -1250,7 +1308,7 @@ void setup() {
   logHeap("foreground objects");
   ui::buildControls(scr);
   hud::build(scr);                     // top bar: name, age, badge, heart meters
-  hud::setName(activeSpecies().displayName);
+  refreshHudName();
   logHeap("controls");
   actionbar::build(scr, ACTIONS, sizeof(ACTIONS) / sizeof(ACTIONS[0]), onButton);
   egg::build(scr);                     // egg screen overlay (hidden): over the controls, under the banner
@@ -1278,6 +1336,7 @@ void setup() {
   s_wasHome = pet.presence() == Presence::Home;
   pet_view::setVisible(s_wasHome);
   syncEggScreen(millis());   // an egg: the egg screen replaces the pet; a hatched pet: its stage's proportions
+  scheduleNaming(millis(), NAME_AFTER_BOOT_MS);   // hatched but unnamed (a power cut mid-naming): ask again
 
   ui::setPoops(pet.poopCount());
   {
@@ -1337,8 +1396,8 @@ void loop() {
       egg::wobble(now);
       Serial.printf("[life] DEBUG: warmth %u\n", r.warmth);
     }
-    else if (c == 's' && !s_pickerOpen && !s_eggOn) s_pendingSwap = (activeSpeciesIndex() + 1) % speciesCount();
-    else if (c == 'P' && !s_pickerOpen && !s_eggOn) openPicker();
+    else if (c == 's' && !s_pickerOpen && !s_eggOn && !namepad::isOpen()) s_pendingSwap = (activeSpeciesIndex() + 1) % speciesCount();
+    else if (c == 'P' && !s_pickerOpen && !s_eggOn && !namepad::isOpen()) openPicker();
     else if (c == 'B' && s_pickerOpen) closePicker();
     else if (c == 'h') logHeap("probe");
     else if (c == 'G') { save::writeNow(pet); setupmode::restartInto(setupmode::Intent::Settings); }
@@ -1477,10 +1536,13 @@ void loop() {
     return;
   }
 
+  // The naming keypad (D12): opens when it is due and nothing else is up; it is modal, like the picker.
+  if (s_nameAt && !namepad::isOpen() && !s_pickerOpen && !s_eggOn && (int32_t)(now - s_nameAt) >= 0) openNaming();
+
   // BOOK hold -> picker (alive only), grace-tolerant so a hold at the flaky panel
   // edge sticks. Reads the touch state latched by the indev; the tap (read)
   // already fired on the press.
-  if (!s_pickerOpen && !s_eggOn) {
+  if (!s_pickerOpen && !s_eggOn && !namepad::isOpen()) {
     const bool bookTouched = s_touchDown && actionbar::hitRect(ui::BTN_BOOK).contains(s_tx, s_ty);
     if (bookTouched) {
       if (!s_bookHolding) { s_bookHolding = true; s_pressStart = now; s_longFired = false; }
@@ -1491,9 +1553,10 @@ void loop() {
     }
   }
 
-  static bool s_fxPaused = false;   // the picker covers the scene: hold the banner / bubble timelines
-  if (s_pickerOpen != s_fxPaused) { s_fxPaused = s_pickerOpen; fx::pause(s_fxPaused, now); }
-  if (s_pickerOpen) {               // modal: the scene is frozen + hidden while the picker is up
+  static bool s_fxPaused = false;   // the picker / keypad cover the scene: hold the banner / bubble timelines
+  const bool modalUp = s_pickerOpen || namepad::isOpen();
+  if (modalUp != s_fxPaused) { s_fxPaused = modalUp; fx::pause(s_fxPaused, now); }
+  if (modalUp) {                    // modal: the scene is frozen + hidden while the picker / keypad is up
     lv_timer_handler();
     delay(5);
     return;
@@ -1608,7 +1671,7 @@ void loop() {
   // The growing-up party: waits for home + awake + nothing playing + a touch (D7).
   if (s_party.active) {
     tickParty(now);
-  } else if (home && s_touchDown && life::partyPending(activeLife()) && !slp.active && !pet.napping() &&
+  } else if (home && s_touchDown && life::named(activeLife()) && life::partyPending(activeLife()) && !slp.active && !pet.napping() &&
              !pet.nightSleeping() && !eat.active && !play_.active && !cln.active && pet_view::visible()) {
     startParty(now);
   }
