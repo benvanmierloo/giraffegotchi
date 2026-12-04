@@ -11,6 +11,7 @@ duck/"waddles" (marsh), panda/"oreo" (bamboo grove — the default species).
 - `bun compile` — build · `bun upload` — flash firmware · `bun uploadfs` — flash sprites (`data/`)
 - `bun flash` — firmware + sprites · `bun native` — 60 unit tests · `bun monitor` — serial
 - `bun run cleanart <sp>` — prep raw art in `img/<sp>/` (bg-remove + align frames; `.backups/` + `cleanart:revert`)
+- `bun run cutparts <sp>` — cut rig parts (`tools/parts/<sp>.toml` → `src/art/<sp>_parts.{c,h}`) · `bun run sim` — Mac simulator of the rig; **headless check: `bun run sim -- --shot /tmp/x.png --emotion sick [--pointer x,y] [--baby]`, then look at the PNG** · `bun run sim:shots` — the full set
 - `bun prep [species]` — sprite conversion (`img/<sp>/` → `data/<sp>/`) · `bun setup` — one-time `.venv`+Pillow+numpy
 - Rule: `bun upload` for code changes; `bun flash`/`uploadfs` when `data/` sprites changed. Upright only (no flipped build).
 - Partitions: `no_ota.csv` (2 MB app, LittleFS 1.875 MB @0x210000, no OTA); first flash after the repartition must be `bun flash`. Build is `-O2` (LVGL software rendering needs it).

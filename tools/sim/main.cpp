@@ -1,0 +1,264 @@
+// Desktop simulator for the pet rig (openspec pet-parts-rig, design D12).
+//
+// Interactive (an SDL window, 320x240 at 3x):
+//   bun run sim
+//   mouse = the finger (move: the eyes follow; hold the button on the pet: mouth opens)
+//   e / E  next / previous emotion        a  away (hide / show the pet)
+//   p      picker round-trip (scribble the arena, re-copy the parts)
+//   g      baby <-> grown-up (0.6 s tween) n  night sky on / off
+//   f      eat      k  kick      d  daydream   (stubs until pet-parts-rig group 5)
+//   q / Esc  quit
+//
+// Headless (no window): render N frames on a fake 33 ms clock, write a PNG.
+//   bun run sim -- --shot out.png [--emotion NAME] [--pointer X,Y] [--press]
+//                 [--baby] [--away] [--night] [--blink 0|1|2] [--mouth 0|1]
+//                 [--frames N] [--toggle-at F] [--scale S] [--aa 0|1]
+//                 [--in-ram 0|1] [--picker-at F] [--bench]
+//   bun run sim -- --list-emotions
+// Exit status: 0 ok, 1 attach / PNG write failed, 2 bad arguments.
+#include <lvgl.h>
+#include <SDL2/SDL.h>
+#include <zlib.h>
+
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <vector>
+
+#include "app.h"
+
+// The firmware's lv_conf.h routes LVGL asserts here (main.cpp on the board).
+extern "C" void lvAssertHook(void) {
+  fprintf(stderr, "[lv-assert] LVGL assertion failed\n");
+  abort();
+}
+
+static const int W = 320, H = 240;
+
+// ---- headless display ------------------------------------------------------------
+static uint32_t s_fakeMs = 0;
+static uint32_t fakeTick() { return s_fakeMs; }
+static uint16_t s_fb[W * H];
+static void flushNop(lv_display_t* d, const lv_area_t*, uint8_t*) { lv_display_flush_ready(d); }
+
+// ---- minimal PNG writer (zlib) ---------------------------------------------------
+static void be32(std::vector<uint8_t>& v, uint32_t x) {
+  for (int i = 3; i >= 0; i--) v.push_back((x >> (i * 8)) & 0xFF);
+}
+static void chunk(FILE* f, const char* type, const std::vector<uint8_t>& data) {
+  std::vector<uint8_t> v;
+  be32(v, (uint32_t)data.size());
+  v.insert(v.end(), type, type + 4);
+  v.insert(v.end(), data.begin(), data.end());
+  uLong crc = crc32(0, v.data() + 4, (uInt)(v.size() - 4));
+  be32(v, (uint32_t)crc);
+  fwrite(v.data(), 1, v.size(), f);
+}
+static void mkdirs(const char* path) {   // parent directories of `path`
+  std::vector<char> p(path, path + strlen(path) + 1);
+  for (size_t i = 1; i < p.size(); i++) {
+    if (p[i] != '/') continue;
+    p[i] = 0;
+    mkdir(p.data(), 0755);
+    p[i] = '/';
+  }
+}
+static bool writePng(const char* path, const uint16_t* fb, int scale) {
+  const int ow = W * scale, oh = H * scale;
+  std::vector<uint8_t> raw;
+  raw.reserve((size_t)(ow * 3 + 1) * oh);
+  for (int y = 0; y < oh; y++) {
+    raw.push_back(0);
+    for (int x = 0; x < ow; x++) {
+      const uint16_t c = fb[(y / scale) * W + x / scale];
+      const uint8_t r = (c >> 11) & 0x1F, g = (c >> 5) & 0x3F, b = c & 0x1F;
+      raw.push_back((r << 3) | (r >> 2));
+      raw.push_back((g << 2) | (g >> 4));
+      raw.push_back((b << 3) | (b >> 2));
+    }
+  }
+  uLongf zlen = compressBound((uLong)raw.size());
+  std::vector<uint8_t> z(zlen);
+  if (compress2(z.data(), &zlen, raw.data(), (uLong)raw.size(), 6) != Z_OK) return false;
+  z.resize(zlen);
+  mkdirs(path);
+  FILE* f = fopen(path, "wb");
+  if (!f) return false;
+  static const uint8_t sig[8] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A};
+  fwrite(sig, 1, 8, f);
+  std::vector<uint8_t> ihdr;
+  be32(ihdr, ow);
+  be32(ihdr, oh);
+  ihdr.insert(ihdr.end(), {8, 2, 0, 0, 0});   // 8-bit RGB
+  chunk(f, "IHDR", ihdr);
+  chunk(f, "IDAT", z);
+  chunk(f, "IEND", {});
+  return fclose(f) == 0;
+}
+
+// ---- interactive keys -------------------------------------------------------------
+// An SDL event watch sees every event without consuming it (LVGL's SDL driver
+// still gets the mouse); keys are queued here and handled in the main loop.
+static std::vector<SDL_Keycode> s_keys;
+static int keyWatch(void*, SDL_Event* e) {
+  if (e->type == SDL_KEYDOWN && !e->key.repeat) {
+    SDL_Keycode k = e->key.keysym.sym;
+    if ((e->key.keysym.mod & KMOD_SHIFT) && k >= 'a' && k <= 'z') k = k - 'a' + 'A';
+    s_keys.push_back(k);
+  }
+  return 1;
+}
+static bool handleKey(SDL_Keycode k, uint32_t now) {
+  switch (k) {
+    case 'e': app::setEmotion(app::emotion() + 1); break;
+    case 'E': app::setEmotion(app::emotion() - 1); break;
+    case 'a': app::setAway(!app::away()); break;
+    case 'g': app::setBaby(!app::baby(), now, false); break;
+    case 'n': app::setNight(!app::night()); break;
+    case 'p': app::pickerRoundTrip(); break;
+    case 'f': app::playEat(); break;
+    case 'k': app::playKick(); break;
+    case 'd': app::playDaydream(); break;
+    case 'q': case SDLK_ESCAPE: return false;
+    default: break;
+  }
+  return true;
+}
+
+static int usage(const char* bad) {
+  fprintf(stderr, "pet_sim: bad argument '%s' (see the header of tools/sim/main.cpp,\n"
+                  "or docs/development-guide.md \"Desktop simulator\")\n", bad);
+  return 2;
+}
+
+int main(int argc, char** argv) {
+  setvbuf(stdout, nullptr, _IOLBF, 0);
+  const char* shot = nullptr;
+  bool inRam = true, baby = false, bench = false, away = false, night = false, press = false;
+  int frames = 60, scale = 3, zoom = 3, toggleAt = -1, pickerAt = -1, emotion = 0;
+  int ptrX = -1, ptrY = -1;
+  RigInput ovr;
+  for (int i = 1; i < argc; i++) {
+    const char* a = argv[i];
+    auto next = [&]() -> const char* { return i + 1 < argc ? argv[++i] : nullptr; };
+    const char* v = nullptr;
+    if (!strcmp(a, "--shot")) { if (!(shot = next())) return usage(a); }
+    else if (!strcmp(a, "--frames")) { if (!(v = next()) || (frames = atoi(v)) < 1) return usage(a); }
+    else if (!strcmp(a, "--pointer")) { if (!(v = next()) || sscanf(v, "%d,%d", &ptrX, &ptrY) != 2) return usage(a); }
+    else if (!strcmp(a, "--press")) press = true;
+    else if (!strcmp(a, "--emotion")) {
+      if (!(v = next()) || (emotion = app::emotionByName(v)) < 0) {
+        fprintf(stderr, "pet_sim: unknown emotion '%s'; one of:", v ? v : "");
+        for (int e = 0; e < app::emotionCount(); e++) fprintf(stderr, " %s", app::emotionName(e));
+        fprintf(stderr, "\n");
+        return 2;
+      }
+    }
+    else if (!strcmp(a, "--list-emotions")) {
+      for (int e = 0; e < app::emotionCount(); e++) printf("%s\n", app::emotionName(e));
+      return 0;
+    }
+    else if (!strcmp(a, "--baby")) baby = true;
+    else if (!strcmp(a, "--away")) away = true;
+    else if (!strcmp(a, "--night")) night = true;
+    else if (!strcmp(a, "--blink")) { if (!(v = next())) return usage(a); ovr.force_blink = (int8_t)atoi(v); }
+    else if (!strcmp(a, "--mouth")) { if (!(v = next())) return usage(a); ovr.force_mouth = (int8_t)atoi(v); }
+    else if (!strcmp(a, "--picker-at")) { if (!(v = next())) return usage(a); pickerAt = atoi(v); }
+    else if (!strcmp(a, "--toggle-at")) { if (!(v = next())) return usage(a); toggleAt = atoi(v); }
+    else if (!strcmp(a, "--scale")) { if (!(v = next()) || (scale = atoi(v)) < 1) return usage(a); }
+    else if (!strcmp(a, "--zoom")) { if (!(v = next()) || (zoom = atoi(v)) < 1) return usage(a); }
+    else if (!strcmp(a, "--aa")) { if (!(v = next())) return usage(a); PetRig::antialias = atoi(v) != 0; }
+    else if (!strcmp(a, "--in-ram")) { if (!(v = next())) return usage(a); inRam = atoi(v) != 0; }
+    else if (!strcmp(a, "--bench")) bench = true;
+    else return usage(a);
+  }
+
+  lv_init();
+  lv_display_t* disp;
+  lv_indev_t* mouse = nullptr;
+  if (shot) {
+    lv_tick_set_cb(fakeTick);
+    disp = lv_display_create(W, H);
+    lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
+    lv_display_set_buffers(disp, s_fb, nullptr, sizeof(s_fb), LV_DISPLAY_RENDER_MODE_DIRECT);
+    lv_display_set_flush_cb(disp, flushNop);
+  } else {
+    disp = lv_sdl_window_create(W, H);
+    lv_sdl_window_set_zoom(disp, (float)zoom);
+    lv_sdl_window_set_title(disp, "giraffegotchi sim  (mouse = finger, e/E emotion, a away, g baby, q quit)");
+    mouse = lv_sdl_mouse_create();
+    SDL_AddEventWatch(keyWatch, nullptr);
+  }
+
+  if (!app::begin(inRam)) return 1;
+  if (emotion) app::setEmotion(emotion);
+  if (baby) app::setBaby(true, 0, true);
+  if (away) app::setAway(true);
+  if (night) app::setNight(true);
+
+  if (shot) {
+    double renderNs = 0;
+    for (int f = 0; f < frames; f++) {
+      s_fakeMs += 33;
+      if (f == toggleAt) app::setBaby(!app::baby(), s_fakeMs, false);
+      if (f == pickerAt) app::pickerRoundTrip();
+      RigInput in = ovr;
+      in.now_ms = s_fakeMs;
+      in.pointer = ptrX >= 0;
+      in.pressed = press && ptrX >= 0;
+      in.px = ptrX;
+      in.py = ptrY;
+      app::tick(in);
+      // --bench: redraw the pet's box every frame (worst case: it all moved)
+      if (bench) { lv_area_t ar = {60, 20, 260, 239}; lv_obj_invalidate_area(lv_screen_active(), &ar); }
+      const uint64_t t0 = SDL_GetPerformanceCounter();
+      lv_timer_handler();
+      renderNs += (SDL_GetPerformanceCounter() - t0) * 1e9 / SDL_GetPerformanceFrequency();
+    }
+    if (bench) printf("bench: %.3f ms/frame (Mac; only ratios mean anything for the ESP32)\n",
+                      renderNs / 1e6 / frames);
+    lv_refr_now(nullptr);
+    if (!writePng(shot, s_fb, scale)) {
+      fprintf(stderr, "pet_sim: could not write %s: %s\n", shot, strerror(errno));
+      return 1;
+    }
+    printf("wrote %s (%d frames, emotion %s%s%s)\n", shot, frames, app::emotionName(app::emotion()),
+           app::baby() ? ", baby" : "", app::away() ? ", away" : "");
+    return 0;
+  }
+
+  // Interactive: the mouse is the finger. It "points" while held, or while it
+  // moves; the rig holds the gaze ~1.5 s after it stops.
+  uint32_t drawn = 0, t0 = SDL_GetTicks();
+  lv_display_add_event_cb(disp, [](lv_event_t* e) { (*(uint32_t*)lv_event_get_user_data(e))++; },
+                          LV_EVENT_RENDER_READY, &drawn);
+  lv_point_t last;
+  lv_indev_get_point(mouse, &last);
+  while (true) {
+    const uint32_t now = SDL_GetTicks();
+    for (SDL_Keycode k : s_keys)
+      if (!handleKey(k, now)) return 0;
+    s_keys.clear();
+    lv_point_t p;
+    lv_indev_get_point(mouse, &p);
+    const bool pressed = lv_indev_get_state(mouse) == LV_INDEV_STATE_PRESSED;
+    const bool moved = p.x != last.x || p.y != last.y;
+    last = p;
+    RigInput in;
+    in.now_ms = now;
+    in.pointer = pressed || moved;
+    in.pressed = pressed;
+    in.px = p.x;
+    in.py = p.y;
+    app::tick(in);
+    lv_timer_handler();
+    if (now - t0 >= 3000) {
+      printf("fps %.1f (frames redrawn; idle frames are skipped)\n", drawn * 1000.0 / (now - t0));
+      drawn = 0;
+      t0 = now;
+    }
+    SDL_Delay(5);
+  }
+}

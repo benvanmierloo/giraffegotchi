@@ -17,7 +17,7 @@ Each numbered group is one story: one commit, verified before the next one start
 
 ## 2. Rig module and desktop simulator (no firmware behavior change)
 
-- [ ] 2.1 Generalize `spike/shared/pet_rig.{h,cpp}` into `src/rig/pet_rig.{h,cpp}` (design D3 and D8):
+- [x] 2.1 Generalize `spike/shared/pet_rig.{h,cpp}` into `src/rig/pet_rig.{h,cpp}` (design D3 and D8):
   - roles and slots instead of `P_*`; layout and anchors read from a `PartSet*`;
   - one container plus about 13 slot `lv_image`s, created once;
   - `attach(set, arena, cap)` copies the RAM tier largest-first, 4-byte aligned, then drops each descriptor from the image cache;
@@ -25,14 +25,15 @@ Each numbered group is one story: one commit, verified before the next one start
   - no Arduino includes.
 
   Verify: `grep -n Arduino src/rig/*` finds nothing, and `bun compile` succeeds.
-- [ ] 2.2 Port `spike/sim/` and `spike/shared/app.*` into `tools/sim/` (design D12):
+- [x] 2.2 Port `spike/sim/` and `spike/shared/app.*` into `tools/sim/` (design D12):
   - CMake + SDL2, LVGL FetchContent pinned to v9.6.0;
   - `tools/sim/lv_conf.h` includes `include/lv_conf.h`;
   - a flat sky and ground stub; the mouse as finger; keys `e/E/d/k/f/g`; headless `--shot`.
 
-  Add the `sim` and `sim:shots` scripts, and gitignore `tools/sim/build/` and `tools/sim/shots/`. Verify: `bun run sim` opens the panda; it breathes and blinks, and its eyes follow the mouse. `--shot /tmp/p.png --pointer 10,90` writes an image with the eyes looking left.
-- [ ] 2.3 Pin `lvgl/lvgl@9.6.0` in `platformio.ini` (today `^9`). Verify: `bun compile` succeeds, and `.pio/libdeps/esp32dev/lvgl/library.json` reports 9.6.0.
-- [ ] 2.4 Document the simulator in `docs/development-guide.md`: `brew install cmake sdl2`, `bun run sim`, keys and flags. Verify: the documented commands run as written on the Mac.
+  Add the `sim` and `sim:shots` scripts, and gitignore `tools/sim/build/` and `tools/sim/shots/`. Verify: `bun run sim` opens the panda; it breathes and blinks, and its eyes follow the mouse. `--shot /tmp/p.png --pointer 10,90` writes an image with the eyes looking left. _(sim-verified headless: eyes-left / blink / mouth / baby / tween / away / picker round-trip shots checked by eye, ASan clean. The window opens and renders, but the mouse-follow and keys need a human at the Mac: morning check.)_
+  _(Also in: `setProportions` + the baby preset, needed for the sim's `g`. 6.1 still owns the device `DEBUG_KEYS g` and the measurements. `--emotion` accepts all 11 names; it shows the base look until 4.2/4.3 wire `app::setEmotion` → `setExpression`. `f`/`k`/`d` are stubs in `tools/sim/app.cpp` for group 5.)_
+- [x] 2.3 Pin `lvgl/lvgl@9.6.0` in `platformio.ini` (today `^9`). Verify: `bun compile` succeeds, and `.pio/libdeps/esp32dev/lvgl/library.json` reports 9.6.0.
+- [x] 2.4 Document the simulator in `docs/development-guide.md`: `brew install cmake sdl2`, `bun run sim`, keys and flags. Verify: the documented commands run as written on the Mac.
 
 ## 3. The panda on the rig in the firmware (coexistence; heap gate)
 

@@ -23,6 +23,8 @@ One-time: `bun setup` creates `.venv/` and installs Pillow (Python 3.14 has no P
 | `bun monitor` | `pio device monitor -e esp32dev` |
 | `bun prep [name]` | `.venv/bin/python tools/prep_sprite.py [name]` |
 | `bun run cutparts <name>` | `.venv/bin/python tools/cut_parts.py <name>` (rig parts, see [Cut parts](#cut-parts-rig-species)) |
+| `bun run sim [-- args]` | `sh tools/sim/run.sh [args]` (build + run the [desktop simulator](#desktop-simulator)) |
+| `bun run sim:shots` | `sh tools/sim/shots.sh` (headless look-check PNGs → `tools/sim/shots/`) |
 
 - **Partitions:** `board_build.partitions = no_ota.csv` (stock table, OTA slot dropped): app 2 MB at `0x10000`, LittleFS `0x1E0000` (1.875 MB) at `0x210000`, NVS unchanged (saves survive). `tools/prep_sprite.py` `FS_BUDGET = 0x1E0000` must match. LittleFS moved, so the **first flash after the repartition must be `bun flash`** (firmware + FS). No OTA updates.
 - **Optimization:** built `-O2` (`build_unflags = -Os`) — LVGL's software renderer is ~25% faster than at Arduino's `-Os`.
@@ -37,6 +39,75 @@ One-time: `bun setup` creates `.venv/` and installs Pillow (Python 3.14 has no P
 |---|---|---|---|
 | `esp32dev` | ESP32 | all of `src/` (+ LVGL via `include/lv_conf.h`) | build + flash (upright only; no flipped env) |
 | `native` | host | `pet.cpp` + `core/sky.cpp` (`build_src_filter`) | unit tests, no board |
+| `tools/sim` (CMake, not PlatformIO) | Mac | `src/rig/` + `src/art/*_parts.c` + LVGL 9.6.0 + SDL2 | [desktop simulator](#desktop-simulator) |
+
+## Desktop simulator
+
+`tools/sim/` is a Mac simulator for the pet rig (openspec `pet-parts-rig`, design D12). It compiles the **real** `src/rig/` and the generated `src/art/*_parts.c` against LVGL **9.6.0**, the same tag `platformio.ini` pins, and renders with the firmware's own `include/lv_conf.h`. So a part, expression or proportion looks the same as on the board, with no flashing.
+- It does not build `main.cpp` or anything board-specific.
+- The scene is a stub: a flat sky and ground in the panda grove's colours.
+- The feet stand at the bottom-centre of the panda's `geom` box, (160, 194).
+
+One-time setup: `brew install cmake sdl2` (Homebrew's `sdl2` is sdl2-compat over SDL3, which works). The first build also needs network: CMake fetches LVGL v9.6.0 into `tools/sim/build/_deps/`.
+
+```sh
+bun run sim                 # configure (first time) + build + open the window (320x240 at 3x)
+bun run sim -- --zoom 2     # smaller window
+```
+
+`bun run sim` runs `tools/sim/run.sh`, which passes every argument on to `tools/sim/build/pet_sim`, and writes the build output to stderr. You can also run the binary directly once it is built.
+
+**Interactive:**
+- The **mouse is the finger.** Move it and the eyes follow; they keep looking for ~1.5 s after it stops. Hold the button on the pet and the mouth opens; held anywhere else, it doesn't.
+- Keys:
+
+| Key | Does |
+|---|---|
+| `e` / `E` | next / previous emotion (all 11 from `src/pet.h`, Grumpy included) |
+| `a` | away: hide / show the pet |
+| `g` | baby ↔ grown-up proportions (0.6 s tween) |
+| `n` | night sky on / off (scene stub only) |
+| `p` | picker round-trip: scribble over the arena, re-copy the parts |
+| `f` / `k` / `d` | eat / kick / daydream |
+| `q` / Esc | quit |
+
+- The terminal prints `fps` every 3 s. It counts only redrawn frames, so it reads low while the pet is idle.
+- Until pet-parts-rig **group 4** adds expressions, every emotion shows the base look, and the sim prints a note once. `f` / `k` / `d` print a stub line until **group 5**.
+
+**Headless screenshots (the visual check for agents and CI):** no window. The sim renders N frames on a fake 33 ms clock with a fixed blink seed, then writes a 320x240 PNG, upscaled 3x by default. The same flags always give the same image.
+
+```sh
+bun run sim -- --shot /tmp/p.png --pointer 10,90                  # eyes look left
+bun run sim -- --shot /tmp/sick.png --emotion sick                # an emotion (by name)
+bun run sim -- --shot /tmp/baby.png --baby --pointer 300,120      # baby proportions, eyes right
+bun run sim -- --shot /tmp/mid.png --frames 30 --toggle-at 20     # mid grown-up -> baby tween
+bun run sim -- --list-emotions                                    # the accepted emotion names
+bun run sim:shots                                                 # the whole set -> tools/sim/shots/
+```
+
+| Flag | Meaning |
+|---|---|
+| `--shot PATH` | headless: write the PNG here (parent folders are created) |
+| `--emotion NAME` | happy, hungry, sad, excited, sleepy, sick, reading, thirsty, bored, dirty, grumpy |
+| `--pointer X,Y` | a finger held at screen (X, Y) for the whole run (the eyes follow it) |
+| `--press` | with `--pointer`: the finger is down. On the pet, the mouth opens |
+| `--baby` / `--away` / `--night` | start as a baby / hidden / with the night sky |
+| `--blink 0\|1\|2`, `--mouth 0\|1` | force open / half / closed eyes, or the open mouth |
+| `--frames N` | frames to run before the shot (default 60, ~2 s; the first auto-blink is at 2 s) |
+| `--toggle-at F` | start the baby ↔ grown-up tween at frame F |
+| `--picker-at F` | do a picker round-trip at frame F |
+| `--in-ram 0\|1` | copy the RAM tier into a 72,000 B arena (default 1), or draw everything from the const data |
+| `--scale S` | PNG upscale (default 3) |
+| `--aa 0\|1` | bilinear scaling of scaled parts |
+| `--bench` | redraw the pet box every frame and print ms/frame (Mac numbers: only ratios mean anything) |
+
+- **Exit status:** 0 ok; 1 if the attach or the PNG write failed; 2 for an unknown flag or emotion.
+- **Look at the PNGs.** Open them, or Read them as an agent; the exit status only proves the sim ran.
+- **AddressSanitizer build** (checks the arena copy):
+
+  ```sh
+  cmake -S tools/sim -B /tmp/sim-asan -DSIM_ASAN=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build /tmp/sim-asan -j
+  ```
 
 ## Configuration (`.env`)
 

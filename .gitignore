@@ -8,6 +8,10 @@ __pycache__/
 # cut_parts.py previews (bun run cutparts <species>)
 img/*/.parts/
 
+# Desktop simulator build + screenshots (bun run sim / sim:shots)
+tools/sim/build/
+tools/sim/shots/
+
 # Generated sprites — produced from img/ by `bun prep`, not source
 data/
 

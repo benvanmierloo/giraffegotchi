@@ -1,0 +1,35 @@
+#!/bin/sh
+# Headless look-check screenshots -> tools/sim/shots/ (gitignored).
+#   bun run sim:shots
+# Builds the simulator if needed. One PNG per emotion (emotion_<name>.png) plus
+# the rig checks (gaze, blink, mouth, baby, tween, away, picker round-trip).
+# Until pet-parts-rig group 4 the emotion shots all show the base look.
+set -e
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+OUT="$ROOT/tools/sim/shots"
+mkdir -p "$OUT"
+sh "$ROOT/tools/sim/run.sh" --list-emotions > "$OUT/.emotions"   # builds once
+S="$ROOT/tools/sim/build/pet_sim"
+q() { "$S" "$@" > /dev/null; }
+
+for e in $(cat "$OUT/.emotions"); do
+  q --shot "$OUT/emotion_$e.png" --emotion "$e" --frames 40
+done
+rm -f "$OUT/.emotions"
+
+q --shot "$OUT/rest.png"          --frames 40
+q --shot "$OUT/eyes_left.png"     --frames 40 --pointer 10,90
+q --shot "$OUT/eyes_right.png"    --frames 40 --pointer 310,90
+q --shot "$OUT/eyes_up.png"       --frames 40 --pointer 160,0
+q --shot "$OUT/eyes_down.png"     --frames 40 --pointer 160,239
+q --shot "$OUT/blink_half.png"    --frames 40 --blink 1
+q --shot "$OUT/blink_closed.png"  --frames 40 --blink 2
+q --shot "$OUT/mouth_touch.png"   --frames 40 --pointer 160,170 --press   # finger on the belly
+q --shot "$OUT/press_sky.png"     --frames 40 --pointer 300,30 --press    # off the pet: no mouth
+q --shot "$OUT/baby.png"          --frames 40 --baby
+q --shot "$OUT/baby_left.png"     --frames 40 --baby --pointer 10,150
+q --shot "$OUT/tween_mid.png"     --frames 30 --toggle-at 20
+q --shot "$OUT/away.png"          --frames 40 --away
+q --shot "$OUT/picker_return.png" --frames 40 --picker-at 20
+q --shot "$OUT/night.png"         --frames 40 --night
+echo "wrote $(ls "$OUT"/*.png | wc -l | tr -d ' ') shots to tools/sim/shots/"

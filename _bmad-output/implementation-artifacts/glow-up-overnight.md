@@ -14,6 +14,7 @@ Nobody saw the screen or touched it. Touch/visual checks are listed under "Morni
 | Change | Status | Last commit | Notes |
 |---|---|---|---|
 | kind-care-rules | all groups done (6.3/8.3 n/a: rig lands later), archived (2026-12-04-kind-care-rules) | 933bd01 | + school mode (1/4 clock, call home early), bedtime/lights out/grumpy morning, boot catch-up + heartbeat + offline nap. `bun native` 60 tests; fw 1,319,541 B release (62.9%) of 2 MB; setup done free≈80.0 KB largest 19.4 KB (unchanged) |
+| pet-parts-rig | groups 1–2 done (cut tool + panda base parts; rig module + Mac simulator; LVGL pinned 9.6.0) | see git log | fw 1,319,541 B (unchanged: nothing references the rig yet); setup done free 79,992 largest 19,444; sim headless: `bun run sim -- --shot out.png [--emotion x]` |
 
 ## Open questions for the user
 
@@ -39,6 +40,13 @@ Nobody saw the screen or touched it. Touch/visual checks are listed under "Morni
 - [kind-care-rules/9] After a power cut during school hours the napped message is hidden behind "Tot na school!" (school outranks it in the status label) — decided for now: school wins; should the napped message show first?
 - [kind-care-rules/9] Offline-fallback check needs a build without WiFi — decided for now: added a dev flag `-DDEBUG_OFFLINE` (skips `syncTime()`, naps after 20 s instead of 2 h); `.env` and the Mac's WiFi untouched.
 
+- [pet-parts-rig/1] The recomposite diff is 31 px, but the task says ≤ 30 — decided for now: accepted. The 7 same-canvas base parts are pixel-identical to the spike, and the spike's own script gives 31 today (its README rounded to "~30").
+- [pet-parts-rig/1] `excited`'s open mouth: registration only finds a +1 source px head shift; the nose is *drawn* higher — decided for now: `nudge = [0, 4]` in `tools/parts/panda.toml`, so `mouth_open` lands at (42,72) like the spike.
+- [pet-parts-rig/1] Palette: built from `palette_sources = [happy, blink, excited]`. Group 4's sick/sleepy/dirty colours need more sources, which may shift the base parts' colours slightly — decided for now: explicit list; group 4 extends it and re-checks the recomposite.
+- [pet-parts-rig/2] Feet: the D9 rule (bottom-centre of `geom`) is (160,194), but the panda sprite visibly stands at about (155–156,191): `data/panda/happy.png` bbox x 18..123, y 8..156 in the 150x160 box at (85,34) — decided for now: the sim uses the D9 rule; group 3 decides when it matches the rig to the sprite on screen.
+- [pet-parts-rig/2] Sim keys: tasks.md says `e/E/d/k/f/g`, D12 says `e/E/a/k/f/g/p` — decided for now: both. `a` away, `d` daydream, `p` picker round-trip, plus `n` (night sky stub) and `q` (quit). `d`/`k`/`f` are stubs until group 5.
+- [pet-parts-rig/2] Pupil travel: D9 clamps the 3 px travel to the measured patch room, which is 2 px toward the nose / down for the panda (the spike moved both eyes 3 px) — decided for now: per-eye clamp. When looking left, the left pupil moves 3 px and the right one 2 px; the sim shot still reads clearly as looking left.
+
 ## Morning checks (need eyes/fingers on the device)
 
 - [kind-care-rules/1b.3] Buttons read ETEN / DRINK / SPELEN / WASSEN (SPELEN + WASSEN in the smaller 12 px font), meters H / D / P / S; no clipped letters. Picker: "kies een dier", "terug", "meer", "wisselen...". (DEBUG_KEYS `L` toggles to English.)
@@ -47,3 +55,4 @@ Nobody saw the screen or touched it. Touch/visual checks are listed under "Morni
 - [kind-care-rules/8] At 20:00 the context button reads BEDJE; tapping it puts the pet to sleep and dims the screen once the finger lifts; the next tap brightens it. If the screen doesn't stay dim, or a snack fires right after BEDJE, that's touch flicker at the right panel edge (fix: a short no-wake window after `lightsOut()`). After a night reboot "still tucked" means the button reads SNOEP, not BEDJE (every boot starts with the 5 min wake window, so the pet isn't asleep at once). Untucked for an hour, the next morning shows the sad (grumpy) pose until a care action.
 - [kind-care-rules/9] Pull power for ~1 h in the daytime *outside the school window* (before 08:30, after 15:30 or at the weekend: at school the "Tot na school!" label outranks the 5 s napped message): on boot "Ik heb een dutje gedaan!" shows for 5 s and the needs drop a little, never below 25. Offline (`-DDEBUG_OFFLINE` build): the pet naps after 20 s and a tap wakes it.
 - [kind-care-rules/10.2] Let it run through a real school day: `[save] write ... last-seen` every ≤ 5 min, the pet leaves at 08:30 and returns at 15:30.
+- [pet-parts-rig/2.2] Desktop sim, interactive (at the Mac): `bun run sim`. Moving the mouse makes the eyes follow, and they come back ~1.5 s after it stops. Holding the button on the belly opens the mouth; held on the sky, it doesn't. `e`/`E` print the emotion (the base look until group 4); `a` hides and shows the pet; `g` tweens baby ↔ grown-up with the feet planted; `p` leaves the panda intact; `q`/Esc quits. Real SDL keypresses were never tested by an agent (the spike couldn't fake them either).
