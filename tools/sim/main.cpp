@@ -16,7 +16,8 @@
 //                 [--baby] [--away] [--night] [--blink 0|1|2] [--mouth 0|1]
 //                 [--frames N] [--toggle-at F] [--scale S] [--aa 0|1]
 //                 [--in-ram 0|1] [--picker-at F] [--swap-at F] [--bench]
-//                 [--play eat|kick|dream] [--idle POSE] [--faces]
+//                 [--play eat|kick|dream] [--idle POSE] [--faces] [--picker-names]
+//                 [--namepad [PREFILL] [--accents]]   (the naming keypad: empty, typed, or the accent pad)
 //                 [--needs H,T,F,C] [--name N] [--age A] [--badge B]      (top bar, candy-redesign)
 //                 [--date M-D] [--birthday M-D] [--child NAME] [--lang nl|en]   (seasons / special days / birthday)
 //                 [--stage 1..4 [--gift BIT]]   (life stage size: baby kid teen grown; the worn gift: 1 bow 2 star 4 tiara 8 sweatband 16 nightcap 32 chef; default = the stage's own)
@@ -179,7 +180,8 @@ int main(int argc, char** argv) {
   const char *hudName = nullptr, *hudAge = nullptr, *hudBadge = nullptr, *sayText = nullptr, *banners[5];
   int eggWarmth = -1, stage = 0, giftBit = -1;
   int nBanners = 0, burstKind = -1, nh[4] = {-1, 0, 0, 0};
-  bool say = false, langEn = false;
+  bool say = false, langEn = false, pickerNames = false, namepad = false, accents = false;
+  const char* namepadText = "";
   int dateM = 0, dateD = 0, bdayM = 0, bdayD = 0;
   const char* childName = nullptr;
   RigInput ovr;
@@ -252,7 +254,10 @@ int main(int argc, char** argv) {
     else if (!strcmp(a, "--lang")) { if (!(v = next())) return usage(a); langEn = !strcmp(v, "en"); }
     else if (!strcmp(a, "--idle")) { if (!(idle = next())) return usage(a); }
     else if (!strcmp(a, "--egg")) { if (!(v = next()) || (eggWarmth = atoi(v)) < 0) return usage(a); }
-    else if (!strcmp(a, "--faces")) faces = true;   // the picker's tile grid over the scene
+    else if (!strcmp(a, "--faces")) faces = true;
+    else if (!strcmp(a, "--picker-names")) pickerNames = true;
+    else if (!strcmp(a, "--namepad")) { namepad = true; if (i + 1 < argc && strncmp(argv[i + 1], "--", 2)) namepadText = argv[++i]; }
+    else if (!strcmp(a, "--accents")) accents = true;   // the picker's tile grid over the scene
     else return usage(a);
   }
 
@@ -291,6 +296,8 @@ int main(int argc, char** argv) {
   }
   if (idle) app::playIdle(idle);
   if (faces) app::showFaces();
+  if (pickerNames) app::showPickerNames();
+  if (namepad) app::showNamepad(namepadText, accents);
   if (eggWarmth >= 0) app::showEgg(eggWarmth);
   if (nh[0] >= 0) app::setNeeds(nh[0], nh[1], nh[2], nh[3]);
   app::setHudText(hudName, hudAge, hudBadge);

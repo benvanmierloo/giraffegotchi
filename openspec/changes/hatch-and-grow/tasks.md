@@ -79,10 +79,10 @@ week uses `-DLIFE_DEMO`.
 
 ## 3. Naming keyboard and names in the picker
 
-- [ ] 3.1 In `include/lv_conf.h`, set `LV_USE_BUTTONMATRIX`, `LV_USE_KEYBOARD` and
+- [x] 3.1 In `include/lv_conf.h`, set `LV_USE_BUTTONMATRIX`, `LV_USE_KEYBOARD` and
   `LV_USE_TEXTAREA` to 1. Verify: `bun compile` succeeds, and the flash-usage line in
-  the build output still leaves headroom (note the delta in the commit message).
-- [ ] 3.2 Build the naming modal (design D12):
+  the build output still leaves headroom (note the delta in the commit message). _(sim/compile-verified; on-device check pending after merge)_ Decision: only `LV_USE_BUTTONMATRIX` is enabled; the keypad is a custom buttonmatrix + three buttons, so `LV_USE_KEYBOARD` and `LV_USE_TEXTAREA` stay 0 (no flash for editing features it does not use). Flash 2,639,669 B (65.0%), RAM 56,336 B (17.2%) with groups 3 built.
+- [x] 3.2 Build the naming modal (design D12):
   - a full-screen layout with a custom letters-only `USER_1` map, delete and OK keys;
   - a textarea with max length 8 and only A–Z, a–z and é è ê ë à ç ï ö ü (plus
     capitals) accepted;
@@ -100,13 +100,13 @@ week uses `-DLIFE_DEMO`.
   - an 8-letter name with three accents is accepted whole, which proves the limit
     counts characters, not bytes;
   - a 9th letter is refused, and OK on an empty field does nothing; and `logHeap` before open and after close match within a
-  few hundred bytes.
-- [ ] 3.3 Store the name as UTF-8 in `LifeRec.name[17]`, with byte-bounded copies.
+  few hundred bytes. _(sim/compile-verified; on-device check pending after merge)_ `src/ui/namepad.{h,cpp}` (AZERTY, accent pad that returns to the letters after one accent, delete with hold-to-repeat, OK); the name rules are pure in `core/life` (`nameAppend`/`nameFrom`/`nameBackspace`, native-tested with an 8-letter 3-accent name). Sim: `--namepad [TEXT] [--accents]`.
+- [x] 3.3 Store the name as UTF-8 in `LifeRec.name[17]`, with byte-bounded copies.
   Add the D15 keys (NL + EN) to the `ui-text` table, or to a local stand-in if it hasn't
   landed. Verify on the device: name the panda "Loïc", power-cycle, and the picker
   still reads "Loïc"; switching the language to English changes the title but not the
-  name.
-- [ ] 3.4 Open the keyboard after hatching, and at boot or at the end of
+  name. _(sim/compile-verified; on-device check pending after merge)_ `core/text` ids `NameTitle`/`NameOk`/`NameAbc` (NL + EN); the name is saved with `life::setName` (byte-bounded) via `save::writeLifeNow()`.
+- [x] 3.4 Open the keyboard after hatching, and at boot or at the end of
   `applySpeciesSwap` when the active animal has hatched but isn't named. At the end of
   `applySpeciesSwap`, an `Unstarted` animal becomes an `Egg` and the egg screen opens
   in its own look. An inactive egg keeps its warmth frozen. Verify on the device:
@@ -114,8 +114,8 @@ week uses `-DLIFE_DEMO`.
   - pulling power while naming and re-powering reopens it;
   - picking the duck for the first time swaps to the duck's egg, which hatches a baby
     duck, and the keyboard opens pre-filled with the duck's default name;
-  - a second pick of the named duck shows it at its own stage with no keyboard.
-- [ ] 3.5 In `pickerFill` in `src/main.cpp`:
+  - a second pick of the named duck shows it at its own stage with no keyboard. _(sim/compile-verified; on-device check pending after merge)_ `scheduleNaming` after hatch (2.3 s), at boot and after a swap; the pad is modal (same early return as the picker) and the party gate also needs a name.
+- [x] 3.5 In `pickerFill` in `src/main.cpp`:
   - hatched tiles show the icon and the saved name, or `displayName` if there is none;
   - `Unstarted` and `Egg` tiles show a small drawn egg in their `EggLook`;
   - species without a parts rig show a dimmed sleeping egg, and `onPickerTile`
@@ -127,7 +127,7 @@ week uses `-DLIFE_DEMO`.
   `g`) fits the slot. Unhatched animals show distinct eggs (the flamingo's is pink).
   With a parts rig flag forced off for one species, its tile is a sleeping egg that
   ignores taps.
-
+ _(sim/compile-verified; on-device check pending after merge)_ Tiles show the saved name or `displayName`; unhatched tiles draw `egg::drawIcon`; a species without `parts` shows a dimmed egg and `onPickerTile` ignores it. The top-bar name slot follows `refreshHudName()`; the age slot already landed in group 4. Sim: `--picker-names`.
 ## 4. Stages on real days
 
 - [x] 4.1 Make sure the rig module (`src/rig/`) has the proportions API

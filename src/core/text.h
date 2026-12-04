@@ -25,6 +25,8 @@ enum class TextId : uint16_t {
   BdayNamed, Bday, NewYear,
   // life stages (hatch-and-grow): the egg hint and the hatch banner
   EggHint, Hatched,
+  // the naming keyboard (hatch-and-grow group 3)
+  NameTitle, NameOk, NameAbc,
   // play-and-games (D10b): PlayCaught takes the count (%d), TrickFlip/TrickDance the pet's name (%s)
   PlayCatch, PlayMemory, PlayQuick, PlayCaught, PlayAllPairs, PlayNewBest, PlayTryAgain,
   PlayHihi, PlayScrub, PlaySqueaky, TrickFlip, TrickDance, PlaySleeping,

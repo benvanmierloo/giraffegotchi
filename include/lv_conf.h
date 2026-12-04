@@ -87,7 +87,7 @@
 #define LV_USE_ANIMIMG 0
 #define LV_USE_ARC 0
 #define LV_USE_ARCLABEL 0
-#define LV_USE_BUTTONMATRIX 0
+#define LV_USE_BUTTONMATRIX 1   // the naming keypad (src/ui/namepad.cpp); lv_keyboard + lv_textarea stay off
 #define LV_USE_CALENDAR 0
 #define LV_USE_CANVAS 1   // the QR code widget is built on the canvas
 #define LV_USE_CHART 0

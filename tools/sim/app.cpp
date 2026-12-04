@@ -17,6 +17,7 @@
 #include "core/text.h"
 #include "core/life.h"
 #include "ui/egg.h"
+#include "ui/namepad.h"
 #include "ui/gift.h"
 #include "species/egg_looks.h"
 // CMakeLists.txt defines SIM_HAVE_<SPECIES> for every src/art/<species>_parts.c
@@ -350,6 +351,45 @@ void showFaces() {
     lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -1);
   }
   printf("[sim] picker faces: %d tiles\n", SPECIES_COUNT);
+}
+
+void showPickerNames() {
+  const int32_t COLS = 4, TW = 72, TH = 80, GAP = 5, ICON = 64, EGGH = 54;
+  lv_obj_t* pk = rect(lv_layer_top(), 0, 0, SCR_W, SCR_H);
+  lv_obj_add_style(pk, &theme::pickerPanel, 0);
+  const int32_t rows = (SPECIES_COUNT + COLS - 1) / COLS;
+  const int32_t gx = (SCR_W - (COLS * TW + (COLS - 1) * GAP)) / 2;
+  const int32_t gy = (SCR_H - (rows * TH + (rows - 1) * GAP)) / 2;
+  for (int i = 0; i < SPECIES_COUNT; i++) {
+    const bool noRig = i == SPECIES_COUNT - 1 && SPECIES_COUNT > 3;
+    const bool hatched = i < 2 && !noRig;
+    lv_obj_t* t = rect(pk, gx + (i % COLS) * (TW + GAP), gy + (i / COLS) * (TH + GAP), TW, TH);
+    lv_obj_add_style(t, &theme::pickerTile, 0);
+    if (i == 0) {
+      lv_obj_set_style_border_width(t, 3, 0);
+      lv_obj_set_style_border_color(t, theme::col(theme::PINK_DEEP), 0);
+    }
+    lv_obj_t* f;
+    if (hatched) f = buildFaceIcon(t, SPECIES[i].parts, ICON);
+    else {
+      f = egg::drawIcon(t, &SPECIES[i].egg, EGGH);
+      if (noRig) lv_obj_set_style_opa(f, LV_OPA_40, 0);
+    }
+    if (f) lv_obj_align(f, LV_ALIGN_TOP_MID, 0, hatched ? 2 : 2 + (ICON - EGGH) / 2);
+    lv_obj_t* l = lv_label_create(t);
+    lv_obj_set_width(l, TW - 4);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_CLIP);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_text(l, i == 0 ? "Bao" : SPECIES[i].name);
+    lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -1);
+  }
+  printf("[sim] picker names: %d tiles\n", SPECIES_COUNT);
+}
+
+void showNamepad(const char* prefill, bool accents) {
+  namepad::open(prefill, nullptr);
+  namepad::showAccents(accents);
+  printf("[sim] namepad: '%s'%s\n", namepad::text(), accents ? " (accents)" : "");
 }
 
 void nextSpecies() {

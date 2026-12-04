@@ -53,6 +53,9 @@ extern lv_style_t statePill;     // cream pill, ink text: "see you after school!
 extern lv_style_t pickerPanel;   // cream panel
 extern lv_style_t pickerTile;    // pink tile, ink text
 extern lv_style_t pickerButton;  // pink back/more button
+extern lv_style_t keypadKey;     // naming keypad letter key (LV_PART_ITEMS): pink, ink text, font20
+extern lv_style_t keypadKeyPressed;   // ... pressed: pinkDeep, white text
+extern lv_style_t keypadOk;      // the OK button: mint-deep, white text
 
 void init();                     // once, before any control is built (setup())
 void setNight(bool night);       // recolour the night-variant styles (top bar) and restyle users

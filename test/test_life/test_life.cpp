@@ -127,6 +127,62 @@ void test_gifts_for_skipped_stages(void) {
   TEST_ASSERT_EQUAL_UINT8(0, wornGift(0));
 }
 
+void test_name_letters_utf8(void) {
+  char b[NAME_BYTES];
+  // typing "zoe-diaeresis" one key at a time normalises to "Zoë"
+  b[0] = 0;
+  TEST_ASSERT_TRUE(nameAppend(b, "z"));
+  TEST_ASSERT_TRUE(nameAppend(b, "O"));
+  TEST_ASSERT_TRUE(nameAppend(b, "\xC3\xAB"));
+  TEST_ASSERT_EQUAL_STRING("Zo\xC3\xAB", b);
+  TEST_ASSERT_EQUAL_INT(3, nameLetters(b));
+  nameBackspace(b);
+  TEST_ASSERT_EQUAL_STRING("Zo", b);
+  // 8 letters, 3 of them accented: accepted whole (16 bytes, so the limit counts letters, not bytes)
+  b[0] = 0;
+  const char* keys[] = {"l", "o", "\xC3\xAF", "c", "\xC3\xA9", "\xC3\xA8", "a", "n"};
+  for (const char* k : keys) TEST_ASSERT_TRUE(nameAppend(b, k));
+  TEST_ASSERT_EQUAL_INT(8, nameLetters(b));
+  TEST_ASSERT_EQUAL_STRING("Lo\xC3\xAF" "c\xC3\xA9\xC3\xA8" "an", b);
+  TEST_ASSERT_FALSE(nameAppend(b, "x"));              // a 9th letter is refused
+  TEST_ASSERT_EQUAL_INT(8, nameLetters(b));
+  // 8 two-byte letters fill NAME_BYTES exactly (16 + NUL)
+  b[0] = 0;
+  for (int i = 0; i < 8; i++) TEST_ASSERT_TRUE(nameAppend(b, "\xC3\xA7"));
+  TEST_ASSERT_EQUAL_INT(16, (int)strlen(b));
+  TEST_ASSERT_FALSE(nameAppend(b, "\xC3\xA7"));
+  // rejects: digits, punctuation, unlisted accents, multi-letter keys
+  b[0] = 0;
+  TEST_ASSERT_FALSE(nameAppend(b, "1"));
+  TEST_ASSERT_FALSE(nameAppend(b, " "));
+  TEST_ASSERT_FALSE(nameAppend(b, "\xC3\xB1"));      // n-tilde is not on the list
+  TEST_ASSERT_FALSE(nameAppend(b, "ab"));
+  TEST_ASSERT_EQUAL_STRING("", b);
+  nameBackspace(b);                                    // no-op when empty
+  TEST_ASSERT_EQUAL_STRING("", b);
+}
+
+void test_name_from_normalises_and_bounds(void) {
+  char b[NAME_BYTES];
+  nameFrom(b, "MOCHI");
+  TEST_ASSERT_EQUAL_STRING("Mochi", b);
+  nameFrom(b, "\xC3\xA9lo\xC3\xAFse");                // e-acute first: capital E-acute
+  TEST_ASSERT_EQUAL_STRING("\xC3\x89lo\xC3\xAFse", b);
+  nameFrom(b, "A1 b-c!");                              // non-letters skipped
+  TEST_ASSERT_EQUAL_STRING("Abc", b);
+  nameFrom(b, "abcdefghijkl");                         // cut at 8 letters
+  TEST_ASSERT_EQUAL_STRING("Abcdefgh", b);
+  nameFrom(b, nullptr);
+  TEST_ASSERT_EQUAL_STRING("", b);
+  nameFrom(b, "\xC3");                                // a truncated multibyte tail is dropped
+  TEST_ASSERT_EQUAL_STRING("", b);
+  LifeRec r;
+  clear(r, Kind::Hatched);
+  setName(r, "fran\xC3\xA7ois!");
+  TEST_ASSERT_EQUAL_STRING("Fran\xC3\xA7ois", r.name);
+  TEST_ASSERT_TRUE(named(r));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_stage_from_day);
@@ -137,5 +193,7 @@ int main(int, char**) {
   RUN_TEST(test_care_cap_and_rates);
   RUN_TEST(test_sanitize_cuts_broken_name);
   RUN_TEST(test_gifts_for_skipped_stages);
+  RUN_TEST(test_name_letters_utf8);
+  RUN_TEST(test_name_from_normalises_and_bounds);
   return UNITY_END();
 }

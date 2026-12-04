@@ -51,6 +51,12 @@ void playIdle(const char* name);
 void pickerRoundTrip();
 // The picker's tile grid with every species' face from its parts (--faces).
 void showFaces();
+// The same grid as the firmware's picker with names and eggs (hatch-and-grow 3.5): tile 0 is the
+// current animal (pink ring) hatched and named "Bao", tile 1 hatched with its default name, the
+// rest unhatched eggs in their own look, and the last tile a dimmed sleeping egg (no parts rig).
+void showPickerNames();
+// The naming keypad (hatch-and-grow 3.2), pre-filled; accents = the accent pad open.
+void showNamepad(const char* prefill, bool accents);
 // A species swap away and back: detach (a sprite species takes over and
 // scribbles the pose buffer), then attach the part set again.
 void swapRoundTrip();
