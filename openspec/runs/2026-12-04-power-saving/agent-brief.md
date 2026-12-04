@@ -30,10 +30,10 @@ dispatches agents one after another and reviews each result. Work autonomously; 
    `bun run serial:capture -- --seconds N --reset [--keys "t:c,..."] [--out file]` (time-bounded).
    NEVER run `bun monitor`. Leave the serial port free afterwards; no background wait loops.
    `bun flash` / `uploadfs` no longer exist.
-4. Debug builds: `PLATFORMIO_BUILD_FLAGS="-DDEBUG_KEYS -DNO_SLEEP" bun upload` (once `NO_SLEEP` exists).
+4. Debug builds: `PLATFORMIO_BUILD_FLAGS="-DDEBUG_KEYS -DPOWER_NO_SLEEP" bun upload` (`NO_SLEEP` clashes with an ESP-IDF enum).
 
 ## Power-specific hazards (read these)
-- **Serial input cannot wake light sleep.** Key-driven checks need `-DNO_SLEEP` (with `DEBUG_KEYS`).
+- **Serial input cannot wake light sleep.** Key-driven checks need `-DPOWER_NO_SLEEP` (with `DEBUG_KEYS`).
   To check the dark path itself, use timer wakes and schedule edges, and read the `[power]` lines.
 - **Shift the schedule with build flags, never with the portal.** NEVER join this Mac to the device's
   `ImagiGotchi-XXXX` access point or change this Mac's Wi-Fi (it kills the session). The schedule
