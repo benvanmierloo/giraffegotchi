@@ -1,4 +1,5 @@
 #include <unity.h>
+#include <string.h>
 #include "core/play.h"
 
 using namespace play;
@@ -67,6 +68,30 @@ void test_best_and_catch_zone(void) {
   TEST_ASSERT_TRUE(catchHit(30, 0, 384));               // scaled 1.5x
 }
 
+void test_catch_scoring_and_steering(void) {
+  TEST_ASSERT_EQUAL(1, catchScore(false));
+  TEST_ASSERT_EQUAL(2, catchScore(true));
+  for (uint32_t r = 0; r < 5000; r += 7) {
+    TEST_ASSERT_TRUE(catchSpawnDelay(r) >= 550 && catchSpawnDelay(r) <= 850);
+    TEST_ASSERT_TRUE(catchFallSpeed(r) >= 60 && catchFallSpeed(r) <= 110);
+  }
+  TEST_ASSERT_EQUAL(112, steerStep(100, 300, 30, 400));   // 12 px in 30 ms
+  TEST_ASSERT_EQUAL(103, steerStep(100, 103, 30, 400));   // never overshoots
+  TEST_ASSERT_EQUAL(88, steerStep(100, 0, 30, 400));
+  TEST_ASSERT_EQUAL(140, steerStep(100, 300, 5000, 400)); // dt capped at 100 ms
+}
+
+void test_shuffle_is_a_permutation(void) {
+  uint8_t a[12] = {0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5};
+  shuffle(a, 12, 12345);
+  int cnt[6] = {};
+  for (int i = 0; i < 12; i++) cnt[a[i]]++;
+  for (int i = 0; i < 6; i++) TEST_ASSERT_EQUAL(2, cnt[i]);
+  uint8_t b[12] = {0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5};
+  shuffle(b, 12, 999);
+  TEST_ASSERT_TRUE(memcmp(a, b, 12) != 0);                // different seeds, different boards
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_resting_finger_gives_no_beat);
@@ -76,5 +101,7 @@ int main(int, char**) {
   RUN_TEST(test_bridge_and_progress);
   RUN_TEST(test_tricks_by_points);
   RUN_TEST(test_best_and_catch_zone);
+  RUN_TEST(test_catch_scoring_and_steering);
+  RUN_TEST(test_shuffle_is_a_permutation);
   return UNITY_END();
 }

@@ -33,6 +33,8 @@
 #include "ui/bedtime.h"
 #include "ui/playmenu.h"
 #include "ui/gameshell.h"
+#include "ui/catchgame.h"
+#include "ui/memorygame.h"
 #include "ui/pethit.h"
 #include "core/play.h"
 #include "play/tuning.h"
@@ -143,11 +145,14 @@ static uint32_t s_modeIdleAt = 0;    // last touch in Bedtime / Menu / a game: t
 static bool     s_cdDown = false;       // a touch that started on the pet is down
 static bool     s_cdSession = false;    // a rub session is open (down, or lifted inside the bridge)
 static void onMenuChoice(playmenu::Choice c);
+static void gameStart(Mode m);
+static void gameFinish(Mode m);
 static void modeExit(Mode m) {   // hide the mode's objects, restore the scene (filled in by groups 3-7)
   if (m == Mode::Bath) { bath::stop(); actionbar::setLatched(ui::BTN_CLEAN, false); }
   if (m == Mode::Bedtime) { bedtime::close(); actionbar::setLatched(ui::BTN_CTX, false); }
   if (m == Mode::Menu) playmenu::close();
   if (m == Mode::Catch || m == Mode::Memory) {   // the game shell: bring the care controls and the scenery back (D5)
+    gameFinish(m);                               // stop the game, count the play, show the result
     gameshell::show(false);
     ui::setScenery(true);
     actionbar::setVisible(true);
@@ -173,7 +178,8 @@ static void modeEnter(Mode m) {  // show the mode's objects
     actionbar::setVisible(false);
     ui::setScenery(false);
     gameshell::show(true);
-    gameshell::setTitle(tr(m == Mode::Catch ? TextId::PlayCatch : TextId::PlayMemory));   // placeholder until groups 6-7
+    gameStart(m);
+    gameshell::raise();                          // the close control stays in front of the game's objects
   }
 }
 static void setMode(Mode m) {
@@ -737,12 +743,15 @@ static void openNaming() {
   logHeap("naming open");
 }
 
+static float s_bodyScale = 1.f;   // the pet's drawn size (life stage), for the catch zone (play D6)
+
 // The rig's proportions for the active animal's CELEBRATED stage (the party tweens to the
 // real stage later); an egg / unstarted animal is drawn at 1.0 (and hidden anyway).
 static void applyStageProfile(uint32_t now) {
   const life::LifeRec& r = activeLife();
   const life::StageProfile p = life::stageProfile(r.kind == (uint8_t)life::Kind::Hatched ? (life::Stage)r.celebrated
                                                                                         : life::Stage::Egg);
+  s_bodyScale = p.body;
   pet_view::setProportions(p.body, p.head, p.eyeBoost, 0, now);
   gift::wear(r.kind == (uint8_t)life::Kind::Hatched ? life::wornGift(r.gifts) : 0, now, false);
   updateAgeSlot();
@@ -792,6 +801,7 @@ static void tickParty(uint32_t now) {
   if (s_party.phase == 0 && t >= PARTY_TWEEN_AT) {
     s_party.phase = 1;
     const life::StageProfile p = life::stageProfile((life::Stage)s_party.target);
+    s_bodyScale = p.body;
     pet_view::setProportions(p.body, p.head, p.eyeBoost, PARTY_TWEEN_MS, now);
   }
   if (s_party.phase == 1 && t >= PARTY_GIFT_AT) {
@@ -1204,14 +1214,20 @@ static bool canTouchPet() {
   return pet.presence() == Presence::Home && !s_eggOn && !s_pickerOpen && s_mode == Mode::Normal && pet_view::visible();
 }
 
+// One play point for the active animal; tricks learned at 3 / 7 points are recorded (and saved at once).
+static play_save::Rec& addPlayPoint() {
+  play_save::Rec& r = play_save::rec(activeSpeciesIndex());
+  const int before = r.points;
+  r.points = play::addPoint(r.points);
+  const uint8_t fresh = play::newTricks(before, r.points);
+  play_save::markDirty();
+  if (fresh) { r.tricks |= fresh; play_save::writeNow(); }
+  return r;
+}
+
 static void creditCuddleSession() {
   if (s_cdBeats >= play_tune::CUDDLE_SESSION_BEATS) {
-    play_save::Rec& r = play_save::rec(activeSpeciesIndex());
-    const int before = r.points;
-    r.points = play::addPoint(r.points);
-    const uint8_t fresh = play::newTricks(before, r.points);
-    play_save::markDirty();
-    if (fresh) { r.tricks |= fresh; play_save::writeNow(); }   // the performance itself is group 8
+    const play_save::Rec& r = addPlayPoint();   // the performance of a newly learned trick is group 8
     Serial.printf("[play] %s cuddle x%d -> pts=%u tricks=%u\n", activeSpecies().name, s_cdBeats, (unsigned)r.points, (unsigned)r.tricks);
   }
   s_cdSession = false;
@@ -1289,6 +1305,76 @@ static void onMenuChoice(playmenu::Choice c) {
   setMode(c == Choice::Catch ? Mode::Catch : Mode::Memory);
 }
 static void onGameClose() { setMode(Mode::Normal); }
+
+// --- the two games (play-and-games groups 6-7) ---
+static void petFeetHook(bool on, int x, int y) { pet_view::setFeetOverride(on, x, y); }
+static bool petMouthHook(int& mx, int& my, int& hw) {
+  if (!pet_view::visible()) return false;
+  const SpeciesAnchors a = pet_view::anchors();
+  int hx, hy, half;
+  mx = a.mouthX; my = a.mouthY;
+  hw = petHeadAnchor(hx, hy, half) ? half : 36;
+  return true;
+}
+static void petMouthOpenHook() { pet_view::mouthCue(pet_view::Mouth::Open); }
+
+static void gameStart(Mode m) {
+  const uint32_t now = millis();
+  logHeap(m == Mode::Catch ? "catch start" : "memory start");
+  if (m == Mode::Catch) {
+    int fw = 0, fh = 0;
+    const lv_image_dsc_t* food = anim::foodImage(&fw, &fh);
+    if (!food) Serial.printf("[play] %s has no food art: catch drops stars only\n", activeSpecies().name);
+    static const catch_game::PetHooks hooks = {petFeetHook, petMouthHook, petMouthOpenHook};
+    catch_game::start(now, hooks, food, fw, fh, (int)(s_bodyScale * 256.f + 0.5f), esp_random());
+  } else {
+    const PartSet* sets[8];
+    int n = 0;
+    for (int i = 0; i < speciesCount() && n < 8; i++)
+      if (speciesAt(i).parts) sets[n++] = speciesAt(i).parts;
+    memory_game::start(lv_screen_active(), sets, n, now, esp_random());
+    draw::show(ui::sceneRoot(), false);   // the board covers the scene: skip drawing it (restored in gameFinish)
+  }
+}
+
+static void gameFinish(Mode m) {
+  const uint32_t now = millis();
+  int n;
+  bool full = false;
+  if (m == Mode::Catch) { n = catch_game::count(); catch_game::stop(); }
+  else {
+    n = memory_game::pairsFound();
+    full = memory_game::complete();
+    memory_game::stop();
+    draw::show(ui::sceneRoot(), true);
+    ui::repaint();
+  }
+  logHeap(m == Mode::Catch ? "catch end" : "memory end");
+  if (n <= 0) {                                   // nothing caught / found: no play, no failure
+    Serial.printf("[play] %s: nothing -> no play\n", m == Mode::Catch ? "catch" : "memory");
+    fx::say(&icon_ball, tr(TextId::PlayTryAgain));
+    return;
+  }
+  pet.play();                                     // Fun up, weight burn (care rules)
+  s_happyUntil = now + 1500;
+  play_save::Rec& r = addPlayPoint();
+  char b[48];
+  if (m == Mode::Catch) {
+    const bool best = play::updateBest(r.bestCatch, n);
+    if (best) play_save::writeNow();
+    snprintf(b, sizeof(b), tr(TextId::PlayCaught), n);
+    if (best) {
+      const size_t l = strlen(b);
+      snprintf(b + l, sizeof(b) - l, " %s", tr(TextId::PlayNewBest));
+    }
+    fx::banner(b, fx::Burst::Stars);
+    Serial.printf("[play] catch %d%s -> pts=%u best=%u\n", n, best ? " (new best)" : "", (unsigned)r.points, (unsigned)r.bestCatch);
+  } else {
+    if (full) fx::banner(tr(TextId::PlayAllPairs), fx::Burst::Hearts);
+    else { const SpeciesAnchors a = pet_view::anchors(); fx::burst(fx::Particle::Heart, a.mouthX, a.mouthY - 6, 2, 30); }
+    Serial.printf("[play] memory %d pair(s)%s -> pts=%u\n", n, full ? " (all)" : "", (unsigned)r.points);
+  }
+}
 
 // The bedtime lamp: lays the blanket if needed (bedtime did), tucks the pet in, lights out after the tap lifts.
 static void onLamp() {
@@ -1476,6 +1562,7 @@ void setup() {
   actionbar::build(scr, ACTIONS, sizeof(ACTIONS) / sizeof(ACTIONS[0]), onButton);
   bath::build(scr);                    // sponge + progress bar + bubbles (hidden): over the controls, under the egg screen
   bedtime::build(scr, onLamp);         // blanket + lamp (hidden): beside the bath objects
+  catch_game::build(scr);              // the five falling items (hidden): under the game close control
   gameshell::build(scr, onGameClose);  // the game close control + placeholder title (hidden)
   egg::build(scr);                     // egg screen overlay (hidden): over the controls, under the banner
   lv_obj_add_event_cb(egg::overlay(), onEggPress, LV_EVENT_PRESSED, nullptr);
@@ -1869,6 +1956,10 @@ void loop() {
     }
   }
   bedtime::showSleeping(home && pet.tucked() && pet.nightSleeping(), petBox());   // the blanket stays on a tucked-in sleeper
+
+  // The games run on their own tick (the care clock is frozen): they end on their own when the round is over.
+  if (s_mode == Mode::Catch && catch_game::tick(now, s_touchDown, s_tx, s_ty)) setMode(Mode::Normal);
+  if (s_mode == Mode::Memory && memory_game::tick(now)) setMode(Mode::Normal);
 
   cuddleTick(now);
 
