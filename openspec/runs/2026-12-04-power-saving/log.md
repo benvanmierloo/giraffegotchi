@@ -55,6 +55,7 @@ listed under "Morning checks".
 
 ## Morning checks (need eyes, fingers or the USB power meter)
 - [5.2] With the schedule shifted (`-DSCHEDULE_FROM_BUILD` + `-DCARE_*`), look at each self-lit screen: bedtime shows the sleepy pet with BED offered, the wake time shows it awake, school end shows it home. Nothing lights at school start.
+- [5.1] Not executed yet (serial checks, no finger needed): a baby's stage nap starting and ending while dark (`[life] nap start (…, dark)` / `nap over (done, dark)`; needs `LIFE_DEMO` or a ~90 min capture), a `-DDEBUG_OFFLINE` dark board napping at the offline-nap timer (`[power] timer …(offline nap)`, `[care] … offline nap`), a lighting edge landing while dimmed (it relights), and bedtime with the pet already tucked in (`edge bedtime (dark)`).
 - [5.3] Dark for 30 min in the daytime, then a real tap: the needs dropped like an awake pet (about 1 point per 3.2 min for a baby), with no "I napped" bubble.
 - [3.1] Bath or a memory game held 5 min with no touch never dims; a real finger touch on a dozing/dimmed screen acts (FEED feeds, dimmed PLAY plays, cuddle wakes).
 - [3.2] The Z's and nightcap/mask look right on the real panel; no doze on the egg screen or away.
