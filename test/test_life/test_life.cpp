@@ -115,6 +115,18 @@ void test_sanitize_cuts_broken_name(void) {
   TEST_ASSERT_EQUAL_STRING("Lo\xC3\xAF" "c", r.name);
 }
 
+void test_gifts_for_skipped_stages(void) {
+  TEST_ASSERT_EQUAL_UINT8(GIFT_BOW, giftsEarned((uint8_t)Stage::Baby, (uint8_t)Stage::Kid, 0));
+  // teen -> grown with a sporty style: only the sweatband is new
+  TEST_ASSERT_EQUAL_UINT8(GIFT_SWEATBAND, giftsEarned((uint8_t)Stage::Teen, (uint8_t)Stage::Grown, (uint8_t)Style::Sporty));
+  // baby -> teen in one go (a skip): bow and star clip, both bits
+  TEST_ASSERT_EQUAL_UINT8(GIFT_BOW | GIFT_STAR, giftsEarned((uint8_t)Stage::Baby, (uint8_t)Stage::Teen, 0));
+  TEST_ASSERT_EQUAL_UINT8(0, giftsEarned((uint8_t)Stage::Kid, (uint8_t)Stage::Kid, 0));
+  TEST_ASSERT_EQUAL_UINT8(GIFT_STAR, wornGift(GIFT_BOW | GIFT_STAR));
+  TEST_ASSERT_EQUAL_UINT8(GIFT_TIARA, wornGift(GIFT_BOW | GIFT_STAR | GIFT_TIARA));
+  TEST_ASSERT_EQUAL_UINT8(0, wornGift(0));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_stage_from_day);
@@ -124,5 +136,6 @@ int main(int, char**) {
   RUN_TEST(test_style_tie_order_and_all_zero);
   RUN_TEST(test_care_cap_and_rates);
   RUN_TEST(test_sanitize_cuts_broken_name);
+  RUN_TEST(test_gifts_for_skipped_stages);
   return UNITY_END();
 }

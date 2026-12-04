@@ -199,6 +199,22 @@ bool schoolExempt(const LifeRec& r, uint32_t day) {
   return r.stage == (uint8_t)Stage::Baby && day <= 1;
 }
 
+uint8_t giftsEarned(uint8_t celebrated, uint8_t stage, uint8_t style) {
+  uint8_t g = 0;
+  for (uint8_t s = celebrated + 1; s <= stage; s++) {
+    if (s == (uint8_t)Stage::Kid) g |= GIFT_BOW;
+    else if (s == (uint8_t)Stage::Teen) g |= GIFT_STAR;
+    else if (s == (uint8_t)Stage::Grown) g |= styleGift((Style)style);
+  }
+  return g;
+}
+
+uint8_t wornGift(uint8_t gifts) {
+  for (uint8_t b = GIFT_CHEF; b; b >>= 1)
+    if (gifts & b) return b;
+  return 0;
+}
+
 StageProfile stageProfile(Stage s) {
   switch (s) {
     case Stage::Baby: return {0.45f, 0.62f, 1.15f};

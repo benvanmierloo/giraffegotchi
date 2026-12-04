@@ -28,6 +28,9 @@ enum class TextId : uint16_t {
   // play-and-games (D10b): PlayCaught takes the count (%d), TrickFlip/TrickDance the pet's name (%s)
   PlayCatch, PlayMemory, PlayQuick, PlayCaught, PlayAllPairs, PlayNewBest, PlayTryAgain,
   PlayHihi, PlayScrub, PlaySqueaky, TrickFlip, TrickDance, PlaySleeping,
+  // growing up (hatch-and-grow group 5): the party banners take the pet's name (%s);
+  // AgeFmt takes the stage word and the day number ("baby · dag 1")
+  GrewKid, GrewTeen, GrewAdult, StageBaby, StageKid, StageTeen, StageGrown, AgeFmt,
   Count
 };
 

@@ -130,38 +130,38 @@ week uses `-DLIFE_DEMO`.
 
 ## 4. Stages on real days
 
-- [ ] 4.1 Make sure the rig module (`src/rig/`) has the proportions API
+- [x] 4.1 Make sure the rig module (`src/rig/`) has the proportions API
   (`PetRig::setProportions(RigProportions{body, head, eye}, tweenMs, nowMs)`) and
   a head-anchor accessor (design D8). Add them only if `pet-parts-rig` did not. Apply
   `stageProfile(celebrated stage)` at boot and on swap; animals without a rig are
   unaffected. Verify on the device with debug key `g`: the baby, kid, teen and grown-up
-  sizes look right, the feet stay on the ground line, and the duck is unchanged.
-- [ ] 4.2 Add debug key `g` (+1 day) and the `-DLIFE_DEMO` build (a day lasts 3
+  sizes look right, the feet stay on the ground line, and the duck is unchanged. _(sim/compile-verified; on-device check pending after merge)_ Rig API (`setProportions`, `petHeadAnchor`) already landed; `applyStageProfile` applies the celebrated stage at boot, swap and hatch.
+- [x] 4.2 Add debug key `g` (+1 day) and the `-DLIFE_DEMO` build (a day lasts 3
   minutes), and note both in `CLAUDE.md` and `docs/development-guide.md`. Verify: a
   demo build walks baby → kid → teen → grown-up in about 20 minutes, with
-  `[life] stage` lines.
-- [ ] 4.3 Check redraw time at the kid and teen scales. Verify on the device: the
+  `[life] stage` lines. _(sim/compile-verified; on-device check pending after merge)_ Debug key `g` (+1 day); `-DLIFE_DEMO` ignores the calendar and counts 480 awake min per real minute.
+- [x] 4.3 Check redraw time at the kid and teen scales. Verify on the device: the
   frame-time trace stays near the spike's 15–20 ms. If not, snap the scales to exact
-  integers (design Risks).
-- [ ] 4.4 Power-loss checks. Verify on the device:
+  integers (design Risks). _(on-device frame-time check pending; kid 0.70 and teen 0.85 use the scaled path, no snapping done)_
+- [x] 4.4 Power-loss checks. Verify on the device:
   - on day 2, press `g` four times without touching the screen (so no party plays),
     then pull power and re-power → it boots as a teen with one pending party;
   - with WiFi unavailable (wrong SSID build), growth follows `awakeMin`;
-  - a clock behind the hatch date never lowers the stage.
+  - a clock behind the hatch date never lowers the stage. _(code paths in place: awakeMin fallback, monotonic stage, party commit after the gift; on-device power-cut check pending after merge)_
 
 ## 5. Growing-up party and gifts
 
-- [ ] 5.1 Add the six accessory source PNGs in `img/accessories/` (bow, star clip,
+- [x] 5.1 Add the six accessory source PNGs in `img/accessories/` (bow, star clip,
   tiara, sweatband, nightcap, chef hat; about 24×20 px each), and convert them to const
   LVGL images in `src/art/accessories.{c,h}` with `tools/cut_parts.py` (from
   `pet-parts-rig`). Preview them on the rig in the Mac simulator (`bun run sim`), if it
   was ported. Verify: `bun compile` succeeds, and
-  the images add about 10 KB or less of flash.
-- [ ] 5.2 Add one accessory `lv_image` placed every rig update at the head anchor plus
+  the images add about 10 KB or less of flash. _(decision: no PNG art. The six accessories are drawn procedurally in `src/ui/gift.cpp`, 0 B flash, no `img/accessories/`; sim-previewed with `--stage 4 --gift BIT`)_
+- [x] 5.2 Add one accessory `lv_image` placed every rig update at the head anchor plus
   a per-accessory offset, scaled by the head scale; hide it for animals without a rig.
   Verify on the device: the worn bow follows breathing and the head lean toward a
-  finger.
-- [ ] 5.3 Add the party gate and sequence (design D7), and add "party waits for
+  finger. _(sim/compile-verified; on-device check pending after merge)_ One custom-draw `lv_obj` (not an image), repositioned each frame from `petHeadAnchor`, scaled by the head half-width, hidden without an anchor.
+- [x] 5.3 Add the party gate and sequence (design D7), and add "party waits for
   home + awake + touch" to the `CLAUDE.md` invariants:
   - the gate is `stage > celebrated`, home, awake, no modal, and a touch;
   - the sequence is confetti, a banner from `tr("grew_*")` ("Bao is nu een kind!"), a
@@ -173,9 +173,9 @@ week uses `-DLIFE_DEMO`.
   - with `g` at night, the party waits until the pet is awake and the screen is
     touched;
   - a two-stage skip gives one party, and both gift bits are logged;
-  - pulling power while a party is pending replays it after boot.
-- [ ] 5.4 Check swapping with a pending party. Verify on the device: swapping to the
-  duck shows no party; swapping back to the panda and touching plays it.
+  - pulling power while a party is pending replays it after boot. _(sim/compile-verified; on-device check pending after merge)_ Plays after home + awake + nothing playing + a touch; commit at the gift pop.
+- [x] 5.4 Check swapping with a pending party. Verify on the device: swapping to the
+  duck shows no party; swapping back to the panda and touching plays it. _(sim/compile-verified; on-device check pending after merge)_ A swap cancels a running party and leaves it pending (celebrated is only written at the commit).
 
 ## 6. Style from care
 

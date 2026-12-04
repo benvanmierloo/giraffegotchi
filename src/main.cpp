@@ -27,6 +27,7 @@
 #include "ui/fx.h"
 #include "ui/decor.h"
 #include "ui/egg.h"
+#include "ui/gift.h"
 #include <esp_random.h>
 
 // Developer seed values, injected from .env by tools/load_env.py (SEED_*; none in env:gift)
@@ -207,6 +208,8 @@ static const int DBG_DATES[][2] = {{1, 10}, {2, 5}, {4, 10}, {7, 4}, {10, 30}, {
 
 // Feed the wall-clock school window to the pet (D5). Without a known clock there
 // is no school (D7). DEBUG_KEYS overrides win either way.
+static int64_t lifeUtc();   // life clock (UTC 0 = unknown; LIFE_DEMO ignores the calendar), defined with lifeRefreshAll
+static int lifeTz();
 static void feedSchool(bool synced, uint32_t ymd, int wday, int nowMin) {
   bool school = synced && care::inSchool(s_schedule, ymd, wday, nowMin);
 #ifdef DEBUG_KEYS
@@ -215,7 +218,7 @@ static void feedSchool(bool synced, uint32_t ymd, int wday, int nowMin) {
   // Hatch day is a home day (hatch-and-grow D11b): no school for an egg, while naming is
   // pending, or for a baby on day 1 (applied after the debug override: an egg is never hidden).
   const life::LifeRec& lr = save::lifeRec(activeSpeciesIndex());
-  if (school && life::schoolExempt(lr, life::currentDay(lr, synced ? (int64_t)time(nullptr) : 0, synced ? tzOffsetMinutes() : 0)))
+  if (school && life::schoolExempt(lr, life::currentDay(lr, lifeUtc(), lifeTz())))
     school = false;
   pet.setSchool(school);
 }
@@ -342,9 +345,20 @@ static void runCatchUp(int64_t lastSeenUtc, const char* tag) {
 // Life (hatch-and-grow D3/D5): recompute every hatched animal's stage from the clock
 // (UTC epoch 0 = clock unknown -> the powered-on-minutes fallback). Raising a stage
 // leaves a party pending (stage > celebrated); stages never go backwards.
+// LIFE_DEMO (4.2): a day lasts 3 minutes. The calendar is ignored (UTC 0 = clock unknown), so
+// the powered-on-minutes fallback runs the days; each real minute counts as 480 awake minutes.
+#ifdef LIFE_DEMO
+static const int LIFE_DEMO_MIN_PER_MIN = 1440 / 3;
+static int64_t lifeUtc() { return 0; }
+#else
+static int64_t lifeUtc() { return s_timeSynced ? (int64_t)time(nullptr) : 0; }
+#endif
+static int lifeTz() { return lifeUtc() ? tzOffsetMinutes() : 0; }
+static void updateAgeSlot();   // the top bar's age text (group 5)
+
 static void lifeRefreshAll(const char* tag) {
-  const int64_t nowUtc = s_timeSynced ? (int64_t)time(nullptr) : 0;
-  const int tz = s_timeSynced ? tzOffsetMinutes() : 0;
+  const int64_t nowUtc = lifeUtc();
+  const int tz = lifeTz();
   for (int i = 0; i < speciesCount(); i++) {
     life::LifeRec& r = save::lifeRec(i);
     if (r.kind != (uint8_t)life::Kind::Hatched) continue;
@@ -362,9 +376,17 @@ static void lifeRefreshAll(const char* tag) {
 static void lifeMinuteTick() {
   for (int i = 0; i < speciesCount(); i++) {
     life::LifeRec& r = save::lifeRec(i);
-    if (r.kind == (uint8_t)life::Kind::Hatched) { life::tickAwake(r); save::markLifeDirty(); }
+    if (r.kind == (uint8_t)life::Kind::Hatched) {
+#ifdef LIFE_DEMO
+      for (int k = 0; k < LIFE_DEMO_MIN_PER_MIN; k++) life::tickAwake(r);
+#else
+      life::tickAwake(r);
+#endif
+      save::markLifeDirty();
+    }
   }
   lifeRefreshAll("minute");
+  updateAgeSlot();
 }
 
 static void startEat(uint32_t now, int kind) {
@@ -625,6 +647,68 @@ static void applyStageProfile(uint32_t now) {
   const life::StageProfile p = life::stageProfile(r.kind == (uint8_t)life::Kind::Hatched ? (life::Stage)r.celebrated
                                                                                         : life::Stage::Egg);
   pet_view::setProportions(p.body, p.head, p.eyeBoost, 0, now);
+  gift::wear(r.kind == (uint8_t)life::Kind::Hatched ? life::wornGift(r.gifts) : 0, now, false);
+  updateAgeSlot();
+}
+
+// The top bar's age slot: "<stage> - dag N" for a hatched animal (the stage she can SEE, i.e.
+// the celebrated one), empty for an egg. The name slot is group 3's.
+static void updateAgeSlot() {
+  const life::LifeRec& r = activeLife();
+  if (r.kind != (uint8_t)life::Kind::Hatched) { hud::setAge(""); return; }
+  static const TextId STAGE[] = {TextId::StageBaby, TextId::StageBaby, TextId::StageKid, TextId::StageTeen, TextId::StageGrown};
+  char buf[40];
+  snprintf(buf, sizeof(buf), tr(TextId::AgeFmt), tr(STAGE[r.celebrated > 4 ? 4 : r.celebrated]),
+           (unsigned long)life::currentDay(r, lifeUtc(), lifeTz()));
+  hud::setAge(buf);
+}
+
+// --- the growing-up party (hatch-and-grow D7) ---
+// Gate: stage > celebrated, home, awake, nothing else going on, and a touch. Until it plays the
+// rig stays at the celebrated stage's size (needs already follow the real stage). Sequence from
+// the loop clock: confetti + banner, then the 600 ms size tween, then the gift pops on and the
+// record is committed (celebrated = stage, gift bits for every skipped stage, saved). A power cut
+// before the commit replays the whole party after boot.
+struct Party { bool active = false; uint32_t t0 = 0; uint8_t phase = 0; uint8_t target = 0; };
+static Party s_party;
+static const uint32_t PARTY_TWEEN_AT = 500, PARTY_TWEEN_MS = 600, PARTY_GIFT_AT = 1200;
+static bool headForFx(int& x, int& y, int& halfW);
+
+static void startParty(uint32_t now) {
+  life::LifeRec& r = activeLife();
+  s_party = {true, now, 0, r.stage};
+  static const TextId GREW[] = {TextId::GrewKid, TextId::GrewKid, TextId::GrewKid, TextId::GrewTeen, TextId::GrewAdult};
+  char buf[48];
+  snprintf(buf, sizeof(buf), tr(GREW[r.stage > 4 ? 4 : r.stage]), life::named(r) ? r.name : activeSpecies().displayName);
+  int hx = 160, hy = 90, hw = 0;
+  headForFx(hx, hy, hw);
+  fx::burst(fx::Particle::Star, hx, hy, 6, 50);
+  fx::burst(fx::Particle::Spark, hx, hy, 6, 60);
+  fx::burst(fx::Particle::Heart, hx, hy + 20, 4, 50);
+  fx::banner(buf, fx::Burst::Stars);
+  Serial.printf("[life] party start: %s stage %u -> %u\n", activeSpecies().name, r.celebrated, r.stage);
+}
+
+static void tickParty(uint32_t now) {
+  const uint32_t t = now - s_party.t0;
+  life::LifeRec& r = activeLife();
+  if (s_party.phase == 0 && t >= PARTY_TWEEN_AT) {
+    s_party.phase = 1;
+    const life::StageProfile p = life::stageProfile((life::Stage)s_party.target);
+    pet_view::setProportions(p.body, p.head, p.eyeBoost, PARTY_TWEEN_MS, now);
+  }
+  if (s_party.phase == 1 && t >= PARTY_GIFT_AT) {
+    const uint8_t earned = life::giftsEarned(r.celebrated, s_party.target, r.style);
+    r.gifts |= earned;
+    r.celebrated = s_party.target;
+    s_party.active = false;
+    gift::wear(life::wornGift(r.gifts), now, true);
+    updateAgeSlot();
+    save::markLifeDirty();
+    save::writeLifeNow();
+    Serial.printf("[life] party done: %s celebrated %u, gifts 0x%02X (+0x%02X)\n", activeSpecies().name, r.celebrated,
+                  r.gifts, earned);
+  }
 }
 
 static void onEggPress(lv_event_t*) {
@@ -641,6 +725,8 @@ static void enterEggScreen(uint32_t now) {
   s_eggSavedW = r.warmth;
   eat.active = play_.active = cln.active = slp.active = dream.active = false;
   fx::clear();
+  gift::wear(0, now, false);
+  updateAgeSlot();
   pet_view::setVisible(false);
   actionbar::setVisible(false);
   hud::setVisible(false);
@@ -677,8 +763,7 @@ static void syncEggScreen(uint32_t now) {
 // and the record becomes a Hatched baby on day 1 (naming comes next, group 3).
 static void hatchNow(uint32_t now) {
   life::LifeRec& r = activeLife();
-  const int64_t utc = s_timeSynced ? (int64_t)time(nullptr) : 0;
-  life::hatch(r, utc);
+  life::hatch(r, lifeUtc());
   pet.load(100, 100, 100, 100, 0);                 // a fresh baby: full needs, no poop
   leaveEggScreen();
   s_wasHome = pet.presence() == Presence::Home;
@@ -732,7 +817,8 @@ static void applySpeciesSwap(int idx) {
 
   setMode(Mode::Normal);                // a swap always leaves any mode first (D2)
 
-  // 1. cancel every in-flight animation + reset pose ownership
+  // 1. cancel every in-flight animation + reset pose ownership (a pending party stays pending)
+  s_party.active = false;
   eat.active = play_.active = cln.active = slp.active = dream.active = false;
   play_.nbx = play_.nby = -999;
   s_kickPose = -1;
@@ -1158,6 +1244,8 @@ void setup() {
   draw::show(s_kite, false);
   fx::seed(esp_random());
   fx::setHeadAnchor(headForFx);
+  gift::setHeadAnchor(petHeadAnchor);
+  gift::build(ui::sceneRoot());        // the worn gift: in front of the pet, behind the particles
   fx::build(ui::sceneRoot());          // particle pool + speech bubble, in front of the pet
   logHeap("foreground objects");
   ui::buildControls(scr);
@@ -1325,7 +1413,18 @@ void loop() {
         Serial.printf("[rig] debug away %s (visible=%d)\n", s_dbgAway ? "on" : "off", pet_view::visible());
       }
       else if (c == 'z') { dream.next = now; }
-      else if (c == 'g') pet_view::toggleBaby(now);        // dev preset: baby <-> grown-up proportions
+      else if (c == 'g') {                                 // +1 life day (works with and without a clock)
+        life::LifeRec& r = activeLife();
+        if (r.kind == (uint8_t)life::Kind::Hatched) {
+          r.awakeMin = r.awakeMin > 0xFFFF - 1440 ? 0xFFFF : (uint16_t)(r.awakeMin + 1440);
+          if (r.hatchEpoch > 86400) r.hatchEpoch -= 86400;
+          save::markLifeDirty();
+          lifeRefreshAll("g");
+          updateAgeSlot();
+          Serial.printf("[life] DEBUG: +1 day -> day %lu stage %u celebrated %u\n",
+                        (unsigned long)life::currentDay(r, lifeUtc(), lifeTz()), r.stage, r.celebrated);
+        }
+      }
       else if (c == 'w') pet_view::sweep(now, 10000);      // synthetic finger for 10 s (frame-time runs)
       else if (c == 'o') { pet.load(pet.hunger(), pet.thirst(), pet.fun(), pet.hygiene(), Pet::MAX_POOP); }
     }
@@ -1506,6 +1605,14 @@ void loop() {
 
   applyContext();
 
+  // The growing-up party: waits for home + awake + nothing playing + a touch (D7).
+  if (s_party.active) {
+    tickParty(now);
+  } else if (home && s_touchDown && life::partyPending(activeLife()) && !slp.active && !pet.napping() &&
+             !pet.nightSleeping() && !eat.active && !play_.active && !cln.active && pet_view::visible()) {
+    startParty(now);
+  }
+
   // Need request: when a need is low the pet asks for it with a picture bubble
   // (design D8). Awake and at home, nothing else happening, at most once per 20 s.
   static uint32_t s_nextAsk = 5000;
@@ -1546,6 +1653,7 @@ void loop() {
   save::tick(now, pet);   // persist on change, throttled (≤ once / 5 s)
 
   pet_view::tick(now, s_touchDown, s_tx, s_ty);   // rig: breathe, blink, eyes follow the finger
+  gift::tick(now);                // the worn accessory follows the head (after the rig moved it)
 #ifdef DEBUG_KEYS
   pet_view::debugStats(now);
 #endif
