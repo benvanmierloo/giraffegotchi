@@ -46,14 +46,14 @@ static const Firefly MRS_FF[] = {
   {18,150}, {38,140}, {64,128}, {80,148}, {248,138}, {280,150}, {298,144}, {310,132},
 };
 static const Biome MARSH = {
-  { /* NIGHT     */ {0x08A3, 0x0881},   // dark slate-blue haze, murky water
-    /* DAWN      */ {0x3A08, 0x2184},   // muted grey-violet, swamp green
-    /* SUNRISE   */ {0xE50F, 0x3A86},   // hazy warm glow over reedy green
-    /* MORNING   */ {0xBE76, 0x42E7},   // pale misty green-grey, reed green
-    /* DAY       */ {0x8D74, 0x5348},   // soft grey-teal marsh haze, olive water
-    /* AFTERNOON */ {0xCE52, 0x4AE7},   // warm hazy sky, olive water
-    /* SUNSET    */ {0xD40B, 0x3226},   // muddy orange, dark swamp
-    /* DUSK      */ {0x422A, 0x1943} }, // blue-grey, deep murk
+  { /* NIGHT     */ {0x08C5, 0x0882},   // dark slate-blue haze, murky water
+    /* DAWN      */ {0x31C8, 0x1964},   // muted grey-violet, swamp green
+    /* SUNRISE   */ {0xEDB2, 0x4AE8},   // hazy warm glow over reedy green
+    /* MORNING   */ {0xCEF9, 0x5B8A},   // pale misty green-grey, reed green
+    /* DAY       */ {0xAE38, 0x63CB},   // soft grey-teal marsh haze, olive water
+    /* AFTERNOON */ {0xDED6, 0x638A},   // warm hazy sky, olive water
+    /* SUNSET    */ {0xDCAE, 0x2A06},   // muddy orange, dark swamp
+    /* DUSK      */ {0x31C9, 0x1123} }, // blue-grey, deep murk
   MRS_REEDS, 16,
   MRS_STARS, 5,
   nullptr,   0, nullptr,   // no trees in the marsh (opt out of the tree hook)
@@ -64,7 +64,7 @@ extern const Species DUCK = {   // `extern` for external linkage (const is inter
   "duck",
   "waddles",
   /* geom    */ { 150, 160, 85, 34, 165 },   // same footprint as the giraffe (head at top)
-  /* anchors */ { 155, 101, 52, 202, 86, 216, 42, 230, 42 },  // copied from flamingo; refine on device
+  /* anchors */ { 155, 101, 52, 202, 86, 216, 42, 230, 63 },  // copied from flamingo; refine on device
   /* caps    */ CAP_KICK,                     // ball kick; no kite art -> no CAP_KITE
   /* anims   */ &DK_ANIMS,
   /* biome   */ &MARSH,

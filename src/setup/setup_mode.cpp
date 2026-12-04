@@ -154,7 +154,7 @@ void startServer() {
 }
 
 // --- screens ---
-lv_obj_t* label(lv_obj_t* parent, const char* text, const lv_font_t* font = &lv_font_montserrat_14,
+lv_obj_t* label(lv_obj_t* parent, const char* text, const lv_font_t* font = &fredoka_14,
                 uint16_t color = 0xFFFF) {
   lv_obj_t* l = lv_label_create(parent);
   lv_label_set_text(l, text);
@@ -186,7 +186,7 @@ lv_obj_t* newScreen(Screen s) {
   s_root = draw::obj(lv_screen_active(), 0, 0, SCR_W, SCR_H);
   lv_obj_set_style_bg_opa(s_root, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(s_root, draw::col(BG), 0);
-  lv_obj_t* t = label(s_root, "ImagiGotchi", &lv_font_montserrat_14, ACCENT);
+  lv_obj_t* t = label(s_root, "ImagiGotchi", &fredoka_14, ACCENT);
   lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 8);
   s_screen = s;
   return s_root;
@@ -243,7 +243,7 @@ lv_obj_t* column(lv_obj_t* parent) {
   return c;
 }
 
-lv_obj_t* wrapped(lv_obj_t* parent, const char* text, const lv_font_t* font = &lv_font_montserrat_12,
+lv_obj_t* wrapped(lv_obj_t* parent, const char* text, const lv_font_t* font = &fredoka_12,
                   uint16_t color = 0xFFFF) {
   lv_obj_t* l = label(parent, text, font, color);
   lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
@@ -291,9 +291,9 @@ void buildJoinScreen() {
   lv_obj_t* c = column(r);
   wrapped(c, tr(TextId::SetupJoin1));
   wrapped(c, tr(TextId::SetupJoin2));
-  wrapped(c, s_apName, &lv_font_montserrat_14, ACCENT);
+  wrapped(c, s_apName, &fredoka_14, ACCENT);
   wrapped(c, tr(TextId::SetupPassword));
-  wrapped(c, s_apPass, &lv_font_montserrat_14, ACCENT);
+  wrapped(c, s_apPass, &fredoka_14, ACCENT);
   wrapped(c, tr(TextId::SetupJoin3));
   cornerButton(r);
   Serial.println("[setup] screen: join");
@@ -304,8 +304,8 @@ void buildOpenPageScreen() {
   lv_obj_t* r = newScreen(Screen::OpenPage);
   qr(r, PAGE_URL);
   lv_obj_t* c = column(r);
-  wrapped(c, tr(TextId::SetupOpenPage), &lv_font_montserrat_14);
-  wrapped(c, "192.168.4.1", &lv_font_montserrat_14, ACCENT);
+  wrapped(c, tr(TextId::SetupOpenPage), &fredoka_14);
+  wrapped(c, "192.168.4.1", &fredoka_14, ACCENT);
   cornerButton(r);
   Serial.println("[setup] screen: open page");
 }
@@ -328,7 +328,7 @@ lv_obj_t* buildMessage(const char* l1, const char* accent = nullptr, const char*
   const char* lines[3] = {l1, accent, l3};
   for (int i = 0; i < 3; i++) {
     if (!lines[i]) continue;
-    lv_obj_t* l = label(c, lines[i], i == 2 ? &lv_font_montserrat_12 : &lv_font_montserrat_14, i == 1 ? ACCENT : 0xFFFF);
+    lv_obj_t* l = label(c, lines[i], i == 2 ? &fredoka_12 : &fredoka_14, i == 1 ? ACCENT : 0xFFFF);
     lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
     lv_obj_set_width(l, SCR_W - 40);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);

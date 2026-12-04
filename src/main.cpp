@@ -19,6 +19,13 @@
 #include "io/settings.h"
 #include "setup/setup_mode.h"
 #include "setup/grownups.h"
+#include "ui/theme.h"
+#include "ui/actionbar.h"
+#include "ui/icons.h"
+#include "ui/hud.h"
+#include "ui/fx.h"
+#include "ui/decor.h"
+#include <esp_random.h>
 
 // Developer seed values, injected from .env by tools/load_env.py (SEED_*; none in env:gift)
 // and read only by devSeed() (first-time-setup D16). The running firmware reads settings::.
@@ -174,6 +181,8 @@ static const char* PHASE_NAME[8] = {
 static int s_dbgNight  = -1;  // DEBUG_KEYS: -1 follow the clock, 0 force day ('D'), 1 force night
 static int s_dbgSchool = -1;  // DEBUG_KEYS: -1 follow the clock, 1 force school ('S' toggles 1/0)
 static int s_dbgMin    = -1;  // DEBUG_KEYS 'M': -1 the real minute of day, else this one (10:00)
+static int s_dbgDate   = -1;  // DEBUG_KEYS 'J': -1 the real date, else an index into DBG_DATES (the last = her birthday)
+static const int DBG_DATES[][2] = {{1, 10}, {2, 5}, {4, 10}, {7, 4}, {10, 30}, {12, 24}, {1, 1}};
 #endif
 
 // Feed the wall-clock school window to the pet (D5). Without a known clock there
@@ -209,6 +218,20 @@ static void updateDayNight(bool force) {
     solarTimes(ti.tm_year + 1900, ti.tm_mon + 1, ti.tm_mday,
                settings::lat(), settings::lon(), tzOffsetMinutes(), s_riseMin, s_setMin);
     s_lastYday = ti.tm_yday;
+  }
+  // Seasons / special days / birthday (candy-redesign D9): only with a known clock,
+  // so an offline boot shows no decoration. Applied when the date changes.
+  {
+    static int s_decorKey = -1;
+    int dm = ti.tm_mon + 1, dd = ti.tm_mday;
+#ifdef DEBUG_KEYS
+    if (s_dbgDate >= 0) {
+      const int n = (int)(sizeof(DBG_DATES) / sizeof(DBG_DATES[0]));
+      if (s_dbgDate < n) { dm = DBG_DATES[s_dbgDate][0]; dd = DBG_DATES[s_dbgDate][1]; }
+      else { const char* nm; int bm, bd; if (decor::birthdayInfo(bm, bd, nm)) { dm = bm; dd = bd; } }
+    }
+#endif
+    if (dm * 100 + dd != s_decorKey) { s_decorKey = dm * 100 + dd; decor::setDate(dm, dd); }
   }
   int nowMin = ti.tm_hour * 60 + ti.tm_min;
 #ifdef DEBUG_KEYS
@@ -434,37 +457,53 @@ static void tickKick(uint32_t now) {
   kickBallPos(t, T, play_.nbx, play_.nby);
 }
 
-// Clean animation: sparkles twinkle over each poop slot as it is swept away.
+// The pet's head for the speech bubble + particles (design D7): the rig's live
+// head anchor, or the descriptor's "by the head" point (halfW 0) for a sprite animal.
+static bool headForFx(int& x, int& y, int& halfW) {
+  if (petHeadAnchor(x, y, halfW)) return true;
+  const SpeciesAnchors& a = activeSpecies().anchors;
+  x = a.sleepX0; y = a.sleepY0; halfW = 0;
+  return pet_view::visible();
+}
+
+// Clean animation: sparkles twinkle over each poop slot as it is swept away
+// (fx twinkles, fired by rewardFor); this only keeps the timing + the rig's gaze.
 static const int POOP_PX[Pet::MAX_POOP] = {48, 48, 264, 264};
 static const int POOP_PY[Pet::MAX_POOP] = {162, 186, 162, 186};
 static const uint32_t CLEAN_MS = 600;
 struct CleanAnim { bool active = false; uint32_t start = 0; uint8_t n = 0; };
 CleanAnim cln;
-static lv_obj_t* s_sparkle[Pet::MAX_POOP];
-static int s_sparkleS = 0;
-static void sparkleDraw(lv_event_t* e) {
-  DrawCtx dc = draw::ctx(e);
-  lv_area_t a; lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
-  drawSparkle(dc, a.x1 + 10, a.y1 + 10, s_sparkleS, 0xFFFF);
-}
 
 static void startClean(uint32_t now, uint8_t n) { cln.active = true; cln.start = now; cln.n = n; }
 
 static void tickClean(uint32_t now) {
-  const uint32_t t = now - cln.start;
-  if (t >= CLEAN_MS) cln.active = false;
-  int s = 0;
-  if (cln.active) {
-    const float f = (float)t / CLEAN_MS;
-    s = 10 - (int)(20.0f * (f < 0.5f ? 0.5f - f : f - 0.5f));   // 0..10..0
-  }
+  if (now - cln.start >= CLEAN_MS) cln.active = false;
   if (cln.active && cln.n) pet_view::lookAt(POOP_PX[0], POOP_PY[0], pet_view::LOOK_PROP);   // rig: watch the sweep
-  for (int i = 0; i < Pet::MAX_POOP; i++) {
-    const bool on = cln.active && i < cln.n && s > 0;
-    if (on && s != s_sparkleS) lv_obj_invalidate(s_sparkle[i]);
-    draw::show(s_sparkle[i], on);
+}
+
+// The care reward (design D8): FEED/DRINK burst hearts at the mouth, PLAY bursts
+// stars above the head, CLEAN twinkles over each swept poop (n = how many). Called
+// from onButton and from the DEBUG_KEYS care keys, which bypass it.
+enum class Reward : uint8_t { Feed, Drink, Play, Clean };
+static void rewardFor(Reward r, uint8_t poops = 0) {
+  switch (r) {
+    case Reward::Feed:
+    case Reward::Drink: {
+      const SpeciesAnchors a = pet_view::anchors();
+      fx::burst(fx::Particle::Heart, a.mouthX, a.mouthY - 6, 4, 36);
+      break;
+    }
+    case Reward::Play: {
+      int hx, hy, hw;
+      headForFx(hx, hy, hw);
+      fx::burst(fx::Particle::Star, hx, hy + 12, 4, 60);
+      break;
+    }
+    case Reward::Clean:
+      for (uint8_t i = 0; i < poops && i < Pet::MAX_POOP; i++)
+        fx::burst(fx::Particle::Spark, POOP_PX[i], POOP_PY[i], poops > 2 ? 1 : 2, 16);
+      break;
   }
-  s_sparkleS = s;
 }
 
 // --- backlight dimming ---
@@ -532,7 +571,8 @@ static void applySpeciesSwap(int idx) {
   // 3. the NEW animal's own care state, parts and anim state
   save::loadActive(pet);
   anim::onSpeciesChanged();
-  showBall(false); showKite(false, 0); tickClean(millis());
+  showBall(false); showKite(false, 0);
+  fx::clear();                        // nothing of the old animal's bursts / bubble / banner lingers
   s_ballOk = false;                   // reloaded for the new species when a kick starts
   pet_view::onSpeciesChanged();       // place; attach the rig (copies the parts into the arena)
   engine.forcePose(shownEmotion());
@@ -543,6 +583,7 @@ static void applySpeciesSwap(int idx) {
   // 4. the NEW biome's palette at the current phase, then repaint the world
   setSkyPhase(currentSkyPhase());
   ui::onSpeciesChanged();
+  hud::setName(activeSpecies().displayName);
   lastStats[0] = lastStats[1] = lastStats[2] = lastStats[3] = 255;   // meters + poop refresh this frame
   lastPoop = 255;
   save::writeNow(pet);
@@ -697,7 +738,7 @@ static void buildPicker() {
   lv_obj_add_event_cb(gear, onPickerGear, LV_EVENT_PRESSED, nullptr);
   lv_obj_add_event_cb(gear, onPickerGear, LV_EVENT_RELEASED, nullptr);
   lv_obj_add_event_cb(gear, onPickerGear, LV_EVENT_PRESS_LOST, nullptr);
-  lv_obj_center(label(gear, LV_SYMBOL_SETTINGS));
+  lv_obj_center(label(gear, "..."));   // Fredoka has no LV_SYMBOL glyphs: a plain "..." until the picker restyle (candy-redesign 1.4)
 
   s_pkSwapping = label(s_pk, tr(TextId::PickSwapping));
   lv_obj_center(s_pkSwapping);
@@ -779,6 +820,16 @@ static void touchRead(lv_indev_t*, lv_indev_data_t* d) {
   d->state = s_touchDown ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
+// The action bar (candy-redesign D5): one entry per round button, in order. Later
+// changes edit this table (context slot, extra actions); ids are ui::Btn.
+static const ActionDef ACTIONS[] = {
+  {ui::BTN_FEED,  &icon_bowl, theme::MINT},
+  {ui::BTN_DRINK, &icon_drop, theme::SKY_CANDY},
+  {ui::BTN_PLAY,  &icon_ball, theme::PLAY_PINK},
+  {ui::BTN_CLEAN, &icon_soap, theme::LAVENDER},
+  {ui::BTN_BOOK,  &icon_book, theme::SUN},
+};
+
 // One handler for all five buttons (LV_EVENT_PRESSED = the press edge): care
 // actions and the BOOK read. All of them rest while the pet is away.
 static void onButton(lv_event_t* e) {
@@ -787,10 +838,10 @@ static void onButton(lv_event_t* e) {
   if (s_pickerOpen || pet.presence() != Presence::Home) return;   // BOOK hold -> picker still works (loop)
   switch (b) {
     case ui::BTN_BOOK:  pet.read(); return;       // instant on press, like the others
-    case ui::BTN_FEED:  pet.meal();  startEat(now, (int)Consume::Apple); break;
-    case ui::BTN_DRINK: pet.drink(); startEat(now, (int)Consume::Water); break;
-    case ui::BTN_PLAY:  pet.play();  startPlay(now); break;
-    case ui::BTN_CLEAN: { const uint8_t n = pet.poopCount(); pet.clean(); startClean(now, n); break; }
+    case ui::BTN_FEED:  pet.meal();  startEat(now, (int)Consume::Apple); rewardFor(Reward::Feed); break;
+    case ui::BTN_DRINK: pet.drink(); startEat(now, (int)Consume::Water); rewardFor(Reward::Drink); break;
+    case ui::BTN_PLAY:  pet.play();  startPlay(now); rewardFor(Reward::Play); break;
+    case ui::BTN_CLEAN: { const uint8_t n = pet.poopCount(); pet.clean(); startClean(now, n); rewardFor(Reward::Clean, n); break; }
   }
 }
 
@@ -903,6 +954,7 @@ void setup() {
 
   // Object tree, back to front: scene, pet, foreground, controls; picker on top.
   lv_obj_t* scr = lv_screen_active();
+  theme::init();                        // shared styles + fonts, before any control is built
   ui::buildScene(scr);
   logHeap("scene objects");
   pet_view::begin(ui::sceneRoot(), s_arena, s_arena ? ARENA_BYTES : 0);   // rig objects after the scene
@@ -914,15 +966,16 @@ void setup() {
   draw::show(s_ballImg, false);
   s_kite = draw::obj(ui::sceneRoot(), 0, 0, 14, 17, kiteDraw);
   draw::show(s_kite, false);
-  for (int i = 0; i < Pet::MAX_POOP; i++) {
-    s_sparkle[i] = draw::obj(ui::sceneRoot(), POOP_PX[i] - 10, POOP_PY[i] - 14, 21, 21, sparkleDraw);
-    draw::show(s_sparkle[i], false);
-  }
+  fx::seed(esp_random());
+  fx::setHeadAnchor(headForFx);
+  fx::build(ui::sceneRoot());          // particle pool + speech bubble, in front of the pet
   logHeap("foreground objects");
   ui::buildControls(scr);
+  hud::build(scr);                     // top bar: name, age, badge, heart meters
+  hud::setName(activeSpecies().displayName);
   logHeap("controls");
-  for (int b = 0; b < ui::BTN_COUNT; b++)
-    lv_obj_add_event_cb(ui::button((ui::Btn)b), onButton, LV_EVENT_PRESSED, (void*)(intptr_t)b);
+  actionbar::build(scr, ACTIONS, sizeof(ACTIONS) / sizeof(ACTIONS[0]), onButton);
+  fx::buildBanner(scr);                // after the action bar: the banner draws over the buttons
   lv_obj_add_event_cb(ui::ctxButton(), onContext, LV_EVENT_PRESSED, nullptr);
   applyContext();
   logHeap("objects built");
@@ -944,7 +997,10 @@ void setup() {
   pet_view::setVisible(s_wasHome);
 
   ui::setPoops(pet.poopCount());
-  ui::setMeters(pet.hunger(), pet.thirst(), pet.fun(), pet.hygiene());
+  {
+    const uint8_t v[4] = {pet.hunger(), pet.thirst(), pet.fun(), pet.hygiene()};
+    hud::setNeeds(v, Pet::LOW_THRESHOLD);
+  }
   lastStats[0] = pet.hunger(); lastStats[1] = pet.thirst();
   lastStats[2] = pet.fun();    lastStats[3] = pet.hygiene();
   lastPoop = pet.poopCount();
@@ -994,11 +1050,7 @@ void loop() {
       ui::relabel();
       lv_obj_update_layout(lv_screen_active());
       Serial.printf("[lang] %s:", language() == Lang::NL ? "NL" : "EN");
-      for (int b = 0; b < ui::BTN_BOOK; b++) {
-        lv_obj_t* l = ui::buttonLabel((ui::Btn)b);
-        Serial.printf(" %s(%dpx)", lv_label_get_text(l), (int)lv_obj_get_width(l));
-      }
-      Serial.println();
+      Serial.printf(" %s / %s\n", tr(TextId::CtxHome), tr(TextId::PickChoose));
     }
     else if (!s_pickerOpen) {
       if      (c == 'F') { pet.update(3600000); logCare("+1h"); }
@@ -1034,11 +1086,24 @@ void loop() {
         feedSchool(s_timeSynced, 0, 0, 0);
         logCare(s_dbgSchool == 1 ? "forced school" : "forced no school");
       }
-      else if (c == 'f' && homeNow) { pet.meal();  startEat(now, (int)Consume::Apple); }
-      else if (c == 'd' && homeNow) { pet.drink(); startEat(now, (int)Consume::Water); }
-      else if (c == 'p' && homeNow) { pet.play();  startPlay(now); }
+      else if (c == 'f' && homeNow) { pet.meal();  startEat(now, (int)Consume::Apple); rewardFor(Reward::Feed); }
+      else if (c == 'd' && homeNow) { pet.drink(); startEat(now, (int)Consume::Water); rewardFor(Reward::Drink); }
+      else if (c == 'p' && homeNow) { pet.play();  startPlay(now); rewardFor(Reward::Play); }
       else if (c == 'k' && homeNow && playKindSupported(PLAY_KICK)) { s_playKind = PLAY_KICK; startPlay(now); }
-      else if (c == 'c' && homeNow) { const uint8_t n = pet.poopCount(); pet.clean(); startClean(now, n); }
+      else if (c == 'c' && homeNow) { const uint8_t n = pet.poopCount(); pet.clean(); startClean(now, n); rewardFor(Reward::Clean, n); }
+      else if (c == 'q') fx::burst(fx::Particle::Heart, 160, 120, 4);   // 'b' is tuck-in: bursts live on 'q'
+      else if (c == 'y') fx::say(&icon_drop, tr(TextId::MsgNapped));   // picture + wrapped text path
+      else if (c == 'J' && s_timeSynced) {    // candy D9: cycle a date override (10 Jan, 5 Feb, 10 Apr, 4 Jul, 30 Oct, 24 Dec, 1 Jan, her birthday)
+        s_dbgDate = s_dbgDate >= (int)(sizeof(DBG_DATES) / sizeof(DBG_DATES[0])) ? -1 : s_dbgDate + 1;
+        decor::rearm();
+        updateDayNight(false);
+      }
+      else if (c == 'n') {                                            // four at once: three show, the fourth is dropped
+        fx::banner("Fijne verjaardag, Annelotte!", fx::Burst::Hearts);
+        fx::banner("Eerste", fx::Burst::Stars);
+        fx::banner("Tweede", fx::Burst::Sparks);
+        fx::banner("Derde (dropped)");
+      }
       else if (c == 'e') {                    // cycle a forced emotion (the rig's expressions)
         s_dbgEmotion = s_dbgEmotion >= (int)Emotion::Grumpy ? -1 : s_dbgEmotion + 1;
         Serial.printf("[rig] emotion override: %s\n", s_dbgEmotion < 0 ? "off" : EMO_NAME[s_dbgEmotion]);
@@ -1104,7 +1169,7 @@ void loop() {
   // edge sticks. Reads the touch state latched by the indev; the tap (read)
   // already fired on the press.
   if (!s_pickerOpen) {
-    const bool bookTouched = s_touchDown && ui::BOOK_HIT.contains(s_tx, s_ty);
+    const bool bookTouched = s_touchDown && actionbar::hitRect(ui::BTN_BOOK).contains(s_tx, s_ty);
     if (bookTouched) {
       if (!s_bookHolding) { s_bookHolding = true; s_pressStart = now; s_longFired = false; }
       s_bookLastSeen = now;
@@ -1114,6 +1179,8 @@ void loop() {
     }
   }
 
+  static bool s_fxPaused = false;   // the picker covers the scene: hold the banner / bubble timelines
+  if (s_pickerOpen != s_fxPaused) { s_fxPaused = s_pickerOpen; fx::pause(s_fxPaused, now); }
   if (s_pickerOpen) {               // modal: the scene is frozen + hidden while the picker is up
     lv_timer_handler();
     delay(5);
@@ -1135,6 +1202,7 @@ void loop() {
 #endif
     pet_view::setVisible(show);         // away = the rig is not drawn
     if (!home) {                        // stop every foreground animation
+      fx::clear();
       eat.active = play_.active = cln.active = dream.active = false;
       play_.nbx = play_.nby = -999;
       s_kickPose = -1;
@@ -1183,13 +1251,13 @@ void loop() {
 
     if (play_.active) tickPlay(now);
   }
-  if (cln.active || s_sparkleS) tickClean(now);
+  if (cln.active) tickClean(now);
 
   // Foreground effects: position / show / hide from this frame's state.
   const bool playing = play_.active;
   anim::showEat(eat.active, now - eat.start, (Consume)eat.kind);
   anim::showSleepZ(slp.active, now - slp.start);
-  anim::showDaydream(dream.active && !eat.active && !play_.active && !cln.active && !slp.active, dream.icon);
+  anim::showDaydream(dream.active && !eat.active && !play_.active && !cln.active && !slp.active && !fx::speaking(), dream.icon);
   anim::showButterfly(playing && play_.kind == PLAY_BUTTERFLY, now - play_.start, PLAY_MS[PLAY_BUTTERFLY]);
   anim::showBubbles(playing && play_.kind == PLAY_BUBBLES, now - play_.start);
   showKite(playing && play_.kind == PLAY_KITE, now - play_.start);
@@ -1198,7 +1266,8 @@ void loop() {
   // Meters + poop: update the widgets the instant a value changes.
   const uint8_t hu = pet.hunger(), th = pet.thirst(), fn = pet.fun(), hy = pet.hygiene();
   if (hu != lastStats[0] || th != lastStats[1] || fn != lastStats[2] || hy != lastStats[3]) {
-    ui::setMeters(hu, th, fn, hy);
+    const uint8_t v[4] = {hu, th, fn, hy};
+    hud::setNeeds(v, Pet::LOW_THRESHOLD);
     lastStats[0] = hu; lastStats[1] = th; lastStats[2] = fn; lastStats[3] = hy;
     save::markDirty();
   }
@@ -1210,6 +1279,20 @@ void loop() {
   }
 
   applyContext();
+
+  // Need request: when a need is low the pet asks for it with a picture bubble
+  // (design D8). Awake and at home, nothing else happening, at most once per 20 s.
+  static uint32_t s_nextAsk = 5000;
+  if (home && !slp.active && !eat.active && !play_.active && !cln.active && !fx::speaking() &&
+      (int32_t)(now - s_nextAsk) >= 0) {
+    static const lv_image_dsc_t* const NEED16[4] = {&icon_need_hunger_16, &icon_need_thirst_16,
+                                                    &icon_need_fun_16, &icon_need_clean_16};
+    const uint8_t v[4] = {hu, th, fn, hy};
+    int lowest = -1;
+    for (int i = 0; i < 4; i++)
+      if (v[i] < Pet::LOW_THRESHOLD && (lowest < 0 || v[i] < v[lowest])) lowest = i;
+    if (lowest >= 0) { fx::say(NEED16[lowest]); s_nextAsk = now + 20000; }
+  }
 
   // Care-state changes beyond the meters (weight, sick, away, timers) also persist.
   static CareState lastCare = pet.state();
@@ -1239,6 +1322,9 @@ void loop() {
 #ifdef DEBUG_KEYS
   pet_view::debugStats(now);
 #endif
+  decor::tick(now, !s_dimmed);    // the day's greeting banner: first time the screen is bright (picker is closed here)
+  fx::tick(now);                  // particles, bubble, banner (loop clock; no lv_anim)
+  hud::tick(now);                 // the low-need hop
   lv_timer_handler();             // input (button events) + render what changed
 
   delay(5);

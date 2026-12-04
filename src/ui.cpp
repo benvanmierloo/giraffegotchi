@@ -1,4 +1,6 @@
 #include "ui.h"
+#include "ui/theme.h"
+#include "ui/decor.h"
 #include <math.h>
 
 // RGB565 colours (the TFT_eSPI names these used to have).
@@ -228,6 +230,7 @@ void buildScene(lv_obj_t* screen) {
   int cx, cy; celBox(s_celX, s_celY, cx, cy);
   s_cel   = draw::obj(s_root, cx, cy, CEL_W, CEL_H, celDraw);
   s_trees = draw::obj(s_root, 0, 0, SCR_W, SCR_H, treesDraw);
+  decor::build(s_root);   // seasons / birthday layer + props: behind the clouds, poop, grass and the pet
   for (int i = 0; i < 2; i++) { s_cloud[i] = draw::obj(s_root, -100, CLOUD_Y[i] - 3, CLOUD_W, CLOUD_H, cloudDraw); draw::show(s_cloud[i], false); }
   for (int i = 0; i < 3; i++) {
     s_bird[i] = draw::obj(s_root, -100, BIRD_Y[i] - 3, BIRD_W, BIRD_H);
@@ -249,6 +252,7 @@ lv_obj_t* sceneRoot() { return s_root; }
 void repaint() { if (s_root) lv_obj_invalidate(s_root); }
 
 void onSpeciesChanged() {
+  decor::setHorizon(horizonY());
   const Biome* bio = biome();
   for (int i = 0; i < MAX_BLADES; i++) s_bladeDx[i] = (bio && i < bio->grassN) ? (int8_t)bladeDxLive(bio->grass[i]) : 0;
   for (int i = 0; i < MAX_FF; i++) draw::show(s_ff[i], false);   // previous biome's fireflies; re-lit next tick
@@ -327,6 +331,7 @@ void setSkyPhase(SkyPhase p) {
   s_phaseId = p;
   const Biome* b = biome();   // palette table travels with the species (AD-15)
   if (b) { SKY_COLOR = b->palette[p].sky; GROUND_COLOR = b->palette[p].ground; }
+  theme::setNight(p == PHASE_DUSK || p == PHASE_NIGHT);   // chrome flips in the same frame as the sky
   ui::repaint();
 }
 
@@ -335,65 +340,23 @@ SkyPhase currentSkyPhase() { return s_phaseId; }
 // ---------------------------------------------------------------- controls
 namespace ui {
 
-const Rect BOOK_HIT = { 256, 182, 64, 58 };
-
-static const Rect BTN_RECT[BTN_COUNT] = {
-  {  4, 198, 60, 38}, { 68, 198, 60, 38}, {132, 198, 60, 38}, {196, 198, 60, 38}, {260, 198, 60, 38},
-};
-// Labels come from the NL/EN table (core/text.h); BOOK is art-only (Count = no label).
-static const TextId   BTN_TEXT[BTN_COUNT] = {TextId::BtnFeed, TextId::BtnDrink, TextId::BtnPlay, TextId::BtnClean, TextId::Count};
-static lv_obj_t* s_btnLbl[BTN_COUNT];
-static const uint16_t BTN_BG[BTN_COUNT]    = {C_DARKGREEN, 0x019F, 0xC300, 0x6810, C_NAVY};
-static lv_obj_t* s_btn[BTN_COUNT];
-
-static const int      METER_X[4]     = {2, 80, 158, 236};
-static const uint16_t METER_COLOR[4] = {C_GREEN, C_CYAN, C_YELLOW, C_MAGENTA};
-static const TextId   METER_TEXT[4]  = {TextId::MeterHunger, TextId::MeterThirst, TextId::MeterFun, TextId::MeterClean};
-static lv_obj_t* s_meterLbl[4];
-static lv_obj_t* s_bar[4];
-static int s_meterVal[4] = {-1, -1, -1, -1};
-
 // Set a button label's text and keep every letter inside the button: a word too
-// wide for Montserrat 14 (WASSEN is 63 px in a 60 px button) drops to 12.
+// wide for Fredoka 14 drops to 12.
 static void setFittedLabel(lv_obj_t* l, const char* text, int maxW) {
   lv_label_set_text(l, text);
-  lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
+  lv_obj_set_style_text_font(l, &fredoka_14, 0);
   lv_obj_update_layout(l);
-  if (lv_obj_get_width(l) > maxW) lv_obj_set_style_text_font(l, &lv_font_montserrat_12, 0);
+  if (lv_obj_get_width(l) > maxW) lv_obj_set_style_text_font(l, &fredoka_12, 0);
 }
-static const int BTN_TEXT_MAX_W = 54;   // 60 px button - 1 px border each side - 2 px air each side
 
 // Placeholder context button + status line (kind-care-rules D10); candy-redesign restyles both.
-static const Rect CTX_RECT = {244, 22, 72, 26};
+static const Rect CTX_RECT = {244, 30, 72, 26};   // below the 26 px top bar (group 9 moves it into the action bar)
 static const int  CTX_TEXT_MAX_W = 66;
 static lv_obj_t* s_ctxBtn = nullptr;
 static lv_obj_t* s_ctxLbl = nullptr;
 static TextId    s_ctxId  = TextId::CtxSnack;
 static lv_obj_t* s_status = nullptr;
 static TextId    s_statusId = TextId::Count;
-
-static void bookGlyphDraw(lv_event_t* e) {
-  DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e);
-  const int cx = a.x1 + 30, top = a.y1 + 11, bot = a.y1 + 30, pw = 13;   // open book, spine at cx
-  draw::fillTriangle(dc, cx, top, cx - pw, top + 3, cx - pw, bot, C_SILVER);
-  draw::fillTriangle(dc, cx, top, cx - pw, bot, cx, bot, C_SILVER);
-  draw::fillTriangle(dc, cx, top, cx + pw, top + 3, cx + pw, bot, C_SILVER);
-  draw::fillTriangle(dc, cx, top, cx + pw, bot, cx, bot, C_SILVER);
-  draw::fillRect(dc, cx, top, 1, bot - top, C_DARKGREY);
-  for (int i = 0; i < 3; i++) {
-    const int ly = top + 6 + i * 5;
-    draw::fillRect(dc, cx - pw + 3, ly, pw - 5, 1, C_DARKGREY);
-    draw::fillRect(dc, cx + 3, ly, pw - 5, 1, C_DARKGREY);
-  }
-}
-
-// The BOOK hit container forwards its pressed state to the visible button.
-static void bookPressStyle(lv_event_t* e) {
-  lv_obj_t* vis = static_cast<lv_obj_t*>(lv_event_get_user_data(e));
-  const lv_event_code_t c = lv_event_get_code(e);
-  if (c == LV_EVENT_PRESSED) lv_obj_add_state(vis, LV_STATE_PRESSED);
-  else if (c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST) lv_obj_remove_state(vis, LV_STATE_PRESSED);
-}
 
 static void styleButton(lv_obj_t* b, uint16_t bg) {
   lv_obj_remove_style_all(b);
@@ -407,60 +370,6 @@ static void styleButton(lv_obj_t* b, uint16_t bg) {
 }
 
 void buildControls(lv_obj_t* screen) {
-  // Meters: label + bar per stat (D6). Value/colour set only on change.
-  for (int i = 0; i < 4; i++) {
-    lv_obj_t* l = lv_label_create(screen);
-    lv_label_set_text(l, tr(METER_TEXT[i]));
-    s_meterLbl[i] = l;
-    lv_obj_set_style_text_color(l, draw::col(C_WHITE), 0);
-    lv_obj_set_pos(l, METER_X[i], 0);
-    lv_obj_t* b = lv_bar_create(screen);
-    lv_obj_remove_style_all(b);
-    lv_obj_set_pos(b, METER_X[i] + 13, 4);
-    lv_obj_set_size(b, 60, 8);
-    lv_bar_set_range(b, 0, 100);
-    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(b, draw::col(C_DARKGREY), 0);
-    lv_obj_set_style_border_color(b, draw::col(C_WHITE), 0);
-    lv_obj_set_style_border_width(b, 1, 0);
-    lv_obj_set_style_pad_all(b, 1, 0);
-    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(b, draw::col(METER_COLOR[i]), LV_PART_INDICATOR);
-    s_bar[i] = b;
-  }
-
-  // Buttons: care actions fire on LV_EVENT_PRESSED (main attaches the handlers).
-  for (int i = 0; i < BTN_COUNT; i++) {
-    const Rect& r = BTN_RECT[i];
-    if (i == BTN_BOOK) {
-      // BOOK sits in a transparent hit container matching the old BOOK_HIT, so the
-      // flaky panel edge still lands on it; the visible button is just art.
-      lv_obj_t* hit = draw::obj(screen, BOOK_HIT.x, BOOK_HIT.y, BOOK_HIT.w, BOOK_HIT.h);
-      lv_obj_set_flag(hit, LV_OBJ_FLAG_CLICKABLE, true);
-      lv_obj_t* vis = draw::obj(hit, r.x - BOOK_HIT.x, r.y - BOOK_HIT.y, r.w, r.h);
-      styleButton(vis, BTN_BG[i]);
-      // styleButton's remove_style_all also drops the LOCAL x/y/w/h set by
-      // draw::obj (LVGL 9 stores them as styles), so place + size it after.
-      lv_obj_set_pos(vis, r.x - BOOK_HIT.x, r.y - BOOK_HIT.y);
-      lv_obj_set_size(vis, r.w, r.h);
-      lv_obj_set_flag(vis, LV_OBJ_FLAG_CLICKABLE, false);
-      lv_obj_add_event_cb(vis, bookGlyphDraw, LV_EVENT_DRAW_MAIN, nullptr);
-      lv_obj_add_event_cb(hit, bookPressStyle, LV_EVENT_ALL, vis);   // darken on press, like the others
-      s_btn[i] = hit;
-      continue;
-    }
-    lv_obj_t* b = lv_button_create(screen);
-    styleButton(b, BTN_BG[i]);
-    lv_obj_set_pos(b, r.x, r.y);
-    lv_obj_set_size(b, r.w, r.h);
-    lv_obj_t* l = lv_label_create(b);
-    s_btnLbl[i] = l;
-    lv_obj_set_style_text_color(l, draw::col(C_WHITE), 0);
-    lv_obj_center(l);
-    setFittedLabel(l, tr(BTN_TEXT[i]), BTN_TEXT_MAX_W);
-    s_btn[i] = b;
-  }
-
   // Context button: the one extra care action (D10); main sets its label + action.
   s_ctxBtn = lv_button_create(screen);
   styleButton(s_ctxBtn, C_NAVY);
@@ -484,7 +393,6 @@ void buildControls(lv_obj_t* screen) {
   draw::show(s_status, false);
 }
 
-lv_obj_t* button(Btn b) { return s_btn[b]; }
 lv_obj_t* ctxButton() { return s_ctxBtn; }
 
 void setContext(TextId id) {
@@ -499,23 +407,10 @@ void setStatus(TextId id) {
   lv_label_set_text(s_status, tr(id));
   draw::show(s_status, true);
 }
-lv_obj_t* buttonLabel(Btn b) { return s_btnLbl[b]; }
 
 void relabel() {
-  for (int i = 0; i < 4; i++) if (s_meterLbl[i]) lv_label_set_text(s_meterLbl[i], tr(METER_TEXT[i]));
-  for (int i = 0; i < BTN_COUNT; i++) if (s_btnLbl[i]) setFittedLabel(s_btnLbl[i], tr(BTN_TEXT[i]), BTN_TEXT_MAX_W);
   setContext(s_ctxId);
   setStatus(s_statusId);
-}
-
-void setMeters(uint8_t hunger, uint8_t thirst, uint8_t fun, uint8_t hygiene) {
-  const uint8_t v[4] = {hunger, thirst, fun, hygiene};
-  for (int i = 0; i < 4; i++) {
-    if (s_meterVal[i] == v[i]) continue;
-    s_meterVal[i] = v[i];
-    lv_bar_set_value(s_bar[i], v[i], LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(s_bar[i], draw::col(v[i] < Pet::LOW_THRESHOLD ? C_RED : METER_COLOR[i]), LV_PART_INDICATOR);
-  }
 }
 
 }  // namespace ui

@@ -31,7 +31,8 @@ void setBaby(bool baby, uint32_t now_ms, bool instant);
 bool baby();
 void setAway(bool away);               // away = the pet is not drawn
 bool away();
-void setNight(bool night);             // scene stub colours only
+void setNight(bool night);             // scene stub colours + the theme variant (candy chrome)
+void setLatched(int id, bool latched); // action-bar latched ring (ids 0..4: feed drink play clean book)
 bool night();
 // The firmware's animations on the rig (design D7), with a stand-in prop (a
 // small square: bamboo, ball, thought bubble) so the gaze has something to
@@ -51,6 +52,18 @@ void showFaces();
 // A species swap away and back: detach (a sprite species takes over and
 // scribbles the pose buffer), then attach the part set again.
 void swapRoundTrip();
+
+// Candy chrome (candy-redesign groups 3-6): the real top bar and effects.
+void setNeeds(int hunger, int thirst, int fun, int hygiene);     // hearts + the low hop (< 30)
+void setHudText(const char* name, const char* age, const char* badge);   // null = leave as is
+void fxBurst(int kind, int n);              // 0 hearts, 1 stars, 2 sparkles at the middle of the scene
+// Seasons / special days / birthday (candy-redesign group 7): the date the firmware
+// would read from the clock. setBirthday before setDate; month 0 = no birthday.
+void setDate(int month, int day);
+void setBirthday(int month, int day, const char* name);
+void setLanguageEn(bool en);
+void fxSay(const char* text);               // picture bubble beside the head (text optional)
+void fxBanner(const char* text);            // celebration banner (queued like the firmware)
 
 PetRig& rig();
 uint32_t arenaBytes();

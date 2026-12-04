@@ -47,14 +47,14 @@ static const Firefly PLN_FF[] = {
   {24,150}, {44,140}, {66,128}, {80,148}, {248,138}, {282,150}, {298,144}, {308,132},
 };
 static const Biome PLAINS = {
-  { /* NIGHT     */ {0x0885, 0x20E2},   // deep navy sky, dark warm earth
-    /* DAWN      */ {0x524D, 0x5A45},   // blue-violet, dim gold
-    /* SUNRISE   */ {0xFD0F, 0x9386},   // pink-orange sky, warm gold ground
-    /* MORNING   */ {0xDE56, 0xB468},   // soft warm sky, golden ground
-    /* DAY       */ {0x7DBB, 0xCD2A},   // hot pale blue, bright golden savanna
-    /* AFTERNOON */ {0xF694, 0xBCA9},   // warm sky, amber ground
-    /* SUNSET    */ {0xE367, 0x7A85},   // deep orange, burnt gold
-    /* DUSK      */ {0x41AB, 0x3143} }, // purple, dark gold-brown
+  { /* NIGHT     */ {0x08A6, 0x18E3},   // deep navy sky, dark warm earth
+    /* DAWN      */ {0x41EC, 0x5225},   // blue-violet, dim gold
+    /* SUNRISE   */ {0xFDB2, 0x9BE8},   // pink-orange sky, warm gold ground
+    /* MORNING   */ {0xE6D9, 0xBCEB},   // soft warm sky, golden ground
+    /* DAY       */ {0xA67D, 0xD58C},   // hot pale blue, bright golden savanna
+    /* AFTERNOON */ {0xFEF7, 0xC50C},   // warm sky, amber ground
+    /* SUNSET    */ {0xEC0A, 0x7265},   // deep orange, burnt gold
+    /* DUSK      */ {0x316A, 0x2923} }, // purple, dark gold-brown
   PLN_GRASS, 23,
   PLN_STARS, 5,
   nullptr,   0, nullptr,   // no trees on the open plains (opt out of the tree hook)
@@ -65,7 +65,7 @@ extern const Species CHEETAH = {   // `extern` for external linkage (const is in
   "cheetah",
   "spot",
   /* geom    */ { 150, 160, 85, 34, 165 },   // same footprint as the giraffe (head at top)
-  /* anchors */ { 155, 101, 52, 202, 86, 216, 42, 258, 60 },  // copied from giraffe; dream shifted right + down for the big bubble
+  /* anchors */ { 155, 101, 52, 202, 86, 216, 42, 258, 63 },  // copied from giraffe; dream shifted right + down for the big bubble
   /* caps    */ CAP_KICK,                     // kick only; no kite art -> no CAP_KITE
   /* anims   */ &CH_ANIMS,
   /* biome   */ &PLAINS,

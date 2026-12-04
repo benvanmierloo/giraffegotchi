@@ -112,9 +112,9 @@ SpeciesAnchors anchors() {
   a.sleepX0 = r.headX + r.headHalfW + 12;
   a.sleepY0 = r.headY + 40;
   a.sleepX1 = a.sleepX0 + 14;
-  a.sleepY1 = r.headY - 4;
+  a.sleepY1 = r.headY - 4 < 34 ? 34 : r.headY - 4;   // the Z's clear the 26 px top bar (candy-redesign 3.6)
   a.dreamCx = r.headX + r.headHalfW + 21;
-  a.dreamCy = r.headY + 1;
+  a.dreamCy = r.headY + 1 < 63 ? 63 : r.headY + 1;    // the cloud (35 px above its centre) clears the top bar
   return a;
 }
 

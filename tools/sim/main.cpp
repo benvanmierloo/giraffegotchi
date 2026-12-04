@@ -7,6 +7,7 @@
 //   p      picker round-trip (scribble the arena, re-copy the parts)
 //   g      baby <-> grown-up (0.6 s tween) n  night sky on / off
 //   f      eat      k  kick      d  daydream   i  next idle look / tic
+//   b      burst (hearts / stars / sparkles)   y  speech bubble   c  banner   h  cycle heart meters
 //   s      next species (every species with a generated src/art/<sp>_parts.c)
 //   q / Esc  quit
 //
@@ -15,7 +16,10 @@
 //                 [--baby] [--away] [--night] [--blink 0|1|2] [--mouth 0|1]
 //                 [--frames N] [--toggle-at F] [--scale S] [--aa 0|1]
 //                 [--in-ram 0|1] [--picker-at F] [--swap-at F] [--bench]
-//                 [--play eat|kick|dream] [--idle POSE] [--faces]   (frame f is at (f+1)*33 ms)
+//                 [--play eat|kick|dream] [--idle POSE] [--faces]
+//                 [--needs H,T,F,C] [--name N] [--age A] [--badge B]      (top bar, candy-redesign)
+//                 [--date M-D] [--birthday M-D] [--child NAME] [--lang nl|en]   (seasons / special days / birthday)
+//                 [--burst heart|star|spark] [--say [TEXT]] [--banner TEXT [--banner TEXT ...]]   (fx, at frame 0)   (frame f is at (f+1)*33 ms)
 //   bun run sim -- --list-emotions | --list-species
 //   --species NAME also works interactively (default: panda).
 // Exit status: 0 ok, 1 attach / PNG write failed, 2 bad arguments.
@@ -120,6 +124,16 @@ static bool handleKey(SDL_Keycode k, uint32_t now) {
     case 'a': app::setAway(!app::away()); break;
     case 'g': app::setBaby(!app::baby(), now, false); break;
     case 'n': app::setNight(!app::night()); break;
+    case 'b': { static int k = 0; app::fxBurst(k++, 4); break; }      // hearts / stars / sparkles
+    case 'y': app::fxSay("Honger"); break;                            // picture bubble
+    case 'c': app::fxBanner("Fijne verjaardag, Annelotte!"); break;   // banner (press again: it queues)
+    case 'h': {                                                       // cycle the heart meters
+      static int step = 0;
+      static const int V[4][4] = {{100, 75, 50, 25}, {80, 60, 40, 0}, {10, 10, 10, 10}, {100, 100, 100, 100}};
+      step = (step + 1) % 4;
+      app::setNeeds(V[step][0], V[step][1], V[step][2], V[step][3]);
+      break;
+    }
     case 'p': app::pickerRoundTrip(); break;
     case 's': app::nextSpecies(); break;
     case 'f': app::playEat(now); break;
@@ -137,6 +151,15 @@ static bool handleKey(SDL_Keycode k, uint32_t now) {
   return true;
 }
 
+// Shot mode has no mouse: a scripted pointer so --press really goes through LVGL's
+// hit-testing (the action bar's touch containers) and fires the real handlers.
+static lv_point_t s_fakePt = {0, 0};
+static bool s_fakeDown = false;
+static void fakePointerRead(lv_indev_t*, lv_indev_data_t* d) {
+  d->point = s_fakePt;
+  d->state = s_fakeDown ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
 static int usage(const char* bad) {
   fprintf(stderr, "pet_sim: bad argument '%s' (see the header of tools/sim/main.cpp,\n"
                   "or docs/development-guide.md \"Desktop simulator\")\n", bad);
@@ -148,9 +171,14 @@ int main(int argc, char** argv) {
   const char* shot = nullptr;
   bool inRam = true, baby = false, bench = false, away = false, night = false, press = false, faces = false;
   int frames = 60, scale = 3, zoom = 3, toggleAt = -1, pickerAt = -1, swapAt = -1, emotion = 0;
-  int ptrX = -1, ptrY = -1;
+  int ptrX = -1, ptrY = -1, latch = -1;
   const char* play = nullptr;
   const char* idle = nullptr;
+  const char *hudName = nullptr, *hudAge = nullptr, *hudBadge = nullptr, *sayText = nullptr, *banners[5];
+  int nBanners = 0, burstKind = -1, nh[4] = {-1, 0, 0, 0};
+  bool say = false, langEn = false;
+  int dateM = 0, dateD = 0, bdayM = 0, bdayD = 0;
+  const char* childName = nullptr;
   RigInput ovr;
   for (int i = 1; i < argc; i++) {
     const char* a = argv[i];
@@ -160,6 +188,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(a, "--frames")) { if (!(v = next()) || (frames = atoi(v)) < 1) return usage(a); }
     else if (!strcmp(a, "--pointer")) { if (!(v = next()) || sscanf(v, "%d,%d", &ptrX, &ptrY) != 2) return usage(a); }
     else if (!strcmp(a, "--press")) press = true;
+    else if (!strcmp(a, "--latch")) { if (!(v = next())) return usage(a); latch = atoi(v); }
     else if (!strcmp(a, "--emotion")) {
       if (!(v = next()) || (emotion = app::emotionByName(v)) < 0) {
         fprintf(stderr, "pet_sim: unknown emotion '%s'; one of:", v ? v : "");
@@ -201,6 +230,21 @@ int main(int argc, char** argv) {
       if (!(play = next()) || (strcmp(play, "eat") && strcmp(play, "kick") && strcmp(play, "dream")))
         return usage(play ? play : a);
     }
+    else if (!strcmp(a, "--needs")) { if (!(v = next()) || sscanf(v, "%d,%d,%d,%d", &nh[0], &nh[1], &nh[2], &nh[3]) != 4) return usage(a); }
+    else if (!strcmp(a, "--name")) { if (!(hudName = next())) return usage(a); }
+    else if (!strcmp(a, "--age")) { if (!(hudAge = next())) return usage(a); }
+    else if (!strcmp(a, "--badge")) { if (!(hudBadge = next())) return usage(a); }
+    else if (!strcmp(a, "--burst")) {
+      if (!(v = next())) return usage(a);
+      burstKind = !strcmp(v, "heart") ? 0 : !strcmp(v, "star") ? 1 : !strcmp(v, "spark") ? 2 : -1;
+      if (burstKind < 0) return usage(v);
+    }
+    else if (!strcmp(a, "--say")) { say = true; if (i + 1 < argc && strncmp(argv[i + 1], "--", 2)) sayText = argv[++i]; }
+    else if (!strcmp(a, "--banner")) { if (nBanners >= 5 || !(banners[nBanners] = next())) return usage(a); nBanners++; }
+    else if (!strcmp(a, "--date")) { if (!(v = next()) || sscanf(v, "%d-%d", &dateM, &dateD) != 2) return usage(a); }
+    else if (!strcmp(a, "--birthday")) { if (!(v = next()) || sscanf(v, "%d-%d", &bdayM, &bdayD) != 2) return usage(a); }
+    else if (!strcmp(a, "--child")) { if (!(childName = next())) return usage(a); }
+    else if (!strcmp(a, "--lang")) { if (!(v = next())) return usage(a); langEn = !strcmp(v, "en"); }
     else if (!strcmp(a, "--idle")) { if (!(idle = next())) return usage(a); }
     else if (!strcmp(a, "--faces")) faces = true;   // the picker's tile grid over the scene
     else return usage(a);
@@ -215,6 +259,9 @@ int main(int argc, char** argv) {
     lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
     lv_display_set_buffers(disp, s_fb, nullptr, sizeof(s_fb), LV_DISPLAY_RENDER_MODE_DIRECT);
     lv_display_set_flush_cb(disp, flushNop);
+    lv_indev_t* fake = lv_indev_create();
+    lv_indev_set_type(fake, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(fake, fakePointerRead);
   } else {
     disp = lv_sdl_window_create(W, H);
     lv_sdl_window_set_zoom(disp, (float)zoom);
@@ -228,6 +275,8 @@ int main(int argc, char** argv) {
   if (baby) app::setBaby(true, 0, true);
   if (away) app::setAway(true);
   if (night) app::setNight(true);
+  if (latch >= 0) app::setLatched(latch, true);
+  if (press && ptrX >= 0) { s_fakePt.x = ptrX; s_fakePt.y = ptrY; }   // goes down at frame 5, once layout exists
   if (play) {
     if (!strcmp(play, "eat")) app::playEat(0);
     else if (!strcmp(play, "kick")) app::playKick(0);
@@ -235,11 +284,20 @@ int main(int argc, char** argv) {
   }
   if (idle) app::playIdle(idle);
   if (faces) app::showFaces();
+  if (nh[0] >= 0) app::setNeeds(nh[0], nh[1], nh[2], nh[3]);
+  app::setHudText(hudName, hudAge, hudBadge);
+  if (burstKind >= 0) app::fxBurst(burstKind, 4);
+  if (say) app::fxSay(sayText);
+  app::setLanguageEn(langEn);
+  if (bdayM) app::setBirthday(bdayM, bdayD, childName);
+  if (dateM) app::setDate(dateM, dateD);   // after the birthday: decorFor reads it
+  for (int b = 0; b < nBanners; b++) app::fxBanner(banners[b]);
 
   if (shot) {
     double renderNs = 0;
     for (int f = 0; f < frames; f++) {
       s_fakeMs += 33;
+      if (f == 5 && press && ptrX >= 0) s_fakeDown = true;   // after the first layout pass, or the press misses
       if (f == toggleAt) app::setBaby(!app::baby(), s_fakeMs, false);
       if (f == pickerAt) app::pickerRoundTrip();
       if (f == swapAt) app::swapRoundTrip();

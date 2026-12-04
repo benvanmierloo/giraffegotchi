@@ -44,11 +44,17 @@ target_compile_definitions(lvgl PUBLIC LV_CONF_INCLUDE_SIMPLE)
 target_link_libraries(lvgl PUBLIC SDL2::SDL2)
 
 file(GLOB RIG_SOURCES CONFIGURE_DEPENDS ${SRC}/rig/*.cpp)
+# The candy chrome (candy-redesign): theme, action bar, icons and the Fredoka fonts
+# are LVGL-only, so the sim builds the real files and can look-check them.
+file(GLOB UI_FONTS CONFIGURE_DEPENDS ${SRC}/ui/fonts/*.c)
+set(UI_SOURCES ${SRC}/ui/theme.cpp ${SRC}/ui/actionbar.cpp ${SRC}/ui/hud.cpp ${SRC}/ui/fx.cpp ${SRC}/ui/decor.cpp ${SRC}/core/season.cpp ${SRC}/core/text.cpp ${SRC}/ui/icons.c
+    ${SRC}/render/draw.cpp ${UI_FONTS})
 file(GLOB PART_SETS CONFIGURE_DEPENDS ${SRC}/art/*_parts.c)
 add_executable(pet_sim
   main.cpp
   app.cpp
   ${RIG_SOURCES}
+  ${UI_SOURCES}
   ${PART_SETS})
 target_include_directories(pet_sim PRIVATE ${SRC})
 # SIM_HAVE_<SPECIES> per generated part set, so app.cpp lists only cut species

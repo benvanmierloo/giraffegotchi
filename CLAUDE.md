@@ -20,12 +20,13 @@ duck/"waddles" (marsh), panda/"oreo" (bamboo grove — the default species).
 
 ## Architecture (layered, one-way: `main → {render, anim, species, core} → hw`)
 
-- `src/pet.{h,cpp}` + `src/core/{sky,care,text}.{h,cpp}` — **core**: pure logic, no hardware, native-tested. (`pet` stayed at `src/`.) `care` = schedule + boot catch-up math; `text` = the NL/EN string table (`tr()`); settings in `include/care_config.h`.
+- `src/pet.{h,cpp}` + `src/core/{sky,care,text,season}.{h,cpp}` — **core**: pure logic, no hardware, native-tested. (`pet` stayed at `src/`.) `care` = schedule + boot catch-up math; `text` = the NL/EN string table (`tr()`); settings in `include/care_config.h`.
 - `src/species/` — `species.h` (Species/AnimSpec/Biome/FoodItem types + Capability), `registry.{h,cpp}`, and each animal as data (`giraffe.cpp`, `groundhog.cpp`, `flamingo.cpp`, `cheetah.cpp`, `duck.cpp`, `panda.cpp`).
 - `src/anim/engine.{h,cpp}` — data-driven animation engine (pose floor, tics, foreground effect pool, food).
 - `src/anim/pet_view.{h,cpp}` — **the one pose-write seam**: every pose writer (emotion floor, idle/tic frames, kick, swap, picker close, away hide) calls it; it branches once on `activeSpecies().parts`: sprite decode into the pose buffer, or the rig.
 - `src/rig/` — the **pet rig** (`pet_rig.{h,cpp}`, `part_set.h`, `part_role.h`, `expression.{h,cpp}`): a pet drawn from separate parts (body, head, eyes, mouths, extras) as one container + slot `lv_image`s, created once; breathing, blink, eye-follow, mouth-on-touch, proportions, and an expression per emotion (`expressionFor`: pure, native-tested, exhaustive switch with no `default:` under `-Werror=switch` — a new `Emotion` fails `bun native` until it gets a row). LVGL + libc only (no Arduino), so `tools/sim/` compiles it as-is. Part sets are generated (`src/art/<sp>_parts.{c,h}`).
 - **render** (LVGL 9.6 is the only renderer): `src/ui.{h,cpp}` (scene object tree, procedural art, meters/buttons) + `src/render/{display,draw,sprite}` (LVGL display/flush over TFT_eSPI, `DrawCtx` draw helpers, PNG → RGB565A8 decode). `include/lv_conf.h` configures LVGL.
+- `src/ui/` — the **candy chrome** (LVGL-only, the simulator builds it): `theme` (palette, shared styles, Fredoka fonts), `hud` (top bar + heart meters), `actionbar` (round buttons), `fx` (particle pool, picture bubble, celebration banner, ambient drift), `decor` (seasons / special days / birthday layer + props), `icons` + `fonts/` (generated: `bun run icons`, `bun run fonts`).
 - `src/io/save.{h,cpp}` — NVS per-species care blocks + active-species id + last-seen UTC (v2, `SAVE_MAGIC` 0x6A, 104 B; a v1 0x69 save migrates once).
 - `src/main.cpp` — orchestration: loop, LVGL touch indev, WiFi/NTP, active-species pointer + atomic swap, picker, backlight.
 
@@ -69,6 +70,7 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 - **Custom draw callbacks must cull every primitive against the clip area** — LVGL calls them once per invalidated area per 24-row chunk; the `draw::` helpers (`render/draw.h`) cull for you. (Spike: unculled 185 ms → culled 45 ms busy frame.) Keep procedural art cheap.
 - **Heap is tight (no PSRAM): no per-frame or per-animation big mallocs.** The daydream borrows the kick-ball buffer (`anim::setDreamScratch`) because a 12 KB malloc per daydream fragmented the heap until LVGL's draw-time malloc asserted. An LVGL assert logs `[lv-assert]` and restarts (`lvAssertHook`).
 - **Pose buffer is RGB565A8 (3 B/px)**, allocated FIRST at boot at max species size (`sprite::alloc`), never realloc'd. **WiFi/NTP (`syncTime`) runs BEFORE LVGL init** — the WiFi driver needs the heap; built after LVGL's objects it failed to init.
+- **Effects allocate nothing at runtime; no layered opa/scale on composite widgets** (`src/ui/fx`, `decor`): every object is created once at boot and only moved/shown/hidden, motion comes from the loop clock (no `lv_anim`), and opacity/scale on a widget with children makes LVGL allocate a draw layer (heap spike). Controls take colours/fonts only from `theme`.
 - **Display on HSPI, touch on VSPI** (separate buses); upright only (`setRotation(1)`).
 - Species swap is **latched, applied only at the top of `loop()`** (atomic; no frame straddles two species). Pose buffer is allocated once at the max species size — never realloc on swap.
 

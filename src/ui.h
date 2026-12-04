@@ -5,6 +5,7 @@
 #include "species/registry.h"  // active-species descriptor (geometry accessors below)
 #include "render/draw.h"       // DrawCtx + primitives
 #include "core/text.h"         // tr(): NL/EN string table
+#include "ui/rect.h"           // Rect
 
 // The scene is an LVGL object tree (design D4), created ONCE at boot and only
 // moved / shown / invalidated afterwards. Back to front (spec "Layered scene
@@ -27,14 +28,6 @@ inline int spriteX()  { return activeSpecies().geom.x; }
 inline int spriteY()  { return activeSpecies().geom.y; }
 inline int horizonY() { return activeSpecies().geom.horizonY; }
 
-// Simple axis-aligned rect with a hit-test.
-struct Rect {
-  int16_t x, y, w, h;
-  bool contains(int px, int py) const {
-    return px >= x && px < x + w && py >= y && py < y + h;
-  }
-};
-
 namespace ui {
 
 // --- scene ---
@@ -47,16 +40,13 @@ void animateScenery();               // move movers / sway grass (LVGL redraws w
 void setPoops(uint8_t count);
 
 // --- controls (D6) ---
+// Action ids for the round action bar (ui/actionbar.h; the table is ACTIONS[] in main.cpp).
 enum Btn { BTN_FEED, BTN_DRINK, BTN_PLAY, BTN_CLEAN, BTN_BOOK, BTN_COUNT };
-extern const Rect BOOK_HIT;          // BOOK's generous hit container (x256..320, y182..240)
-void buildControls(lv_obj_t* screen);
-lv_obj_t* button(Btn b);             // the clickable object (BOOK: its hit container)
-lv_obj_t* buttonLabel(Btn b);        // its text label (nullptr for BOOK)
+void buildControls(lv_obj_t* screen);   // context button + status line (the action bar is ui/actionbar)
 lv_obj_t* ctxButton();               // placeholder context button (HOME / MEDS / BED / SNACK), upper right
 void setContext(TextId id);          // its label (core/text TextId::Ctx*); remembered for relabel()
 void setStatus(TextId id);           // centred status line (TextId::Msg*); TextId::Count hides it
 void relabel();                      // re-apply tr() to every table-backed label (after setLanguage)
-void setMeters(uint8_t hunger, uint8_t thirst, uint8_t fun, uint8_t hygiene);
 
 }  // namespace ui
 
