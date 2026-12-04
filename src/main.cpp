@@ -413,6 +413,15 @@ static int64_t lifeUtc() { return s_timeSynced ? (int64_t)time(nullptr) : 0; }
 static int lifeTz() { return lifeUtc() ? tzOffsetMinutes() : 0; }
 static void updateAgeSlot();   // the top bar's age text (group 5)
 
+// Stage care (hatch-and-grow D13): the ACTIVE animal's need rate follows its real stage. Called at boot
+// (before the catch-up), on a swap, after a stage rise and at hatch. An egg / unstarted animal is x1.
+static void applyNeedRate() {
+  const life::LifeRec& r = save::lifeRec(activeSpeciesIndex());
+  const uint16_t q8 = r.kind == (uint8_t)life::Kind::Hatched ? life::needRateQ8((life::Stage)r.stage) : 256;
+  if (pet.stageRateQ8() != q8) Serial.printf("[life] need rate x%u/256\n", (unsigned)q8);
+  pet.setStageRateQ8(q8);
+}
+
 static void lifeRefreshAll(const char* tag) {
   const int64_t nowUtc = lifeUtc();
   const int tz = lifeTz();
@@ -427,6 +436,7 @@ static void lifeRefreshAll(const char* tag) {
       Serial.printf("[life] stage %s %s: %u -> %u (day %lu, party %s)\n", tag, speciesAt(i).name, was, r.stage,
                     (unsigned long)life::currentDay(r, nowUtc, tz), life::partyPending(r) ? "pending" : "no");
   }
+  applyNeedRate();   // a stage may have risen for the active animal
 }
 
 // Once a minute: every hatched animal's powered-on minutes (the no-clock fallback), then the stage.
@@ -697,6 +707,45 @@ static const uint32_t EGG_STEP_MS = 250;   // one eggStep per EGG_TAP_GAP_MS: ta
 
 static life::LifeRec& activeLife() { return save::lifeRec(activeSpeciesIndex()); }
 
+// Style from care (D10): one counter per care kind, capped per hour (mash-proof). Runtime-only caps,
+// one per species slot. Counts only for a hatched baby/kid/teen (life::noteCare checks).
+// Games (play-and-games 6-7): call careNote(life::CareKind::Play) when a round counted.
+static const int CARE_SLOTS = 8;
+static life::CareCap s_careCap[CARE_SLOTS];
+static void careNote(life::CareKind k) {
+  const int i = activeSpeciesIndex();
+  if (i < 0 || i >= CARE_SLOTS || s_eggOn) return;
+  if (life::noteCare(save::lifeRec(i), s_careCap[i], k, millis())) {
+    save::markLifeDirty();
+    const life::LifeRec& r = save::lifeRec(i);
+    Serial.printf("[life] care %u -> sparkly %u sporty %u sleepy %u foodie %u\n", (unsigned)k, r.counters[0], r.counters[1],
+                  r.counters[2], r.counters[3]);
+  }
+}
+
+// Babies nap (D13): awake time counts only while the pet is up at home in the daytime; any touch or care
+// action resets it and ends a nap. LIFE_DEMO shortens both periods 30x (a demo day is 3 min).
+#ifdef LIFE_DEMO
+static const uint32_t NAP_SCALE_DIV = 30;
+#else
+static const uint32_t NAP_SCALE_DIV = 1;
+#endif
+static uint32_t s_napAwakeMs = 0;   // awake ms toward the next nap
+static uint32_t s_napEndMs   = 0;   // millis() when the running stage nap ends (0 = none)
+static void wakeFromStageNap(const char* why) {
+  s_napAwakeMs = 0;
+  if (pet.stageNapping()) { pet.setStageNap(false); s_napEndMs = 0; Serial.printf("[life] nap over (%s)\n", why); }
+}
+
+// The favourite idle flourish of a grown-up (D10); s_dbgStyle (debug key 'r') overrides the style.
+static int s_dbgStyle = -1;
+static uint32_t s_nextFlourish = 0;
+#ifdef LIFE_DEMO
+static const uint32_t FLOURISH_EVERY_MS = 30000;
+#else
+static const uint32_t FLOURISH_EVERY_MS = 4 * 60000;
+#endif
+
 // The top bar's name slot: the child's given name once the pet is named, else the species' default.
 static void refreshHudName() {
   const life::LifeRec& r = activeLife();
@@ -862,6 +911,7 @@ static void hatchNow(uint32_t now) {
   life::LifeRec& r = activeLife();
   life::hatch(r, lifeUtc());
   pet.load(100, 100, 100, 100, 0);                 // a fresh baby: full needs, no poop
+  applyNeedRate();                                 // babies' needs fall x1.5
   leaveEggScreen();
   s_wasHome = pet.presence() == Presence::Home;
   pet_view::setVisible(s_wasHome);
@@ -927,6 +977,8 @@ static void applySpeciesSwap(int idx) {
 
   // 3. the NEW animal's own care state, parts and anim state
   save::loadActive(pet);
+  applyNeedRate();                    // the new animal's stage rate
+  s_napAwakeMs = 0; pet.setStageNap(false);
   anim::onSpeciesChanged();
   showBall(false); showKite(false, 0);
   fx::clear();                        // nothing of the old animal's bursts / bubble / banner lingers
@@ -1155,12 +1207,16 @@ static void applyContext() {
 
 static void doContext(uint32_t now) {
   switch (s_ctx) {
-    case Ctx::Snack: pet.snack(); startEat(now, (int)Consume::Apple); break;
+    case Ctx::Snack:
+      pet.snack(); startEat(now, (int)Consume::Apple);
+      if (pet.presence() == Presence::Home) careNote(life::CareKind::Snack);
+      break;
     case Ctx::Meds:  pet.medicine(); break;
     case Ctx::Home:  pet.callHome(); logCare("home"); break;
     case Ctx::Bed:                       // tuck in; the screen dims once the finger lifts
       pet.tuckIn();
       if (pet.tucked()) s_lightsOutPending = true;
+      if (pet.tucked() && !pet.state().missedBedtime) careNote(life::CareKind::TuckIn);
       logCare("tuck-in");
       break;
   }
@@ -1187,6 +1243,7 @@ static void touchRead(lv_indev_t*, lv_indev_data_t* d) {
   if (s_touchDown) {
     wakeScreen(millis());
     if (pet.napping()) { pet.setNap(false); Serial.println("[care] nap over (touch)"); }
+    wakeFromStageNap("touch");
   }
   if (!s_touchDown && s_lightsOutPending) lightsOut();   // BED tap released: lights out
   d->point.x = s_tx;
@@ -1255,6 +1312,59 @@ static void onPetEdge(pethit::Edge edge, int x, int y) {
   }
 }
 
+// Babies' naps and a grown-up's favourite flourish (hatch-and-grow D13, D10). Once per frame.
+static void lifeBehaviourTick(uint32_t now, bool home) {
+  static uint32_t last = 0;
+  const uint32_t dt = last ? now - last : 0;
+  last = now;
+  const life::LifeRec& r = activeLife();
+  const bool hatched = r.kind == (uint8_t)life::Kind::Hatched;
+  const bool idleScene = s_mode == Mode::Normal && !eat.active && !play_.active && !cln.active && !slp.active &&
+                         !dream.active && !s_party.active && !s_pickerOpen && !namepad::isOpen() && !s_eggOn;
+
+  // ---- naps: awake time counts while the pet is up, at home, in the daytime, with a known clock ----
+  if (s_napEndMs && !pet.stageNapping()) { s_napEndMs = 0; s_napAwakeMs = 0; }   // a care action ended it (Pet::careHook)
+  if (pet.emotion() == Emotion::Excited || s_touchDown || pet.night()) s_napAwakeMs = 0;
+  const life::NapPolicy np = hatched ? life::napPolicy((life::Stage)r.stage) : life::NapPolicy{0, 0};
+  if (pet.stageNapping()) {
+    if (!home || pet.night() || pet.schoolWindow() || (int32_t)(now - s_napEndMs) >= 0) wakeFromStageNap("done");
+  } else if (np.awakeMin && home && idleScene && !pet.night() && !pet.schoolWindow() && !pet.napping() &&
+             !pet.nightSleeping() && !pet.sick() && s_timeSynced) {
+    s_napAwakeMs += dt;
+    if (s_napAwakeMs >= np.awakeMin * 60000u / NAP_SCALE_DIV) {
+      pet.setStageNap(true);
+      s_napEndMs = now + np.napMin * 60000u / NAP_SCALE_DIV;
+      if (s_napEndMs == 0) s_napEndMs = 1;
+      Serial.printf("[life] nap start (%u min)\n", (unsigned)np.napMin);
+    }
+  } else if (!np.awakeMin) {
+    s_napAwakeMs = 0;
+  }
+
+  // ---- favourite flourish: a grown-up, home, Happy, awake, about every 4 minutes ----
+  life::Style style = hatched && r.stage == (uint8_t)life::Stage::Grown ? (life::Style)r.style : life::Style::None;
+#ifdef DEBUG_KEYS
+  if (s_dbgStyle >= 0) style = (life::Style)(s_dbgStyle + 1);
+#endif
+  if (style == life::Style::None || !home || !idleScene || pet.emotion() != Emotion::Happy || pet.stageNapping() ||
+      pet.nightSleeping() || fx::speaking() || !pet_view::visible()) {
+    return;
+  }
+  if (s_nextFlourish == 0) { s_nextFlourish = now + FLOURISH_EVERY_MS; return; }
+  if ((int32_t)(now - s_nextFlourish) < 0) return;
+  s_nextFlourish = now + FLOURISH_EVERY_MS;
+  int hx = 160, hy = 90, hw = 0;
+  headForFx(hx, hy, hw);
+  switch (style) {
+    case life::Style::Sparkly:    fx::burst(fx::Particle::Spark, hx, hy + 8, 6, 44); break;
+    case life::Style::Sporty:     pet_view::hop(now); break;
+    case life::Style::Sleepyhead: fx::say(&icon_moon); break;      // a yawn: a drowsy bubble (no new body art)
+    case life::Style::Foodie:     fx::say(&icon_treat); break;     // thinking of a snack
+    default: break;
+  }
+  Serial.printf("[life] flourish style %u\n", (unsigned)style);
+}
+
 // Once per frame: score a finished session after the bridge time; recover from a lost RELEASE.
 static void cuddleTick(uint32_t now) {
   if (s_cdDown && !s_touchDown) onPetEdge(pethit::RELEASE, s_cdRelX, s_cdRelY);   // pethit hid mid-touch: no release edge came
@@ -1284,16 +1394,19 @@ static void onMenuChoice(playmenu::Choice c) {
     const uint32_t now = millis();
     setMode(Mode::Normal);
     pet.play(); startPlay(now); rewardFor(Reward::Play);
+    careNote(life::CareKind::Play);
     return;
   }
   setMode(c == Choice::Catch ? Mode::Catch : Mode::Memory);
 }
+// Hook (groups 6-7): a game round that counted calls careNote(life::CareKind::Play) before this.
 static void onGameClose() { setMode(Mode::Normal); }
 
 // The bedtime lamp: lays the blanket if needed (bedtime did), tucks the pet in, lights out after the tap lifts.
 static void onLamp() {
   pet.tuckIn();
   if (pet.tucked()) s_lightsOutPending = true;
+  if (pet.tucked() && !pet.state().missedBedtime) careNote(life::CareKind::TuckIn);   // within the bedtime hour
   logCare("tuck-in");
   setMode(Mode::Normal);                                      // closes bedtime ...
   bedtime::showSleeping(pet.tucked() && pet.nightSleeping(), petBox());   // ... the blanket stays on the sleeping pet
@@ -1313,9 +1426,9 @@ static void onButton(lv_event_t* e) {
   if (b == ui::BTN_CTX) { doContext(now); return; }   // HOME works while away; the others rest
   if (pet.presence() != Presence::Home) return;       // BOOK hold -> picker still works (loop)
   switch (b) {
-    case ui::BTN_BOOK:  pet.read(); return;       // instant on press, like the others
-    case ui::BTN_FEED:  pet.meal();  startEat(now, (int)Consume::Apple); rewardFor(Reward::Feed); break;
-    case ui::BTN_DRINK: pet.drink(); startEat(now, (int)Consume::Water); rewardFor(Reward::Drink); break;
+    case ui::BTN_BOOK:  pet.read(); wakeFromStageNap("care"); careNote(life::CareKind::Read); return;       // instant on press, like the others
+    case ui::BTN_FEED:  wakeFromStageNap("care"); pet.meal();  startEat(now, (int)Consume::Apple); rewardFor(Reward::Feed); break;
+    case ui::BTN_DRINK: wakeFromStageNap("care"); pet.drink(); startEat(now, (int)Consume::Water); rewardFor(Reward::Drink); break;
     case ui::BTN_PLAY:                                // the play menu (mini-games); a sleeping pet only answers sleepily
       if (s_eggOn) break;
       if (pet.nightSleeping()) fx::say(&icon_moon, tr(TextId::PlaySleeping));
@@ -1420,11 +1533,10 @@ void setup() {
   save::restore(pet);   // v2 (or a one-time v1 migration); a v1 dead=1 migrates to away
   const uint32_t lastSeenAtBoot = save::lastSeen();
   // Life records (own NVS key "life"): load, then reconcile the clock and recompute stages
-  // BEFORE the catch-up below. TODO(hatch-and-grow 7.1): set the active stage's rate
-  // (life::needRateQ8) on the pet here, once Pet::setStageRateQ8 exists. The catch-up
-  // below is skipped while the active record is not hatched (task 2.3).
+  // BEFORE the catch-up below (which uses the stage's need rate). The catch-up is skipped while
+  // the active record is not hatched (task 2.3).
   save::restoreLife(pet);
-  lifeRefreshAll("boot");
+  lifeRefreshAll("boot");              // also sets the stage need rate (applyNeedRate), before the catch-up
   play_save::begin();   // own NVS key "play": points, tricks, best catch per animal (play-and-games D8)
   Serial.printf("[play] tr: %s | %s\n", tr(TextId::PlayCaught), tr(TextId::TrickFlip));   // 1.4 check: Dutch by default
   Serial.printf("[life] active %s kind%u stage%u rate%u\n", activeSpecies().name,
@@ -1638,6 +1750,17 @@ void loop() {
         Serial.printf("[rig] debug away %s (visible=%d)\n", s_dbgAway ? "on" : "off", pet_view::visible());
       }
       else if (c == 'z') { dream.next = now; }
+      else if (c == 'l') {                                 // life counters + style
+        const life::LifeRec& r = activeLife();
+        Serial.printf("[life] counters sparkly %u sporty %u sleepy %u foodie %u | style %u gifts %u stage %u rate %u nap %d\n",
+                      r.counters[0], r.counters[1], r.counters[2], r.counters[3], r.style, r.gifts, r.stage,
+                      (unsigned)pet.stageRateQ8(), (int)pet.stageNapping());
+      }
+      else if (c == 'r') {                                 // cycle a forced style flourish: off, sparkly, sporty, sleepyhead, foodie
+        s_dbgStyle = s_dbgStyle >= 3 ? -1 : s_dbgStyle + 1;
+        s_nextFlourish = s_dbgStyle >= 0 ? now + 3000 : 0;
+        Serial.printf("[life] DEBUG: flourish style override %d\n", s_dbgStyle);
+      }
       else if (c == 'g') {                                 // +1 life day (works with and without a clock)
         life::LifeRec& r = activeLife();
         if (r.kind == (uint8_t)life::Kind::Hatched) {
@@ -1842,7 +1965,9 @@ void loop() {
       const bath::Result br = bath::tick(now, s_touchDown, s_tx, s_ty);
       if (br == bath::Result::Complete) {
         const uint8_t n = pet.poopCount();
+        const bool wasDirty = n > 0 || pet.hygiene() < 100;
         pet.clean(); startClean(now, n); rewardFor(Reward::Clean, n);
+        if (wasDirty) careNote(life::CareKind::Clean);
         const SpeciesAnchors a = pet_view::anchors();
         fx::burst(fx::Particle::Heart, a.mouthX, a.mouthY - 6, 3, 40);
         fx::say(&icon_soap, tr(TextId::PlaySqueaky));
@@ -1879,6 +2004,8 @@ void loop() {
              !pet.nightSleeping() && !eat.active && !play_.active && !cln.active && pet_view::visible()) {
     startParty(now);
   }
+
+  lifeBehaviourTick(now, home);
 
   // Need request: when a need is low the pet asks for it with a picture bubble
   // (design D8). Awake and at home, nothing else happening, at most once per 20 s.
