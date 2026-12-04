@@ -82,7 +82,12 @@ struct CareCap { uint32_t winStartMs[4]; uint8_t pts[4]; bool started[4]; };
 // Count one care action for a hatched baby/kid/teen; true if it counted. nowMs = uptime.
 bool noteCare(LifeRec& r, CareCap& cap, CareKind k, uint32_t nowMs);
 Style decideStyle(const uint16_t counters[4]);        // highest normalised score; ties sparkly>sporty>sleepyhead>foodie; all zero = sparkly
-uint8_t styleGift(Style s);                           // tiara / sweatband / nightcap / chef hat bit
+uint8_t styleGift(Style s);
+// The gift bits earned by the stages in (celebrated, stage] (D7: a skip gives every skipped
+// gift): kid = bow, teen = star clip, grown-up = the style's gift (tiara/sweatband/nightcap/chef).
+uint8_t giftsEarned(uint8_t celebrated, uint8_t stage, uint8_t style);
+// The accessory worn: the newest gift (highest bit), 0 = none.
+uint8_t wornGift(uint8_t gifts);                           // tiara / sweatband / nightcap / chef hat bit
 
 // ---- stage-based care (D13) -----------------------------------------------------
 // Rate on the decay and poop intervals: 256 = x1. Baby 384 (x1.5), kid 320 (x1.25), else 256.

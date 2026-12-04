@@ -25,6 +25,9 @@ enum class TextId : uint16_t {
   BdayNamed, Bday, NewYear,
   // life stages (hatch-and-grow): the egg hint and the hatch banner
   EggHint, Hatched,
+  // growing up (hatch-and-grow group 5): the party banners take the pet's name (%s);
+  // AgeFmt takes the stage word and the day number ("baby · dag 1")
+  GrewKid, GrewTeen, GrewAdult, StageBaby, StageKid, StageTeen, StageGrown, AgeFmt,
   Count
 };
 

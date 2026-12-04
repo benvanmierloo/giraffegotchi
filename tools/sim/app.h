@@ -28,6 +28,7 @@ void setEmotion(int i);
 int emotion();
 
 void setBaby(bool baby, uint32_t now_ms, bool instant);
+void setStage(int stage, uint8_t giftBit);   // life stage 1..4 (baby kid teen grown) proportions + the worn gift (0 = none)
 bool baby();
 void setAway(bool away);               // away = the pet is not drawn
 bool away();

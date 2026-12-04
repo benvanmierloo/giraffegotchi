@@ -48,7 +48,7 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 - **Meal** fills Hunger; **snack** +Fun/+Hunger/+2 weight; play −1 weight (weight 10..40, no penalty). Context button: HOME (away/school) > MEDS (sick) > BED (night, untucked) > SNACK.
 - **Bedtime**: BED tucks in + dims the screen; untucked for 60 min → Grumpy (mood only, sad pose) for 30 min after wake.
 - **Boot catch-up** (NTP only): night 0, school 1/4, cap 4 h world, never below 25; "I napped" if off ≥ 15 min. Heartbeat save keeps last-seen ≤ 5 min stale. **No NTP**: no school/night/catch-up, last-seen 0, nap after 2 h untouched.
-- `DEBUG_KEYS` (`PLATFORMIO_BUILD_FLAGS=-DDEBUG_KEYS bun upload`): `F` +1 h, `D`/`N` force day/night, `S` force school, `b` tuck in, `K` 8 h catch-up, `x` snack, `m` medicine, `H` call home, `i` state, `L` language, `e` cycle a forced emotion (rig expressions), `a` hide/show the pet (away), `g` baby proportions, `E` reset life (panda = egg, others unstarted) and restart, `W` egg warmth 99 (hatches next step), `u` egg +25 warmth (cracks at 33/66/90), `w` 10 s synthetic finger sweep, `[rig]` frame-time line every 3 s (+ the pet's own draw ms, `[rig] head anchor` 1/s, `[rig] idle <pose>`). `-DDEBUG_OFFLINE` skips WiFi (nap after 20 s).
+- `DEBUG_KEYS` (`PLATFORMIO_BUILD_FLAGS=-DDEBUG_KEYS bun upload`): `F` +1 h, `D`/`N` force day/night, `S` force school, `b` tuck in, `K` 8 h catch-up, `x` snack, `m` medicine, `H` call home, `i` state, `L` language, `e` cycle a forced emotion (rig expressions), `a` hide/show the pet (away), `g` +1 life day (stages and parties; `[life] DEBUG: +1 day`), `E` reset life (panda = egg, others unstarted) and restart, `W` egg warmth 99 (hatches next step), `u` egg +25 warmth (cracks at 33/66/90), `w` 10 s synthetic finger sweep, `[rig]` frame-time line every 3 s (+ the pet's own draw ms, `[rig] head anchor` 1/s, `[rig] idle <pose>`). `-DDEBUG_OFFLINE` skips WiFi (nap after 20 s). `-DLIFE_DEMO` makes a life day last 3 minutes (the calendar is ignored; baby -> grown-up in about 20 minutes).
 
 ## Invariants / gotchas (these bite — don't relearn them)
 
@@ -82,6 +82,8 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 - **Factory reset** = `settings::factoryReset()` (`nvs_flash_erase()` + restart): BOOT 10 s -> erase screen -> hold 3 s, or the page's reset form (type WISSEN/ERASE). Wipes settings and every pet key.
 - `.env` is only a developer seed (`SEED_*`, `SETUP_SKIP=1`); `[env:gift]` injects nothing. **Gifting: `bun erase` then `bun upload:gift`.** NVS is unencrypted. Never hold BOOT while switching on (download mode).
 - Debug keys (`-DDEBUG_KEYS`, `PLATFORMIO_BUILD_FLAGS=-DDEBUG_KEYS bun upload`) are listed in the glow-up overnight log; `X` forgets the settings (re-seed on a dev build) and never leave a board with `complete=0`.
+
+- **The growing-up party waits for home + awake + touch**: `stage > celebrated` alone never plays it. Until it plays the rig stays at the `celebrated` stage's size and the gift is not worn; needs already follow the real `stage`. The commit (`celebrated`, gift bits for every skipped stage, save) happens at the gift pop, so a power cut mid-party replays it. The worn gift is the highest `gifts` bit (`life::wornGift`); `ui/gift.cpp` draws it procedurally (no art) at `petHeadAnchor`.
 
 ## Testing
 

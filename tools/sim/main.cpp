@@ -19,6 +19,7 @@
 //                 [--play eat|kick|dream] [--idle POSE] [--faces]
 //                 [--needs H,T,F,C] [--name N] [--age A] [--badge B]      (top bar, candy-redesign)
 //                 [--date M-D] [--birthday M-D] [--child NAME] [--lang nl|en]   (seasons / special days / birthday)
+//                 [--stage 1..4 [--gift BIT]]   (life stage size: baby kid teen grown; the worn gift: 1 bow 2 star 4 tiara 8 sweatband 16 nightcap 32 chef; default = the stage's own)
 //                 [--egg WARMTH]   (the egg screen, hatch-and-grow: cracks at 33 / 66 / 90)
 //                 [--burst heart|star|spark] [--say [TEXT]] [--banner TEXT [--banner TEXT ...]]   (fx, at frame 0)   (frame f is at (f+1)*33 ms)
 //   bun run sim -- --list-emotions | --list-species
@@ -176,7 +177,7 @@ int main(int argc, char** argv) {
   const char* play = nullptr;
   const char* idle = nullptr;
   const char *hudName = nullptr, *hudAge = nullptr, *hudBadge = nullptr, *sayText = nullptr, *banners[5];
-  int eggWarmth = -1;
+  int eggWarmth = -1, stage = 0, giftBit = -1;
   int nBanners = 0, burstKind = -1, nh[4] = {-1, 0, 0, 0};
   bool say = false, langEn = false;
   int dateM = 0, dateD = 0, bdayM = 0, bdayD = 0;
@@ -216,6 +217,8 @@ int main(int argc, char** argv) {
       return 0;
     }
     else if (!strcmp(a, "--baby")) baby = true;
+    else if (!strcmp(a, "--stage")) { if (!(v = next()) || (stage = atoi(v)) < 1 || stage > 4) return usage(a); }
+    else if (!strcmp(a, "--gift")) { if (!(v = next()) || (giftBit = atoi(v)) < 0) return usage(a); }
     else if (!strcmp(a, "--away")) away = true;
     else if (!strcmp(a, "--night")) night = true;
     else if (!strcmp(a, "--blink")) { if (!(v = next())) return usage(a); ovr.force_blink = (int8_t)atoi(v); }
@@ -276,6 +279,7 @@ int main(int argc, char** argv) {
   if (!app::begin(inRam)) return 1;
   if (emotion) app::setEmotion(emotion);
   if (baby) app::setBaby(true, 0, true);
+  if (stage) app::setStage(stage, giftBit >= 0 ? (uint8_t)giftBit : stage == 2 ? 1 : stage == 3 ? 2 : stage == 4 ? 4 : 0);
   if (away) app::setAway(true);
   if (night) app::setNight(true);
   if (latch >= 0) app::setLatched(latch, true);

@@ -17,6 +17,7 @@
 #include "core/text.h"
 #include "core/life.h"
 #include "ui/egg.h"
+#include "ui/gift.h"
 #include "species/egg_looks.h"
 // CMakeLists.txt defines SIM_HAVE_<SPECIES> for every src/art/<species>_parts.c
 // it found, so a species shows up here as soon as it has been cut.
@@ -175,6 +176,8 @@ bool begin(bool parts_in_ram) {
     return false;
   }
   fx::setHeadAnchor(rigHead);
+  gift::setHeadAnchor(rigHead);
+  gift::build(scr);                        // the worn accessory: in front of the pet, behind the particles
   fx::build(scr);                          // particles + bubble: in front of the pet, behind the chrome
   hud::build(scr);
   hud::setName(s_sp->name);
@@ -240,6 +243,7 @@ void tick(const RigInput& in0) {
   }
   lv_obj_set_hidden(s_prop, !prop);
   s_rig.update(in);
+  gift::tick(in.now_ms);
   decor::tick(in.now_ms, true);
   fx::tick(in.now_ms);
   hud::tick(in.now_ms);
@@ -285,6 +289,14 @@ void setBaby(bool baby, uint32_t now_ms, bool instant) {
   printf("[sim] %s\n", baby ? "baby" : "grown-up");
 }
 bool baby() { return s_baby; }
+void setStage(int stage, uint8_t giftBit) {
+  const life::StageProfile p = life::stageProfile((life::Stage)stage);
+  RigProportions rp;
+  rp.body = p.body; rp.head = p.head; rp.eye = p.eyeBoost;
+  s_rig.setProportions(rp, 0, 0);
+  gift::wear(giftBit, 0, false);
+  printf("[sim] stage %d: body %.2f head %.2f gift 0x%02X\n", stage, p.body, p.head, giftBit);
+}
 
 void setAway(bool away) {
   s_away = away;

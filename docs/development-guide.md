@@ -273,3 +273,9 @@ Data + art only — no engine changes. Full human steps: the **Adding an animal*
 - Custom draw callbacks use the `draw::` helpers (`render/draw.h`), which cull against the clip area — keep procedural art cheap.
 - Heap is tight (no PSRAM): no per-frame or per-animation big mallocs. Watch the `[heap]` serial lines; an LVGL assert logs `[lv-assert]` and restarts.
 - Constants are `static constexpr`/`static const` with an inline rationale; comments explain **why**.
+
+## Life stages: testing growth
+
+- Serial `g` (needs `-DDEBUG_KEYS`) adds one life day to the active animal; the stage rises and a party is pending until the pet is home, awake and touched.
+- `-DLIFE_DEMO` (`PLATFORMIO_BUILD_FLAGS="-DDEBUG_KEYS -DLIFE_DEMO" bun upload`) makes a day last 3 minutes by ignoring the calendar and counting each real minute as 480 awake minutes: baby, kid, teen, grown-up in about 20 minutes, with `[life] stage` lines.
+- Simulator: `bun run sim -- --shot x.png --stage 1..4 [--gift 1|2|4|8|16|32]` shows each stage's size and a worn accessory.
