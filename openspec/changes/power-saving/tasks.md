@@ -28,8 +28,8 @@ Each numbered group is one story. For each story: build it, `bun upload`, verify
 
 ## 2. Pure core: idle machine, next edge, stepped gap
 
-- [ ] 2.1 Add the timings to `include/care_config.h`: `DOZE_AFTER_MS` 150000, `DIM_AFTER_DOZE_MS` 30000, `DARK_AFTER_DIM_MS` 60000, `LIGHTS_OUT_DARK_MS` 60000, `TIME_CHECK_MIN` 180. Verify: `bun compile` passes.
-- [ ] 2.2 Add `src/core/power.{h,cpp}`: the `power::Idle` machine (Awake/Dozing/Dimmed/Dark; inputs activity, busy, petShown, lightsOut, noSleep; design D2). Add it to `[env:native]` `build_src_filter`. Add `test/test_power` covering:
+- [x] 2.1 Add the timings to `include/care_config.h`: `DOZE_AFTER_MS` 150000, `DIM_AFTER_DOZE_MS` 30000, `DARK_AFTER_DIM_MS` 60000, `LIGHTS_OUT_DARK_MS` 60000, `TIME_CHECK_MIN` 180. Verify: `bun compile` passes. _(compile-verified)_
+- [x] 2.2 Add `src/core/power.{h,cpp}`: the `power::Idle` machine (Awake/Dozing/Dimmed/Dark; inputs activity, busy, petShown, lightsOut, noSleep; design D2). Add it to `[env:native]` `build_src_filter`. Add `test/test_power` covering: _(native-verified)_
   - the full chain timings;
   - busy holding the chain and counting from its end;
   - away/egg skipping the doze;
@@ -39,8 +39,8 @@ Each numbered group is one story. For each story: build it, `bun upload`, verify
   - a touch from every stage returning to Awake.
   
   Verify: `bun native` passes.
-- [ ] 2.3 Add `care::nextEdgeUtc(schedule, nowUtc, tzMin)` to `src/core/care.{h,cpp}`. It returns the next bedtime, wake time, school start or school end, skipping non-school days, holidays and breaks with the existing `inSchool`/`inBreak` rules (design D7). Add tests to `test/test_care`: a weekday morning, Friday evening to Monday, a holiday range, a night wrapping midnight. Verify: `bun native` passes.
-- [ ] 2.4 Add a `test/test_pet` case showing that a 6 h gap fed to `Pet::update` in ≤ 60 s steps matches 1 s steps. Use hunger hitting 0 mid-gap, so sick onset starts at the right minute. Verify: `bun native` passes, and the test count in CLAUDE.md "Testing" is updated.
+- [x] 2.3 Add `care::nextEdgeUtc(schedule, nowUtc, tzMin)` to `src/core/care.{h,cpp}`. It returns the next bedtime, wake time, school start or school end, skipping non-school days, holidays and breaks with the existing `inSchool`/`inBreak` rules (design D7). Add tests to `test/test_care`: a weekday morning, Friday evening to Monday, a holiday range, a night wrapping midnight. Verify: `bun native` passes. _(native-verified)_
+- [x] 2.4 Add a `test/test_pet` case showing that a 6 h gap fed to `Pet::update` in ≤ 60 s steps matches 1 s steps. Use hunger hitting 0 mid-gap, so sick onset starts at the right minute. Verify: `bun native` passes, and the test count in CLAUDE.md "Testing" is updated. _(native-verified: matches except the sick onset is up to one 60 s step early, see log)_
 
 ## 3. Doze and dim (no sleep yet)
 

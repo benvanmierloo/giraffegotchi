@@ -41,3 +41,24 @@
 #ifndef UI_DEFAULT_LANG
 #define UI_DEFAULT_LANG UI_LANG_NL
 #endif
+
+// Power saving (power-saving D2/D7). Idle chain after the last activity: Dozing at
+// DOZE_AFTER_MS, Dimmed DIM_AFTER_DOZE_MS later, Dark DARK_AFTER_DIM_MS after that.
+// Lights-out (tuck-in) goes Dimmed at once and Dark after LIGHTS_OUT_DARK_MS.
+#ifndef DOZE_AFTER_MS
+#define DOZE_AFTER_MS 150000
+#endif
+#ifndef DIM_AFTER_DOZE_MS
+#define DIM_AFTER_DOZE_MS 30000
+#endif
+#ifndef DARK_AFTER_DIM_MS
+#define DARK_AFTER_DIM_MS 60000
+#endif
+#ifndef LIGHTS_OUT_DARK_MS
+#define LIGHTS_OUT_DARK_MS 60000
+#endif
+// Nightly quiet time check, minutes after local midnight (03:00 default; must lie in the night window).
+// The spec text says 180 as the default.
+#ifndef TIME_CHECK_MIN
+#define TIME_CHECK_MIN 180
+#endif

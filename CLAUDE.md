@@ -88,7 +88,7 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 
 ## Testing
 
-- `bun native` — Unity tests over the pure core and the rig's expression table (hardware-free; the automated safety net; 106 test cases at last count). Keep core hardware-free.
+- `bun native` — Unity tests over the pure core and the rig's expression table (hardware-free; the automated safety net; 120 test cases at last count). Keep core hardware-free.
 - render/anim/main are hardware-bound → look-check the rig on the Mac (`bun run sim:shots`), then verify on-device (Elliot flashes + watches; serial traces `[daynight]`/`[care]`/`[save]`/`[swap]`/`[heap]`). Behavior-neutral A/B baseline: `openspec/changes/archive/2026-07-01-swappable-animals/baseline.md`.
 
 ## State (2026-12-04)
