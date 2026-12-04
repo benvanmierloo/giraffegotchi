@@ -175,4 +175,4 @@ tuck-in, ~48 s asleep, then `D`).
 - `[rig]` 3 s windows (577): whole-refresh avg 20.2–40.9 ms (median 25.2), the pet's own draw
   max ≤ 18.5 ms; the ~177 ms single frames are the full-screen repaints (picker close, swap,
   day/night).
-- Side effect: the panda's saved weight went 14 → 10 (twelve snacks and plays in 30 min).
+- Side effect: the panda's weight dipped 14 → 10 during the soak (twelve snacks and plays in 30 min) and reloaded as 12.
