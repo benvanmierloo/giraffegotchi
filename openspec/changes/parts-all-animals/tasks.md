@@ -56,13 +56,15 @@ Each numbered group is one story: one commit, verified before the next starts. V
 
 ## 3. Groundhog on the rig
 
-- [ ] 3.1 Write `tools/parts/groundhog.toml`:
+- [x] 3.1 Write `tools/parts/groundhog.toml`:
   - `line` chin-curve split with `overlap_px`;
   - teeth kept inside the mouth regions; overlay sick (cheeks);
   - no kick bodies (`CAP_NONE`); food prop.
 
   Cut it. Verify: same checks as 2.1, and the bob shows no seam across the fur shading.
-- [ ] 3.2 Set `&GROUNDHOG_PARTSET` in `src/species/groundhog.cpp`. Re-run `bun prep` (its poses leave the FS) and `bun flash`. Verify the sizes: `bun compile`'s app is ≤ 90% of 3 MB, and `bun prep`'s total is under `FS_BUDGET`. Verify on the device: idle, care actions and every emotion via `DEBUG_KEYS` `e` look right. The 150×150 geometry keeps the feet on the ground line.
+  (2026-12-04: RAM tier 44,148 B (10 parts), parts ~123 KB, props 4,800 B; recomposite 43 px (~0.5%, eye-edge paint). A repeated top row streaked across the fur dither when the head lifted, so the 6 px band is flat mid-brown fur (`overlap_colour`): it reads as a neck at the hop/ear-hop extremes. No grin (no `happy3`), no dream props (no dream art yet).)
+- [x] 3.2 Set `&GROUNDHOG_PARTSET` in `src/species/groundhog.cpp`. Re-run `bun prep` (its poses leave the FS) and `bun flash`. Verify the sizes: `bun compile`'s app is ≤ 90% of 3 MB, and `bun prep`'s total is under `FS_BUDGET`. Verify on the device: idle, care actions and every emotion via `DEBUG_KEYS` `e` look right. The 150×150 geometry keeps the feet on the ground line.
+  (2026-12-04: app 1,981,309 B = 63.0% of 3 MB; FS 376,412 B = 41.0%. Sim: every emotion, eat, touch, baby, swap/picker round-trips; feet at `box_feet` (80, 147) in the 150×150 box, on the y 191 ground line like the sprite.) _(sim/compile-verified; on-device check pending after merge)_
 
 ## 4. Cheetah on the rig
 

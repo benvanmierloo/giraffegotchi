@@ -22,7 +22,7 @@ source_h    = 1116
 arena_bytes = 72000
 # Where the rig's feet stand in the 150x160 sprite box: the rig recomposite
 # matched against data/duck/happy.png (best silhouette overlap).
-box_feet    = [75, 157]
+box_feet    = [78, 156]
 
 palette_sources = ["happy", "blink", "excited"]
 palette_extra = ["sick", "dirty", "reading", "kick2", "thirsty", "sleepy", "hungry"]

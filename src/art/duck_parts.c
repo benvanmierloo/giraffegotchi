@@ -9973,7 +9973,7 @@ const PartSet DUCK_PARTSET = {
   },
   .feetX = 63, .feetY = 157,
   .neckX = 63, .neckY = 85,
-  .boxFeetX = 75, .boxFeetY = 157,   /* feet inside the sprite box (-1 = bottom-centre) */
+  .boxFeetX = 78, .boxFeetY = 156,   /* feet inside the sprite box (-1 = bottom-centre) */
   .lookL = {2, 2, 3, 1},   /* left, right, up, down px */
   .lookR = {2, 3, 3, 1},
   .ramBytes = 65504u,
