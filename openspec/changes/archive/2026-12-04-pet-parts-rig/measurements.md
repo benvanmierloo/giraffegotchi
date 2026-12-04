@@ -51,6 +51,7 @@ one.
 |---|---|---|---|
 | `ab2f7b0` (before groups 3–4, panda from sprites) | free=103816 largest=19444 | free=80032 largest=19444 | 1,319,541 B |
 | group 4 (panda on the rig) | free=102184 largest=17396 | free=76140 largest=17396 | 1,540,637 B (73.5 %) |
+| **final (groups 5–7, archived)** | free=102676 largest=18420 | **free=76756 largest=18420** | 1,542,197 B (73.5 %) |
 
 Free heap is 3.9 KB lower: +1.6 KB static RAM (the rig's per-role descriptor table and slot
 caches, visible already at `[heap] boot`) and +2.3 KB of LVGL objects (the rig container + 15 slot
@@ -176,3 +177,9 @@ tuck-in, ~48 s asleep, then `D`).
   max ≤ 18.5 ms; the ~177 ms single frames are the full-screen repaints (picker close, swap,
   day/night).
 - Side effect: the panda's weight dipped 14 → 10 during the soak (twelve snacks and plays in 30 min) and reloaded as 12.
+
+## Final heap verdict (release build, panda active)
+
+`[heap] setup done: free=76,756 largest8bit=18,420`, against 80,032 / 19,444 before groups 3–4
+(`ab2f7b0`): **−3.3 KB free, −1.0 KB largest block, inside the spec's 4 KB.** Group 5 won back
+~630 B by giving `PetRig` descriptors only for the RAM-tier roles.
