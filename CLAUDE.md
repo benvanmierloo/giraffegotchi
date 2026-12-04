@@ -9,7 +9,7 @@ duck/"waddles" (marsh), panda/"oreo" (bamboo grove — the default species).
 ## Commands (bun scripts — `bun run help` lists them)
 
 - `bun compile` — build · `bun upload` — flash firmware · `bun uploadfs` — flash sprites (`data/`)
-- `bun flash` — firmware + sprites · `bun native` — 43 unit tests · `bun monitor` — serial
+- `bun flash` — firmware + sprites · `bun native` — 60 unit tests · `bun monitor` — serial
 - `bun run cleanart <sp>` — prep raw art in `img/<sp>/` (bg-remove + align frames; `.backups/` + `cleanart:revert`)
 - `bun prep [species]` — sprite conversion (`img/<sp>/` → `data/<sp>/`) · `bun setup` — one-time `.venv`+Pillow+numpy
 - Rule: `bun upload` for code changes; `bun flash`/`uploadfs` when `data/` sprites changed. Upright only (no flipped build).
@@ -18,11 +18,11 @@ duck/"waddles" (marsh), panda/"oreo" (bamboo grove — the default species).
 
 ## Architecture (layered, one-way: `main → {render, anim, species, core} → hw`)
 
-- `src/pet.{h,cpp}` + `src/core/sky.{h,cpp}` — **core**: pure logic, no hardware, native-tested. (`pet` stayed at `src/`; only `sky` moved to `core/`.)
+- `src/pet.{h,cpp}` + `src/core/{sky,care,text}.{h,cpp}` — **core**: pure logic, no hardware, native-tested. (`pet` stayed at `src/`.) `care` = schedule + boot catch-up math; `text` = the NL/EN string table (`tr()`); settings in `include/care_config.h`.
 - `src/species/` — `species.h` (Species/AnimSpec/Biome/FoodItem types + Capability), `registry.{h,cpp}`, and each animal as data (`giraffe.cpp`, `groundhog.cpp`, `flamingo.cpp`, `cheetah.cpp`, `duck.cpp`, `panda.cpp`).
 - `src/anim/engine.{h,cpp}` — data-driven animation engine (pose floor, tics, foreground effect pool, food).
 - **render** (LVGL 9.6 is the only renderer): `src/ui.{h,cpp}` (scene object tree, procedural art, meters/buttons) + `src/render/{display,draw,sprite}` (LVGL display/flush over TFT_eSPI, `DrawCtx` draw helpers, PNG → RGB565A8 decode). `include/lv_conf.h` configures LVGL.
-- `src/io/save.{h,cpp}` — NVS per-species care blocks + active-species id (versioned, `SAVE_MAGIC` 0x69).
+- `src/io/save.{h,cpp}` — NVS per-species care blocks + active-species id + last-seen UTC (v2, `SAVE_MAGIC` 0x6A, 104 B; a v1 0x69 save migrates once).
 - `src/main.cpp` — orchestration: loop, LVGL touch indev, WiFi/NTP, active-species pointer + atomic swap, picker, backlight.
 
 Full detail: `docs/architecture.md`. Build/flash/art: `docs/development-guide.md`. Rendering
@@ -35,6 +35,16 @@ Data + art, **no engine changes**. Generate art (`docs/PET_PROMPT.md`) into `img
 (copy `groundhog.cpp`) → register in `registry.cpp` → `bun flash`. Full steps: README "Adding an animal".
 **AI-agent playbook: `docs/adding-an-animal-agent.md`** (every animal defines its own food + biome).
 
+## Care rules (kind-care-rules; full spec `openspec/specs/care-rules/`)
+
+The pet **never dies and never punishes**. All rules live in `Pet` (core, native-tested); `main` only feeds wall-clock facts.
+- **World clock**: needs/poop/sick timers run on world time — paused at night (bedtime..wake from `care_config.h`, 20:00–07:00) and at grandma's, **1/4 speed at school** (Mon–Fri 08:30–15:30). Needs empty in ~8 h awake; poop every 70 min costs 15 Hygiene, also at the 4-poop cap.
+- **Sick** after 2 h world at Hunger/Hygiene 0, and it *stays* sick until medicine or 2 care actions. **Grandma** after 24 h sick (world paused, pet hidden); HOME brings it back with every need ≥ 50, nothing lost. No prank death (fast-mash gag removed).
+- **Meal** fills Hunger; **snack** +Fun/+Hunger/+2 weight; play −1 weight (weight 10..40, no penalty). Context button: HOME (away/school) > MEDS (sick) > BED (night, untucked) > SNACK.
+- **Bedtime**: BED tucks in + dims the screen; untucked for 60 min → Grumpy (mood only, sad pose) for 30 min after wake.
+- **Boot catch-up** (NTP only): night 0, school 1/4, cap 4 h world, never below 25; "I napped" if off ≥ 15 min. Heartbeat save keeps last-seen ≤ 5 min stale. **No NTP**: no school/night/catch-up, last-seen 0, nap after 2 h untouched.
+- `DEBUG_KEYS` (`PLATFORMIO_BUILD_FLAGS=-DDEBUG_KEYS bun upload`): `F` +1 h, `D`/`N` force day/night, `S` force school, `b` tuck in, `K` 8 h catch-up, `x` snack, `m` medicine, `H` call home, `i` state, `L` language. `-DDEBUG_OFFLINE` skips WiFi (nap after 20 s).
+
 ## Invariants / gotchas (these bite — don't relearn them)
 
 - **Nothing species-specific outside the `Species` descriptor** (paths, geometry, anchors, palette, props, food).
@@ -43,7 +53,7 @@ Data + art, **no engine changes**. Generate art (`docs/PET_PROMPT.md`) into `img
 - **Picker icons are fixed 64×64** — `sprite::decodeOpaque` copies each line at the PNG's native width (no scaling), so tiles can't shrink below 64px wide. The picker is built on `lv_layer_top()` when opened and deleted when closed (~11 KB only while up); the scene (`ui::sceneRoot()`) is hidden while it's open. Icons are decoded as opaque RGB565 (key → tile colour) into the pose-buffer arena (8 KB each, ≤ 8 per page, pagination via "more"); on close the pose is re-decoded (`sprite::reload`). Layout is LVGL flex (4-column row-wrap grid), centred by the flex container.
 - **Magenta `0xF81F` is the transparency key in the PNGs**, never inside a silhouette — but it is consumed at **decode time only** (`render/sprite.cpp`: the first pixel = the key → alpha 0 in an RGB565A8 buffer). After decode it's real alpha; nothing at render time knows about magenta. Keep `prep_sprite.py MAGENTA_RGB` in lockstep.
 - **Sprites downscale with LANCZOS at `PX=1` (full-res), then re-harden alpha to 1-bit** (`prep_sprite.py _downscale`). NEAREST *dropped* thin features — dream shapes were unrecognizable blobs. Output is **adaptive palette-64 PNG** (`save_sprite`, `dither=NONE`) so full-res fits flash (~40%); PNGdec decodes indexed PNGs on-device. Don't revert to NEAREST, and don't enable dithering (it scatters the magenta key into the art).
-- **One pose-buffer writer per frame**, priority `dead > kick > tic > emotion`. Foreground effects (`anim::buildForeground` pool) are separate LVGL objects in front of the pet and never touch the pose buffer.
+- **One pose-buffer writer per frame**, priority `kick > tic > emotion` (the pet is hidden while not Home). Foreground effects (`anim::buildForeground` pool) are separate LVGL objects in front of the pet and never touch the pose buffer.
 - **No direct panel draws.** Only the LVGL flush in `render/display.cpp` touches the TFT; everything else is an LVGL object or a custom-draw callback.
 - **Objects are created once at boot** and only shown/hidden/moved (`draw::obj`, `draw::show`); never create per frame. The picker is the one exception (built on open).
 - **After rewriting a sprite buffer call `lv_image_cache_drop` + re-set the src** — `sprite::decode` does it; don't bypass it.
@@ -55,8 +65,8 @@ Data + art, **no engine changes**. Generate art (`docs/PET_PROMPT.md`) into `img
 
 ## Testing
 
-- `bun native` — 43 Unity tests over `pet` + `sky` (hardware-free; the automated safety net). Keep core hardware-free.
-- render/anim/main are hardware-bound → verify on-device (Elliot flashes + watches; serial traces `[daynight]`/`[save]`/`[swap]`/`[prank]`/`[heap]`/`[png]`). Behavior-neutral A/B baseline: `_bmad-output/implementation-artifacts/epic1-baseline.md`.
+- `bun native` — 60 Unity tests over `pet` + `sky` + `care` + `text` (hardware-free; the automated safety net). Keep core hardware-free.
+- render/anim/main are hardware-bound → verify on-device (Elliot flashes + watches; serial traces `[daynight]`/`[care]`/`[save]`/`[swap]`/`[heap]`/`[png]`). Behavior-neutral A/B baseline: `_bmad-output/implementation-artifacts/epic1-baseline.md`.
 
 ## State (2026-12-03)
 

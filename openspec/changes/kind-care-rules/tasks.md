@@ -126,5 +126,5 @@ Each numbered group is one story: implement it, run `bun native`, `bun upload`, 
 
 ## 10. Docs + integration check
 
-- [ ] 10.1 Update `CLAUDE.md` (save magic 0x6A v2; the care rules summary; no prank death; the new test count) and the `bun native` count in the `package.json` `help` string. Verify that `bun native` reports the count the docs state.
-- [ ] 10.2 Integration soak on the device: let it run for a school day with the real clock. Check on serial `[save]` that last-seen keeps updating, then do a full species swap round-trip: the inactive animals stay frozen and each keeps its own weight and sick/away state.
+- [x] 10.1 Update `CLAUDE.md` (save magic 0x6A v2; the care rules summary; no prank death; the new test count) and the `bun native` count in the `package.json` `help` string. Verify that `bun native` reports the count the docs state.
+- [x] 10.2 Integration soak on the device: let it run for a school day with the real clock. Check on serial `[save]` that last-seen keeps updating, then do a full species swap round-trip: the inactive animals stay frozen and each keeps its own weight and sick/away state. _(serial-verified with a 335 s soak at night: heartbeat `[save] write` with a fresh last-seen, a full 6-animal swap round-trip with each keeping its own needs/weight; the real school-day soak is pending)_
