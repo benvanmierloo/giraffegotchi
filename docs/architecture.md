@@ -309,11 +309,14 @@ layers: particles use plain image opacity, the bubble and banner use translate/p
 - **`actionbar::setIcon(id, icon)` / `actionbar::setLatched(id, on)`** and the `ACTIONS[]` list
   are described above.
 - Care rewards live in `main.cpp` `rewardFor(Reward)` (FEED/DRINK hearts at the mouth, PLAY stars
-  over the head, CLEAN twinkles per swept poop); the DEBUG_KEYS care keys call it too. Debug keys
+  over the head, CLEAN twinkles per swept poop once a bath completes); the DEBUG_KEYS care keys call it too. CLEAN no longer
+  cleans at once: it enters `Mode::Bath` (`ui/bath.*`: sponge, bar, bubbles; `bath::tick` returns Complete, which calls `pet.clean()`).
+  Touches on the pet come from the `ui/pethit.*` hit object through `onPetEdge` (rub = cuddle beats, tap = hop).
+  Debug key `c` toggles the bath (it used to clean at once). Debug keys
   (build with `-DDEBUG_KEYS`): `q` burst, `y` bubble, `n` four banners at once ('b' stays tuck-in),
   `J` cycles a date override (10 Jan, 5 Feb, 10 Apr, 4 Jul, 30 Oct, 24 Dec, 1 Jan, her birthday, off;
   the spec's `D` was already "force day"; needs a synced clock).
-- Sim: `--needs H,T,F,C`, `--name/--age/--badge`, `--burst heart|star|spark`, `--say [TEXT]`,
+- Sim: `--bath PCT[,X,Y]` (the sponge bath) and `--burst-at X,Y` (the particles at the finger), `--needs H,T,F,C`, `--name/--age/--badge`, `--burst heart|star|spark`, `--say [TEXT]`,
   `--banner TEXT` (repeat to queue), `--date M-D` (the date; shoots winter, February, spring, autumn, Halloween, Christmas, 1 Jan), `--birthday M-D --child NAME` (set before the date), `--lang nl|en`; interactively `b y c h`. Shots run on a 33 ms/frame fake clock.
 
 ## 11. Life stages (hatch-and-grow)

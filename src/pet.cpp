@@ -92,6 +92,11 @@ void Pet::snack() {
   careHook();
 }
 
+void Pet::addFun(uint8_t n) {
+  if (presence() != Presence::Home) return;
+  add(StatId::Fun, n);
+}
+
 void Pet::clean() {
   if (presence() != Presence::Home) return;
   poop_ = 0;

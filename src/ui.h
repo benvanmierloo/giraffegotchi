@@ -37,6 +37,7 @@ void onSpeciesChanged();             // re-latch per-biome state + repaint (afte
 void repaint();                      // invalidate the whole scene (phase change, swap)
 void setPhase(uint32_t now);         // breeze phase for grass/clouds/birds/critters
 void animateScenery();               // move movers / sway grass (LVGL redraws what changed)
+void setScenery(bool on);            // game mode hides clouds / birds / critters / grass / trees
 void setPoops(uint8_t count);
 
 // --- controls (D6) ---

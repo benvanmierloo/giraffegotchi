@@ -20,6 +20,11 @@ RigInput   s_lastIn;               // last frame's input (re-placing the parts a
 uint8_t    s_lookPrio = 0;
 int        s_lookX = 0, s_lookY = 0;
 pet_view::Mouth s_mouth = pet_view::Mouth::Auto;
+int        s_feetX = 0, s_feetY = 0;   // the resting feet placement (the hop offsets from it)
+uint32_t   s_hopT0 = 0;                // millis() of the hop's start; 0 = none
+bool       s_hopOn = false;
+constexpr uint32_t HOP_MS = 380;
+constexpr int      HOP_PX = 14;
 #ifdef DEBUG_KEYS
 bool       s_baby = false;
 uint32_t   s_sweepT0 = 0, s_sweepMs = 0;
@@ -60,7 +65,10 @@ void onSpeciesChanged() {
     // measures them inside the geom box, -1 = bottom-centre).
     const int fx = sp.parts->boxFeetX >= 0 ? sp.parts->boxFeetX : sp.geom.w / 2;
     const int fy = sp.parts->boxFeetY >= 0 ? sp.parts->boxFeetY : sp.geom.h;
-    s_rig.setFeet(sp.geom.x + fx, sp.geom.y + fy);
+    s_feetX = sp.geom.x + fx;
+    s_feetY = sp.geom.y + fy;
+    s_hopOn = false;
+    s_rig.setFeet(s_feetX, s_feetY);
     attachRig();
   } else {
     s_rig.detach();   // a species without parts (never shipped) draws nothing
@@ -125,6 +133,12 @@ void lookAt(int x, int y, uint8_t prio) {
   s_lookY = y;
 }
 
+void hop(uint32_t now) {
+  if (!s_rigOn || !s_visible) return;
+  s_hopOn = true;
+  s_hopT0 = now;
+}
+
 void mouthCue(Mouth m) { s_mouth = m; }
 
 void tick(uint32_t now, bool touchDown, int tx, int ty) {
@@ -136,6 +150,11 @@ void tick(uint32_t now, bool touchDown, int tx, int ty) {
   s_lookPrio = 0;
   s_mouth = Mouth::Auto;
   if (!s_rigOn || !s_visible) return;
+  if (s_hopOn) {                       // feet follow a half sine; land exactly back on the rest placement
+    const uint32_t t = now - s_hopT0;
+    if (t >= HOP_MS) { s_hopOn = false; s_rig.setFeet(s_feetX, s_feetY); }
+    else s_rig.setFeet(s_feetX, s_feetY - (int)(HOP_PX * sinf(3.14159265f * (float)t / (float)HOP_MS)));
+  }
 #ifdef DEBUG_KEYS
   if (s_sweepMs && now - s_sweepT0 < s_sweepMs) {   // synthetic finger: an ellipse over the screen
     const float ph = (float)(now - s_sweepT0) / 2500.f * 6.2831853f;

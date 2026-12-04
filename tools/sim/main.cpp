@@ -22,6 +22,8 @@
 //                 [--date M-D] [--birthday M-D] [--child NAME] [--lang nl|en]   (seasons / special days / birthday)
 //                 [--stage 1..4 [--gift BIT]]   (life stage size: baby kid teen grown; the worn gift: 1 bow 2 star 4 tiara 8 sweatband 16 nightcap 32 chef; default = the stage's own)
 //                 [--egg WARMTH]   (the egg screen, hatch-and-grow: cracks at 33 / 66 / 90)
+//                 [--bath PCT[,X,Y]] [--burst-at X,Y]   (the sponge bath bar + sponge + bubbles; --burst-at puts the --burst particles at the finger)
+//                 [--bedtime [lay]] [--sleep-blanket] [--play-menu] [--game [TITLE]]   (play-and-games 4-5: blanket + lamp, the blanket over a sleeper, the play menu, the game shell)
 //                 [--burst heart|star|spark] [--say [TEXT]] [--banner TEXT [--banner TEXT ...]]   (fx, at frame 0)   (frame f is at (f+1)*33 ms)
 //   bun run sim -- --list-emotions | --list-species
 //   --species NAME also works interactively (default: panda).
@@ -179,6 +181,10 @@ int main(int argc, char** argv) {
   const char* idle = nullptr;
   const char *hudName = nullptr, *hudAge = nullptr, *hudBadge = nullptr, *sayText = nullptr, *banners[5];
   int eggWarmth = -1, stage = 0, giftBit = -1;
+  int bathPct = -1, bathX = 160, bathY = 120, burstAtX = -1, burstAtY = -1;
+  int bedtime = 0;                                  // 1 = bedtime open, 2 = the blanket already laid
+  bool sleepBlanket = false, playMenu = false;
+  const char* game = nullptr;
   int nBanners = 0, burstKind = -1, nh[4] = {-1, 0, 0, 0};
   bool say = false, langEn = false, pickerNames = false, namepad = false, accents = false;
   const char* namepadText = "";
@@ -246,6 +252,12 @@ int main(int argc, char** argv) {
       burstKind = !strcmp(v, "heart") ? 0 : !strcmp(v, "star") ? 1 : !strcmp(v, "spark") ? 2 : -1;
       if (burstKind < 0) return usage(v);
     }
+    else if (!strcmp(a, "--bath")) { if (!(v = next()) || sscanf(v, "%d,%d,%d", &bathPct, &bathX, &bathY) < 1) return usage(a); }
+    else if (!strcmp(a, "--bedtime")) { bedtime = 1; if (i + 1 < argc && !strcmp(argv[i + 1], "lay")) { bedtime = 2; i++; } }
+    else if (!strcmp(a, "--sleep-blanket")) sleepBlanket = true;
+    else if (!strcmp(a, "--play-menu")) playMenu = true;
+    else if (!strcmp(a, "--game")) { game = ""; if (i + 1 < argc && strncmp(argv[i + 1], "--", 2)) game = argv[++i]; }
+    else if (!strcmp(a, "--burst-at")) { if (!(v = next()) || sscanf(v, "%d,%d", &burstAtX, &burstAtY) != 2) return usage(a); }
     else if (!strcmp(a, "--say")) { say = true; if (i + 1 < argc && strncmp(argv[i + 1], "--", 2)) sayText = argv[++i]; }
     else if (!strcmp(a, "--banner")) { if (nBanners >= 5 || !(banners[nBanners] = next())) return usage(a); nBanners++; }
     else if (!strcmp(a, "--date")) { if (!(v = next()) || sscanf(v, "%d-%d", &dateM, &dateD) != 2) return usage(a); }
@@ -301,7 +313,12 @@ int main(int argc, char** argv) {
   if (eggWarmth >= 0) app::showEgg(eggWarmth);
   if (nh[0] >= 0) app::setNeeds(nh[0], nh[1], nh[2], nh[3]);
   app::setHudText(hudName, hudAge, hudBadge);
-  if (burstKind >= 0) app::fxBurst(burstKind, 4);
+  if (burstKind >= 0) { if (burstAtX >= 0) app::fxBurstAt(burstKind, 3, burstAtX, burstAtY); else app::fxBurst(burstKind, 4); }
+  if (bathPct >= 0) app::showBath(bathPct, bathX, bathY, 0);
+  if (bedtime) app::showBedtime(bedtime == 2);
+  if (sleepBlanket) app::showSleepBlanket();
+  if (game) app::showGame(*game ? game : "Catch");
+  if (playMenu) app::showPlayMenu();
   if (say) app::fxSay(sayText);
   app::setLanguageEn(langEn);
   if (bdayM) app::setBirthday(bdayM, bdayD, childName);

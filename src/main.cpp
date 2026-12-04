@@ -29,6 +29,13 @@
 #include "ui/decor.h"
 #include "ui/egg.h"
 #include "ui/gift.h"
+#include "ui/bath.h"
+#include "ui/bedtime.h"
+#include "ui/playmenu.h"
+#include "ui/gameshell.h"
+#include "ui/pethit.h"
+#include "core/play.h"
+#include "play/tuning.h"
 #include <esp_random.h>
 
 // Developer seed values, injected from .env by tools/load_env.py (SEED_*; none in env:gift)
@@ -131,8 +138,44 @@ static bool s_pickerOpen = false;
 enum class Mode : uint8_t { Normal, Bath, Bedtime, Menu, Catch, Memory };
 static Mode s_mode = Mode::Normal;
 static bool inGameMode() { return s_mode == Mode::Catch || s_mode == Mode::Memory; }
-static void modeExit(Mode) {}    // hide the mode's objects, restore the scene (filled in by groups 3-7)
-static void modeEnter(Mode) {}   // show the mode's objects
+static Rect petBox() { return Rect{(int16_t)spriteX(), (int16_t)spriteY(), (int16_t)spriteW(), (int16_t)spriteH()}; }
+static uint32_t s_modeIdleAt = 0;    // last touch in Bedtime / Menu / a game: the idle timeouts count from here
+static bool     s_cdDown = false;       // a touch that started on the pet is down
+static bool     s_cdSession = false;    // a rub session is open (down, or lifted inside the bridge)
+static void onMenuChoice(playmenu::Choice c);
+static void modeExit(Mode m) {   // hide the mode's objects, restore the scene (filled in by groups 3-7)
+  if (m == Mode::Bath) { bath::stop(); actionbar::setLatched(ui::BTN_CLEAN, false); }
+  if (m == Mode::Bedtime) { bedtime::close(); actionbar::setLatched(ui::BTN_CTX, false); }
+  if (m == Mode::Menu) playmenu::close();
+  if (m == Mode::Catch || m == Mode::Memory) {   // the game shell: bring the care controls and the scenery back (D5)
+    gameshell::show(false);
+    ui::setScenery(true);
+    actionbar::setVisible(true);
+    hud::setVisible(true);
+    lastTick = millis();                         // decay resumes from here: nothing is charged retroactively
+  }
+}
+static void modeEnter(Mode m) {  // show the mode's objects
+  s_modeIdleAt = millis();
+  if (m == Mode::Bath) {
+    bath::start(millis(), petBox());
+    actionbar::setLatched(ui::BTN_CLEAN, true);
+    fx::say(&icon_soap, tr(TextId::PlayScrub));
+  }
+  if (m == Mode::Bedtime) {
+    bedtime::open(millis(), petBox());
+    actionbar::setLatched(ui::BTN_CTX, true);
+  }
+  if (m == Mode::Menu) playmenu::open(onMenuChoice);
+  if (m == Mode::Catch || m == Mode::Memory) {   // the game shell (D5): the whole screen, the care clock frozen in loop()
+    s_cdDown = s_cdSession = false;
+    hud::setVisible(false);
+    actionbar::setVisible(false);
+    ui::setScenery(false);
+    gameshell::show(true);
+    gameshell::setTitle(tr(m == Mode::Catch ? TextId::PlayCatch : TextId::PlayMemory));   // placeholder until groups 6-7
+  }
+}
 static void setMode(Mode m) {
   if (m == s_mode) return;
   modeExit(s_mode);
@@ -305,10 +348,23 @@ static void logCare(const char* tag) {
 static int s_dbgEmotion = -1;   // -1 = the pet's own; 'e' cycles 0..Grumpy, then back to -1
 static bool s_dbgAway = false;  // 'a': hide the pet as if away (pet_view::setVisible)
 #endif
+// rub / tap state (the cuddle block further down: onPetEdge)
+static play::TravelMeter s_cuddle;
+static int      s_cdBeats = 0;          // awake beats this session (a sleeping pet's hearts do not count)
+static uint32_t s_cdRelMs = 0;
+static int      s_cdRelX = 0, s_cdRelY = 0;
+
+static uint32_t s_happyUntil = 0;       // a cuddle lifts the mood to Happy until then (millis; 0 = off)
 static Emotion shownEmotion() {
 #ifdef DEBUG_KEYS
   if (s_dbgEmotion >= 0) return (Emotion)s_dbgEmotion;
 #endif
+  // A cuddle lifts the mood to Happy for a moment (play-and-games 2.2), unless something bigger shows.
+  if (s_happyUntil) {
+    const Emotion e = pet.emotion();
+    if (e != Emotion::Sick && e != Emotion::Sleepy && e != Emotion::Reading && e != Emotion::Excited) return Emotion::Happy;
+    return e;
+  }
   return pet.emotion();
 }
 
@@ -885,6 +941,8 @@ static void applySpeciesSwap(int idx) {
   setSkyPhase(currentSkyPhase());
   ui::onSpeciesChanged();
   refreshHudName();
+  pethit::setBox(spriteX(), spriteY(), spriteW(), spriteH());
+  s_cdDown = s_cdSession = false; s_cdBeats = 0; s_happyUntil = 0;
   lastStats[0] = lastStats[1] = lastStats[2] = lastStats[3] = 255;   // meters + poop refresh this frame
   lastPoop = 255;
   syncEggScreen(millis());            // an unstarted animal becomes its own egg; a hatched one shows at its stage
@@ -1136,6 +1194,75 @@ static void touchRead(lv_indev_t*, lv_indev_data_t* d) {
   d->state = s_touchDown ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
+// --- rub to cuddle, tap to hop (play-and-games D1, groups 2.x) ---
+// pethit forwards the pet-box touch edges; one TravelMeter classifies them. A re-press within
+// BRIDGE_MS / BRIDGE_PX of a release continues the same session (resistive contact drops), so a
+// session is only scored once the finger has stayed up past the bridge.
+static bool petAsleep() { return pet.napping() || pet.nightSleeping(); }
+// Cuddles, taps and the bath work only while the pet is at home and nothing modal covers it.
+static bool canTouchPet() {
+  return pet.presence() == Presence::Home && !s_eggOn && !s_pickerOpen && s_mode == Mode::Normal && pet_view::visible();
+}
+
+static void creditCuddleSession() {
+  if (s_cdBeats >= play_tune::CUDDLE_SESSION_BEATS) {
+    play_save::Rec& r = play_save::rec(activeSpeciesIndex());
+    const int before = r.points;
+    r.points = play::addPoint(r.points);
+    const uint8_t fresh = play::newTricks(before, r.points);
+    play_save::markDirty();
+    if (fresh) { r.tricks |= fresh; play_save::writeNow(); }   // the performance itself is group 8
+    Serial.printf("[play] %s cuddle x%d -> pts=%u tricks=%u\n", activeSpecies().name, s_cdBeats, (unsigned)r.points, (unsigned)r.tricks);
+  }
+  s_cdSession = false;
+  s_cdBeats = 0;
+}
+
+static void onPetEdge(pethit::Edge edge, int x, int y) {
+  const uint32_t now = millis();
+  if (!canTouchPet()) return;
+  if (edge == pethit::PRESS) {
+    if (s_cdSession && play::bridges(s_cdRelMs, s_cdRelX, s_cdRelY, now, x, y)) {
+      s_cuddle.sample(x, y, now);               // the same touch after a contact drop
+    } else {
+      if (s_cdSession) creditCuddleSession();
+      s_cuddle.begin(x, y, now);
+      s_cdSession = true;
+      s_cdBeats = 0;
+    }
+    s_cdDown = true;
+  } else if (edge == pethit::PRESSING) {
+    if (!s_cdDown) return;
+    if (s_cuddle.sample(x, y, now)) {           // a beat (paced, jitter-filtered)
+      if (petAsleep()) {
+        fx::burst(fx::Particle::Heart, x, y - 8, 1, 8);   // a sleeping pet gets a heart only: no needs, no waking
+      } else {
+        pet.addFun(play_tune::CUDDLE_FUN);
+        if (s_cdBeats == 0) fx::say(&icon_need_fun_16, tr(TextId::PlayHihi));
+        s_cdBeats++;
+        fx::burst(fx::Particle::Heart, x, y - 8, 1, 8);
+        s_happyUntil = now + 1500;
+      }
+    }
+  } else {   // RELEASE
+    if (!s_cdDown) return;
+    s_cdDown = false;
+    s_cdRelMs = now; s_cdRelX = x; s_cdRelY = y;
+    if (s_cuddle.end(now)) {
+      s_cdSession = false;
+      if (!petAsleep() && !pet.sick() && !eat.active && !play_.active) pet_view::hop(now);   // a tap: a small hop (group 8 adds tricks)
+    }
+  }
+}
+
+// Once per frame: score a finished session after the bridge time; recover from a lost RELEASE.
+static void cuddleTick(uint32_t now) {
+  if (s_cdDown && !s_touchDown) onPetEdge(pethit::RELEASE, s_cdRelX, s_cdRelY);   // pethit hid mid-touch: no release edge came
+  if (s_cdSession && !s_cdDown && now - s_cdRelMs > play_tune::BRIDGE_MS) creditCuddleSession();
+  if (s_happyUntil && (int32_t)(now - s_happyUntil) >= 0) s_happyUntil = 0;
+  pethit::enable(canTouchPet());
+}
+
 // The action bar (candy-redesign D5): one entry per round button, in order. Later
 // changes edit this table (context slot, extra actions); ids are ui::Btn.
 static const ActionDef ACTIONS[] = {
@@ -1147,20 +1274,54 @@ static const ActionDef ACTIONS[] = {
   {ui::BTN_BOOK,  &icon_book, theme::SUN},
 };
 
+// The play menu's choices (mini-games "Play menu"). Quick play is the old PLAY: the next short
+// animation + one play. Catch / Memory open their game shell (groups 6-7 fill them in).
+static void onMenuChoice(playmenu::Choice c) {
+  using playmenu::Choice;
+  const bool ok = pet.presence() == Presence::Home && !s_eggOn && !pet.nightSleeping();
+  if (c == Choice::Close || !ok) { setMode(Mode::Normal); return; }
+  if (c == Choice::Quick) {
+    const uint32_t now = millis();
+    setMode(Mode::Normal);
+    pet.play(); startPlay(now); rewardFor(Reward::Play);
+    return;
+  }
+  setMode(c == Choice::Catch ? Mode::Catch : Mode::Memory);
+}
+static void onGameClose() { setMode(Mode::Normal); }
+
+// The bedtime lamp: lays the blanket if needed (bedtime did), tucks the pet in, lights out after the tap lifts.
+static void onLamp() {
+  pet.tuckIn();
+  if (pet.tucked()) s_lightsOutPending = true;
+  logCare("tuck-in");
+  setMode(Mode::Normal);                                      // closes bedtime ...
+  bedtime::showSleeping(pet.tucked() && pet.nightSleeping(), petBox());   // ... the blanket stays on the sleeping pet
+}
+
 // One handler for all six buttons (LV_EVENT_PRESSED = the press edge): care
 // actions and the BOOK read. All of them rest while the pet is away.
 static void onButton(lv_event_t* e) {
   const int b = (int)(intptr_t)lv_event_get_user_data(e);
   const uint32_t now = millis();
   if (s_pickerOpen) return;
+  if (b == ui::BTN_CTX && s_ctx == Ctx::Bed) {         // the tuck-in control opens bedtime; pressing it again closes it (D4)
+    setMode(s_mode == Mode::Bedtime ? Mode::Normal : Mode::Bedtime);
+    return;
+  }
+  if (b != ui::BTN_CLEAN) setMode(Mode::Normal);      // any other button ends a bath first, then acts (D2)
   if (b == ui::BTN_CTX) { doContext(now); return; }   // HOME works while away; the others rest
   if (pet.presence() != Presence::Home) return;       // BOOK hold -> picker still works (loop)
   switch (b) {
     case ui::BTN_BOOK:  pet.read(); return;       // instant on press, like the others
     case ui::BTN_FEED:  pet.meal();  startEat(now, (int)Consume::Apple); rewardFor(Reward::Feed); break;
     case ui::BTN_DRINK: pet.drink(); startEat(now, (int)Consume::Water); rewardFor(Reward::Drink); break;
-    case ui::BTN_PLAY:  pet.play();  startPlay(now); rewardFor(Reward::Play); break;
-    case ui::BTN_CLEAN: { const uint8_t n = pet.poopCount(); pet.clean(); startClean(now, n); rewardFor(Reward::Clean, n); break; }
+    case ui::BTN_PLAY:                                // the play menu (mini-games); a sleeping pet only answers sleepily
+      if (s_eggOn) break;
+      if (pet.nightSleeping()) fx::say(&icon_moon, tr(TextId::PlaySleeping));
+      else setMode(Mode::Menu);
+      break;
+    case ui::BTN_CLEAN: setMode(s_mode == Mode::Bath ? Mode::Normal : Mode::Bath); break;   // the sponge bath (D3); CLEAN again ends it
   }
 }
 
@@ -1305,12 +1466,17 @@ void setup() {
   gift::setHeadAnchor(petHeadAnchor);
   gift::build(ui::sceneRoot());        // the worn gift: in front of the pet, behind the particles
   fx::build(ui::sceneRoot());          // particle pool + speech bubble, in front of the pet
+  pethit::build(ui::sceneRoot(), onPetEdge);   // the pet touch layer: above the pet + effects, below every control (D1)
+  pethit::setBox(spriteX(), spriteY(), spriteW(), spriteH());
   logHeap("foreground objects");
   ui::buildControls(scr);
   hud::build(scr);                     // top bar: name, age, badge, heart meters
   refreshHudName();
   logHeap("controls");
   actionbar::build(scr, ACTIONS, sizeof(ACTIONS) / sizeof(ACTIONS[0]), onButton);
+  bath::build(scr);                    // sponge + progress bar + bubbles (hidden): over the controls, under the egg screen
+  bedtime::build(scr, onLamp);         // blanket + lamp (hidden): beside the bath objects
+  gameshell::build(scr, onGameClose);  // the game close control + placeholder title (hidden)
   egg::build(scr);                     // egg screen overlay (hidden): over the controls, under the banner
   lv_obj_add_event_cb(egg::overlay(), onEggPress, LV_EVENT_PRESSED, nullptr);
   fx::buildBanner(scr);                // after the action bar: the banner draws over the buttons
@@ -1448,7 +1614,7 @@ void loop() {
       else if (c == 'd' && homeNow) { pet.drink(); startEat(now, (int)Consume::Water); rewardFor(Reward::Drink); }
       else if (c == 'p' && homeNow) { pet.play();  startPlay(now); rewardFor(Reward::Play); }
       else if (c == 'k' && homeNow && playKindSupported(PLAY_KICK)) { s_playKind = PLAY_KICK; startPlay(now); }
-      else if (c == 'c' && homeNow) { const uint8_t n = pet.poopCount(); pet.clean(); startClean(now, n); rewardFor(Reward::Clean, n); }
+      else if (c == 'c' && homeNow) setMode(s_mode == Mode::Bath ? Mode::Normal : Mode::Bath);   // the bath (was the instant clean)
       else if (c == 'q') fx::burst(fx::Particle::Heart, 160, 120, 4);   // 'b' is tuck-in: bursts live on 'q'
       else if (c == 'y') fx::say(&icon_drop, tr(TextId::MsgNapped));   // picture + wrapped text path
       else if (c == 'J' && s_timeSynced) {    // candy D9: cycle a date override (10 Jan, 5 Feb, 10 Apr, 4 Jul, 30 Oct, 24 Dec, 1 Jan, her birthday)
@@ -1667,6 +1833,44 @@ void loop() {
   }
 
   applyContext();
+
+  // The sponge bath (D3): leaving home or the egg screen ends it; a full scrub applies the one core clean.
+  if (s_mode == Mode::Bath) {
+    if (!home || s_eggOn) {
+      setMode(Mode::Normal);
+    } else {
+      const bath::Result br = bath::tick(now, s_touchDown, s_tx, s_ty);
+      if (br == bath::Result::Complete) {
+        const uint8_t n = pet.poopCount();
+        pet.clean(); startClean(now, n); rewardFor(Reward::Clean, n);
+        const SpeciesAnchors a = pet_view::anchors();
+        fx::burst(fx::Particle::Heart, a.mouthX, a.mouthY - 6, 3, 40);
+        fx::say(&icon_soap, tr(TextId::PlaySqueaky));
+        Serial.printf("[play] bath complete (poops %u)\n", (unsigned)n);
+        setMode(Mode::Normal);
+      } else if (br == bath::Result::Idle) {
+        Serial.println("[play] bath idle timeout");
+        setMode(Mode::Normal);
+      }
+    }
+  }
+  // Bedtime / the play menu / the game shell: leaving home or the egg screen ends them; idle timeouts too.
+  if (s_mode == Mode::Bedtime || s_mode == Mode::Menu || inGameMode()) {
+    if (s_touchDown) s_modeIdleAt = now;
+    const uint32_t idleMax = s_mode == Mode::Bedtime ? play_tune::BED_IDLE_MS
+                           : s_mode == Mode::Menu    ? play_tune::MENU_IDLE_MS : play_tune::GAME_IDLE_MS;
+    if (!home || s_eggOn || now - s_modeIdleAt >= idleMax ||
+        (s_mode == Mode::Bedtime && (!pet.night() || pet.tucked())) ||
+        (s_mode == Mode::Menu && pet.nightSleeping())) {
+      Serial.printf("[play] mode %u ended (idle / left home / night over)\n", (unsigned)s_mode);
+      setMode(Mode::Normal);
+    } else if (s_mode == Mode::Bedtime) {
+      bedtime::tick(now);
+    }
+  }
+  bedtime::showSleeping(home && pet.tucked() && pet.nightSleeping(), petBox());   // the blanket stays on a tucked-in sleeper
+
+  cuddleTick(now);
 
   // The growing-up party: waits for home + awake + nothing playing + a touch (D7).
   if (s_party.active) {
