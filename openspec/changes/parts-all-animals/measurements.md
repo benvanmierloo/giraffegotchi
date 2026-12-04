@@ -45,8 +45,47 @@ The frame columns come from `[rig] <sp> rig:` lines, 3 s windows, frames that dr
 - giraffe, groundhog and flamingo daydreams: they declared `dreamN = 3` with no dream art;
 - the duck's beach ball: `[ball] duck: none`, and its kick played without a ball.
 
-**Heap drift.** The largest free block fell from 17,396 B at setup to 5.6–6.6 KB after the first picker round-trip, and stayed there. This is fragmentation from the sprite path's per-use mallocs: the picker icon decode, the food buffer re-allocated per species, and the PNG decode. Free heap itself stayed flat at ~68.9 KB between events. Removing the sprite path (Part B, below) is expected to fix this.
+**Heap.** Free heap sat at ~68.9 KB between events. The largest free block moved between 5.6 and 17.4 KB over the run: it fell to ~6 KB at the first picker round-trip and came back to 16.4 KB only at times (giraffe and groundhog). The cause was not isolated on the sprite firmware. Part B below shows the same run with the largest block flat.
 
 **Not checked here (needs eyes or fingers):** how each animal looks, the touch gaze and the picker faces. These are listed in the overnight log's "Morning checks".
 
-## Part B: group 7, sprite path removed (filled in below)
+## Part B: group 7, sprite path removed (2026-12-04)
+
+**Build.** `max_app_4MB.csv`:
+- release app 2,578,761 B = 63.5% of 4,063,232 B;
+- `DEBUG_KEYS` app 2,609,441 B = 64.2%;
+- `env:gift` 2,578,569 B.
+
+The app grew by 116,600 B over Part A. The props are now referenced, so the linker keeps them, and PNGdec and LittleFS went. Static RAM (.data + .bss) fell from 101,088 B to 54,784 B; PNGdec's static decoder object accounted for most of it.
+
+**Saves.** One `bun upload` wrote the new partition table. Before it, the boot read active=panda, H99 T99 F99 C100 w18, giraffe/flamingo/cheetah H100 T100 F100, groundhog/duck H99 T99 F99. After it, the boot read the same animal and the same values for all six blocks.
+
+**Heap after setup (release, WiFi on at boot then off):**
+
+| | free | largest block |
+|---|---|---|
+| before (sprite path, `huge_app.csv`) | 75,988 | 17,396 |
+| after (no sprite path, `max_app_4MB.csv`) | 125,596 (125,476 on a second boot) | 38,900 |
+| change | +49.6 KB | +21.5 KB |
+
+The `DEBUG_KEYS` builds' boots read 75,552 / 17,396 before and 125,068 / 38,900 after.
+
+**Scripted run.** A `DEBUG_KEYS` build ran 725 s with the same per-animal script as Part A, then 18 × `s` (all six animals three times). The result:
+- one boot; no `[lv-assert]`, panic or reboot;
+- every animal: all 12 emotion overrides, away on/off, baby/grown-up, picker open/closed;
+- `[ball] ok` for panda, giraffe, flamingo and cheetah; `[ball] duck: none` (no art).
+
+| Animal | frame avg (ms) | worst 3 s avg | max frame | pet-parts draw avg / max | free heap during its block | largest block |
+|---|---|---|---|---|---|---|
+| panda | 24.2 | 41.6 | 244.9 | 3.9 / 58.5 | 107,464–124,660 | 38,900 |
+| giraffe | 28.7 | 45.8 | 241.1 | 4.1 / 38.5 | 107,216–123,388 | 38,900 |
+| groundhog | 24.8 | 32.4 | 242.3 | 3.2 / 23.0 | 107,120–123,304 | 38,900 |
+| flamingo | 27.1 | 43.6 | 243.9 | 3.1 / 23.5 | 107,112–123,208 | 38,900 |
+| cheetah | 31.7 | 48.5 | 245.3 | 4.0 / 42.0 | 107,128–123,208 | 38,900 |
+| duck | 29.6 | 40.2 | 243.9 | 3.9 / 35.2 | 107,128–123,208 | 38,900 |
+
+- **The largest free block never moved from 38,900 B** across the whole run: picker, food, kicks, daydreams and 24 swaps.
+- **Swap soak (7.3).** All 24 `[heap] swap` lines read 123,060–123,356 B free, a spread of 296 B (the gate is 4 KB). Largest block 38,900 every time.
+- **Picker.** The six face tiles (about 40 LVGL objects drawing from flash) cost ~16 KB of free heap while the panel is up, against ~11 KB for the old icon tiles. All of it comes back after closing: the probe after `B` reads ~123.2 KB again.
+  - The panel's first paint is now the slowest frame, at ~242 ms (old icon panel ~173 ms). The faces are scaled, antialiased images drawn from flash. It happens once per opening.
+- **Frame averages are 2–5 ms lower** than on the sprite firmware.

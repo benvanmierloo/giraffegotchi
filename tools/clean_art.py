@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Clean + register source art for a species — the step BEFORE `bun prep`.
+"""Clean + register source art for a species — the step BEFORE `bun run cutparts`.
 
 LLM-generated frames arrive with (a) a background to strip and (b) a few pixels
 of drift/scale wobble between frames. This does both, IN PLACE on img/<sp>/, so
 the transparent, registered frames are ready for two things at once:
-  - `bun prep` (which union-crops but does NOT correct drift on its own), and
+  - `bun run cutparts` (it cuts the rig's parts by pose position, so the frames
+    must already line up), and
   - hand-editing: frames line up on a shared canvas, so you can copy a part from
     one frame straight onto another and it lands in the right place.
 
@@ -42,7 +43,7 @@ REF_POSE = "happy" # frame every other frame is aligned to (base idle pose)
 
 def body_and_object_dirs(img_dir, name):
     """(body_dir, objects_dir). A species is a subfolder of img/; the legacy
-    giraffe lives at top-level img/ with img/objects/ (mirrors prep_sprite)."""
+    giraffe lived at top-level img/ with img/objects/."""
     sub = os.path.join(img_dir, name)
     if os.path.isdir(sub):
         return sub, os.path.join(sub, "objects")
@@ -195,7 +196,7 @@ def clean_species(name, img_dir, do_align):
                 continue
             strip_bg(os.path.join(objects_dir, f))
             print(f"    bg-removed objects/{f}")
-    print("  done. Eyeball img/, then `bun prep " + name + "`. Revert: --revert")
+    print("  done. Eyeball img/, then `bun run cutparts " + name + "`. Revert: --revert")
 
 
 def main():

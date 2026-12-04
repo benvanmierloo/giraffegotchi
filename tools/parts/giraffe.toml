@@ -16,7 +16,7 @@
 
 species     = "giraffe"
 reference   = "happy"
-# The sprite framing bun prep used (union bbox 1110 rows fitted to 154 px).
+# The framing the old sprite prep used (union bbox 1110 rows fitted to 154 px).
 target_h    = 154
 source_h    = 1110
 arena_bytes = 72000

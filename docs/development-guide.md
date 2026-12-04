@@ -141,7 +141,7 @@ SETUP_SKIP=1
   boots straight into the pet. Without it, a fresh board opens first-time setup.
 - A factory reset on a `SETUP_SKIP` dev build re-seeds on the next boot. To rehearse the real flow use the gift build.
 - `env:gift` ignores `.env` entirely (the build log says so), so no credentials end up in the binary.
-- Gifting: `bun erase` (whole flash, NVS included), then `bun flash:gift`. The device opens first-time setup with empty fields.
+- Gifting: `bun erase` (whole flash, NVS included), then `bun upload:gift`. The device opens first-time setup with empty fields.
 - NVS is **not encrypted**: the stored Wi-Fi password is readable from a flash dump.
 - **BOOT button (GPIO0)**, read only after boot: hold 3 s and release = grown-ups' settings (pet mode); hold 10 s =
   the erase screen, then hold the red button 3 s = factory reset (`nvs_flash_erase()` + restart; settings, pets and

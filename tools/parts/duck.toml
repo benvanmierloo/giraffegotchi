@@ -15,7 +15,7 @@
 
 species     = "duck"
 reference   = "happy"
-# The sprite framing bun prep used (union bbox of the aligned poses, 1116 rows
+# The framing the old sprite prep used (union bbox of the aligned poses, 1116 rows
 # fitted to 154 px), so the rig duck is the size its sprite was.
 target_h    = 154
 source_h    = 1116

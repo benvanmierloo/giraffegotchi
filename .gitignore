@@ -1,7 +1,7 @@
 # PlatformIO build artifacts
 .pio/
 
-# Python venv for the art pipeline (tools/prep_sprite.py)
+# Python venv for the art pipeline (tools/clean_art.py, tools/cut_parts.py)
 .venv/
 __pycache__/
 
@@ -11,9 +11,6 @@ img/*/.parts/
 # Desktop simulator build + screenshots (bun run sim / sim:shots)
 tools/sim/build/
 tools/sim/shots/
-
-# Generated sprites — produced from img/ by `bun prep`, not source
-data/
 
 # Local reference art, not for version control
 docs/other_giraffes/

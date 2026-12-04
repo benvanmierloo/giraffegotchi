@@ -114,14 +114,16 @@ Each numbered group is one story: one commit, verified before the next starts. V
 
 ## 7. Remove the whole-sprite path (only after groups 2–6 are verified and pet-parts-rig is archived)
 
-- [ ] 7.1 Compile props in. Do the following:
+- [x] 7.1 Compile props in. Do the following:
   - change `species.h` (`FoodItem.img`, `ball`, `dreams`; remove `assetFolder` and `icon`; `parts` required) and update all six `src/species/*.cpp`;
   - make food and daydreams draw from the `const` images (delete `ensureFood`, `s_food`, `setDreamScratch`);
   - have `reloadBall()` memcpy the `const` ball into `s_ball`;
   - make picker tiles show the scaled `R_HEAD` part (delete icon decoding and the picker's arena use).
 
   Verify on the device: every animal's food, ball and daydreams show, and the picker shows six faces.
-- [ ] 7.2 Delete the sprite path:
+
+  (2026-12-04: done. The picker face is composed from the head plus the at-rest ears/crest, open pupils and smile (`src/rig/face_icon.cpp`), not the bare `R_HEAD`: the head alone has empty eye patches (logged). It is scaled from flash to fit 64 px, never scaled up. The sim's `--faces` shot (`tools/sim/shots/picker_faces.png`) shows all six faces. Serial check on the device: `[ball] ok` for panda, giraffe, flamingo and cheetah, `none` for the duck (no art); picker open/close for every animal; the largest heap block stays flat. Missing art no-ops: the giraffe's food (`img = nullptr`, logged), the duck's ball, and dreams for giraffe, groundhog and flamingo (`dreamN = 0`). The drawn-apple fallback is gone from the engine.) _(serial/sim-verified; on-device visual/touch check pending)_
+- [x] 7.2 Delete the sprite path:
   - the sprite branch of `src/anim/pet_view.*`, `s_petImg`, `src/render/sprite.{h,cpp}` and `maxPose()`;
   - the LittleFS include and mount;
   - `bitbank2/PNGdec` and `board_build.filesystem`.
@@ -130,15 +132,21 @@ Each numbered group is one story: one commit, verified before the next starts. V
   - `grep -rn "LittleFS\|PNGdec\|decodePose\|F81F" src/` finds nothing;
   - `bun compile` reports the app at ≤ 90% of its partition;
   - `bun native` passes.
-- [ ] 7.3 Before flashing, note the active animal and every animal's meter values. Then `bun upload` once (new partition table). Verify: the same animal boots with the same meters (`[save]` line). Swapping through all six three times keeps the `[heap]` lines within 4 KB of each other.
-- [ ] 7.4 Tools and scripts:
+
+  (2026-12-04: done. The grep finds only `C_MAGENTA = 0xF81F` in `src/ui.cpp` (the Hygiene meter colour, the allowed exception). App 2,578,761 B = 63.5% of the 4,063,232 B `max_app_4MB.csv` partition (DEBUG_KEYS 2,609,441 B = 64.2%). Static RAM fell from 101,088 to 54,784 B: PNGdec's decoder object is gone. `bun native` passes 71 tests. The arena is a plain 72,000 B `malloc` made first in `setup()`, and `pet_view::begin(parent, arena, cap)` takes it.)
+- [x] 7.3 Before flashing, note the active animal and every animal's meter values. Then `bun upload` once (new partition table). Verify: the same animal boots with the same meters (`[save]` line). Swapping through all six three times keeps the `[heap]` lines within 4 KB of each other.
+
+  (2026-12-04: before, active=panda H99 T99 F99 C100 w18 plus the other five blocks. One `bun upload` wrote `max_app_4MB.csv`. After, the same animal and the same meters in every block. 24 swaps (18 in a row plus 6 in the per-animal run) read 123,060–123,356 B free, a 296 B spread; the largest block was 38,900 B every time. See measurements.md.)
+- [x] 7.4 Tools and scripts:
   - delete `tools/prep_sprite.py` and `tools/gen_giraffe.py`;
   - update the `tools/clean_art.py` docstring to point at `cutparts`;
   - remove `prep`, `uploadfs` and `flash` from `package.json` and from `help`;
   - remove `data/` from `.gitignore` and delete the local `data/`.
 
   Verify: `bun run help` lists no removed scripts, and `git grep -n "prep_sprite\|uploadfs\|bun prep\|bun flash"` finds nothing outside `openspec/changes/archive/`.
-- [ ] 7.5 Once pet-parts-rig is archived, add `specs/pet-rig/spec.md` to this change with a REMOVED delta for "Coexistence with whole-pose animals" (Reason: every animal now has a part set; Migration: none). Verify: `openspec validate parts-all-animals --strict` passes.
+
+  (2026-12-04: the scripts and tools are done. `flash:gift` became `upload:gift` (upload only), and `bun run help` lists none of the removed scripts. `tools/parts/*.toml` comments no longer say "bun prep". The grep is NOT clean yet. What remains is docs owned by 8.4 (`README.md`, `CLAUDE.md` Commands/invariants, `docs/*`), this change's own artifacts, and `_bmad-output/` logs. No code, tool or config hit remains.)
+- [x] 7.5 Once pet-parts-rig is archived, add `specs/pet-rig/spec.md` to this change with a REMOVED delta for "Coexistence with whole-pose animals" (Reason: every animal now has a part set; Migration: none). Verify: `openspec validate parts-all-animals --strict` passes. (2026-12-04: added; the validation passes.)
 
 ## 8. Docs and the part-friendly art guideline
 

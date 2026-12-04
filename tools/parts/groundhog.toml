@@ -15,7 +15,7 @@
 
 species     = "groundhog"
 reference   = "happy"
-# The sprite framing bun prep used (union bbox 1128 rows fitted to 144 px in
+# The framing the old sprite prep used (union bbox 1128 rows fitted to 144 px in
 # the squat 150x150 box), so the rig groundhog is the size its sprite was.
 target_h    = 144
 source_h    = 1128
