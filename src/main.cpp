@@ -17,6 +17,7 @@
 #include "ui/namepad.h"
 #include "rig/face_icon.h"   // picker tiles: each species' face from its parts
 #include "core/care.h"
+#include "core/power.h"
 #include "core/setup_rules.h"
 #include "care_config.h"
 #include "io/settings.h"
@@ -365,10 +366,13 @@ static uint32_t s_cdRelMs = 0;
 static int      s_cdRelX = 0, s_cdRelY = 0;
 
 static uint32_t s_happyUntil = 0;       // a cuddle lifts the mood to Happy until then (millis; 0 = off)
+static bool s_dozing = false;   // power-saving D3: Dozing/Dimmed stage on a shown pet: a look only; Pet is never told
 static Emotion shownEmotion() {
 #ifdef DEBUG_KEYS
   if (s_dbgEmotion >= 0) return (Emotion)s_dbgEmotion;
 #endif
+  // The doze (power-saving D3): the sleeping look over any mood but Sick. A look only; Pet is not told.
+  if (s_dozing && pet.emotion() != Emotion::Sick) return Emotion::Sleepy;
   // A cuddle lifts the mood to Happy for a moment (play-and-games 2.2), unless something bigger shows.
   if (s_happyUntil) {
     const Emotion e = pet.emotion();
@@ -658,25 +662,41 @@ static void rewardFor(Reward r, uint8_t poops = 0) {
   }
 }
 
-// --- backlight dimming ---
+// --- backlight + idle chain (power-saving D2-D4, D9) ---
+// power::Idle (core) decides the stage; main applies it: doze = a look (s_dozing), dim = backlight 28 +
+// LVGL refresh 200 ms + loop delay 20 ms. Every backlight write logs "[power] backlight N".
 static const uint8_t  BL_FULL      = 255;
 static const uint8_t  BL_DIM       = 28;       // ~11% — visibly dim, not off
-static const uint32_t DIM_AFTER_MS = 5 * 60 * 1000;
-static uint32_t s_lastInteract = 0;
-static bool     s_dimmed       = false;
+static const uint32_t REFR_FULL_MS = 33, REFR_DIM_MS = 200;
+static const uint32_t LOOP_FULL_MS = 5,  LOOP_DIM_MS = 20;
+// (the build flag is POWER_NO_SLEEP, not NO_SLEEP: ESP-IDF's rtc.h has an enum constant NO_SLEEP, so -DNO_SLEEP breaks the build)
+#ifdef POWER_NO_SLEEP
+static const bool kNoSleep = true;             // developer build: the chain stops at Dimmed
+#else
+// TODO(power-saving 4.2): enterDark()/leaveDark() do not exist yet, so the chain is capped at Dimmed for
+// now. Group 4 sets this to false (the POWER_NO_SLEEP flag above then keeps the cap).
+static const bool kNoSleep = true;
+#endif
+static uint32_t s_lastInteract = 0;           // the clock-unknown nap (NAP_AFTER_MS) counts from here
+static power::Idle s_idle;
+static bool     s_dimmed       = false;       // the dim stage is applied (backlight, refresh rate, loop delay)
+static uint32_t s_loopDelay    = LOOP_FULL_MS;
+static bool     s_nameHeld     = false;       // the naming keypad was closed by the idle chain: reopen on activity
 
 static bool     s_lightsOutPending = false;   // dim once the BED tap's finger lifts
 
-static void backlight(uint8_t level) { ledcWrite(TFT_BL, level); }   // core 3+: ledc is pin-addressed
-static void wakeScreen(uint32_t now) {
-  s_lastInteract = now;
-  if (s_dimmed) { backlight(BL_FULL); s_dimmed = false; }
+static void backlight(uint8_t level) {
+  Serial.printf("[power] backlight %u\n", (unsigned)level);
+  ledcWrite(TFT_BL, level);                   // core 3+: ledc is pin-addressed
 }
-// Lights out at tuck-in (D6): dim once; the next tap re-brightens via wakeScreen().
+static void powerStep();                      // defined with the other power code, before touchRead
+static void powerApply(power::Result r);
+// Lights out at tuck-in (D6): the idle machine jumps to Dimmed (and goes dark after LIGHTS_OUT_DARK_MS in
+// group 4); the next touch re-brightens via powerActivity().
 static void lightsOut() {
-  backlight(BL_DIM);
-  s_dimmed = true;
   s_lightsOutPending = false;
+  s_idle.lightsOut(millis());
+  powerStep();
   Serial.println("[care] lights out");
 }
 
@@ -1247,11 +1267,70 @@ static void doContext(uint32_t now) {
   }
 }
 
+static bool s_touchDown = false;
+static int  s_tx = 0, s_ty = 0;
+
+// --- idle chain: inputs and effects (power-saving D2-D4, D9) ---
+// Activity = a touch (also on a dozing / dimmed screen: the touch still acts), a care action (those are
+// touches), a BOOT press. It is called BEFORE the touch is handled (touchRead runs ahead of the widget
+// events), so a FEED on a dozing pet feeds it. millis() is read fresh here: the machine's clock is
+// wrap-safe only forwards, and loop()'s `now` can be older than a touch inside lv_timer_handler.
+static bool petShownNow() { return pet.presence() == Presence::Home && !s_eggOn && pet_view::visible(); }
+
+// Something is going on (D9): the idle reference is held until it ends.
+static bool powerBusy() {
+  return s_mode != Mode::Normal || eat.active || s_party.active || s_touchDown || play_.active;
+  // (the egg's hatch sequence has no separate state: the egg screen is petShown=false and its taps are touches)
+}
+
+static void powerSetDim(bool dim) {
+  if (dim == s_dimmed) return;
+  s_dimmed = dim;
+  backlight(dim ? BL_DIM : BL_FULL);
+  lv_timer_set_period(lv_display_get_refr_timer(lv_display_get_default()), dim ? REFR_DIM_MS : REFR_FULL_MS);
+  s_loopDelay = dim ? LOOP_DIM_MS : LOOP_FULL_MS;
+}
+
+// The idle chain would doze with a modal open: close it like Back (D9).
+static void powerCancelModals() {
+  if (s_pickerOpen) { Serial.println("[power] picker closed (idle)"); closePicker(); }
+  if (namepad::isOpen()) {
+    Serial.println("[power] naming closed (idle, stays pending)");
+    namepad::close();
+    draw::show(ui::sceneRoot(), true);
+    ui::repaint();
+    s_nameAt = 0;
+    s_nameHeld = true;                  // reopens (scheduleNaming) once the child is back; naming stays pending
+  }
+}
+
+static void powerApply(power::Result r) {
+  using power::Stage;
+  s_dozing = (r.stage == Stage::Dozing || r.stage == Stage::Dimmed) && petShownNow();
+  if (r.changed) {
+    static const char* const NAMES[] = {"awake", "doze", "dim", "dark"};
+    Serial.printf("[power] %s\n", NAMES[(int)r.stage]);
+    if (r.stage != Stage::Awake && (s_pickerOpen || namepad::isOpen())) powerCancelModals();
+  }
+  // TODO(power-saving 4.2): Stage::Dark -> enterDark(); a wake -> leaveDark(). Capped at Dimmed until then.
+  powerSetDim(r.stage == Stage::Dimmed || r.stage == Stage::Dark);
+  if (s_nameHeld && r.stage == Stage::Awake) { s_nameHeld = false; scheduleNaming(millis(), NAME_AFTER_BOOT_MS); }
+}
+
+static void powerStep() {
+  powerApply(s_idle.update(millis(), powerBusy(), petShownNow(), kNoSleep));
+}
+
+static void powerActivity() {
+  const uint32_t now = millis();
+  s_lastInteract = now;
+  s_idle.activity(now);
+  powerStep();
+}
+
 // --- touch: LVGL pointer input over the XPT2046 (D6) ---
 // Raw pressed/released state, no debounce (distinct press edges). Wake-on-tap happens here, so the tap still reaches the
 // widget under the finger.
-static bool s_touchDown = false;
-static int  s_tx = 0, s_ty = 0;
 
 // Raw XPT2046 read mapped to screen pixels (shared with setup mode via its Hooks).
 static bool touchPoint(int& x, int& y) {
@@ -1266,7 +1345,7 @@ static bool touchPoint(int& x, int& y) {
 static void touchRead(lv_indev_t*, lv_indev_data_t* d) {
   s_touchDown = touchPoint(s_tx, s_ty);
   if (s_touchDown) {
-    wakeScreen(millis());
+    powerActivity();
     if (pet.napping()) { pet.setNap(false); Serial.println("[care] nap over (touch)"); }
     wakeFromStageNap("touch");
   }
@@ -1280,7 +1359,7 @@ static void touchRead(lv_indev_t*, lv_indev_data_t* d) {
 // pethit forwards the pet-box touch edges; one TravelMeter classifies them. A re-press within
 // BRIDGE_MS / BRIDGE_PX of a release continues the same session (resistive contact drops), so a
 // session is only scored once the finger has stayed up past the bridge.
-static bool petAsleep() { return pet.napping() || pet.nightSleeping(); }
+static bool petAsleep() { return pet.napping() || pet.nightSleeping() || s_dozing; }
 // Cuddles, taps and the bath work only while the pet is at home and nothing modal covers it.
 static bool canTouchPet() {
   return pet.presence() == Presence::Home && !s_eggOn && !s_pickerOpen && s_mode == Mode::Normal && pet_view::visible();
@@ -1761,6 +1840,7 @@ void setup() {
   lastPoop = pet.poopCount();
   lastTick = millis();
   s_lastInteract = lastTick;
+  s_idle.reset(lastTick);
   Serial.printf("[care] school days=0x%02X %u-%u  night %u-%u (min)\n", s_schedule.schoolDays,
                 s_schedule.schoolStartMin, s_schedule.schoolEndMin, s_schedule.bedtimeMin, s_schedule.wakeMin);
   {   // D11 accessors, as other features read them (the name is shown only by the candy font)
@@ -1791,7 +1871,9 @@ void loop() {
   while (Serial.available()) {
     const int c = Serial.read();
     const bool homeNow = pet.presence() == Presence::Home;
-    if (grownups::debugKey(c)) {}         // T virtual BOOT, Y open, C cancel
+    if (c != 'Z' && c != 'i' && c != 'l') powerActivity();   // a debug key counts as activity, except Z and the read-only state dumps
+    if (c == 'Z') powerApply(s_idle.skip(millis()));          // next idle stage now (Awake > Dozing > Dimmed; Dark in group 4)
+    else if (grownups::debugKey(c)) {}         // T virtual BOOT, Y open, C cancel
     else if (c == 'O') grownups::openSettingsConfirm();   // as after a 3 s gear hold
     else if (c == '0') frame_prof::toggle();   // frame profiler: where the refresh time goes (every 3 s)
     else if (c == '9') frame_prof::dump();     // the object tree, for mapping the profiler's #indices
@@ -1968,6 +2050,8 @@ void loop() {
   // open or the pet is away), and the picker gear's 3 s hold. The settings confirm
   // and the erase screen are modal: the pet waits under them, like the picker.
   grownups::poll(now, s_touchDown);
+  if (grownups::buttonDown()) powerActivity();   // a BOOT press is activity
+  powerStep();                                    // the idle chain runs before the modal early returns (D9)
   if (s_pickerOpen && s_gearAt) {
     if (s_gearUpAt) {
       if (now - s_gearUpAt > BOOK_GRACE) {   // let go for good before 3 s: a tap, say how it works
@@ -1990,7 +2074,7 @@ void loop() {
   }
   if (grownups::modal()) {
     lv_timer_handler();
-    delay(5);
+    delay(s_loopDelay);
     return;
   }
 
@@ -2016,11 +2100,9 @@ void loop() {
   if (modalUp != s_fxPaused) { s_fxPaused = modalUp; fx::pause(s_fxPaused, now); }
   if (modalUp) {                    // modal: the scene is frozen + hidden while the picker / keypad is up
     lv_timer_handler();
-    delay(5);
+    delay(s_loopDelay);
     return;
   }
-
-  if (!s_dimmed && now - s_lastInteract > DIM_AFTER_MS) { backlight(BL_DIM); s_dimmed = true; }
 
   ui::animateScenery();   // move movers / sway grass; LVGL redraws only what changed
 
@@ -2032,7 +2114,7 @@ void loop() {
       decor::tick(now, !s_dimmed);
       fx::tick(now);
       lv_timer_handler();
-      delay(5);
+      delay(s_loopDelay);
       return;
     }
   }
@@ -2239,5 +2321,5 @@ void loop() {
   hud::tick(now);                 // the low-need hop
   lv_timer_handler();             // input (button events) + render what changed
 
-  delay(5);
+  delay(s_loopDelay);
 }
