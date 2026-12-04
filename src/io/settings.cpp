@@ -88,6 +88,18 @@ bool setComplete(bool on) { return setFlag(F_COMPLETE, on); }
 bool setHolidayPending(bool on) { return setFlag(F_HOLIDAY, on); }
 bool setSeeded(bool on) { return setFlag(F_SEEDED, on); }
 
+bool forget() {
+  Preferences p;
+  if (!p.begin(NS, false)) return false;
+  const bool ok = p.remove(KEY);
+  p.end();
+  s_present = false;
+  s_blob = {};
+  s_blob.v = setup_rules::emptyValues();
+  Serial.printf("[setup] settings: forgotten (%s)\n", ok ? "ok" : "nothing stored");
+  return ok;
+}
+
 const char* childName() { return s_present ? s_blob.v.childName : ""; }
 
 bool birthday(uint8_t& month, uint8_t& day) {

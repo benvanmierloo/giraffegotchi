@@ -22,6 +22,7 @@ bool save(const setup_rules::SetupValues& v);
 bool setComplete(bool on);
 bool setHolidayPending(bool on);
 bool setSeeded(bool on);
+bool forget();                    // remove the blob ("no settings"; dev re-seed / tests)
 
 // Read-only accessors for other features (D11).
 const char* childName();                          // "" when unset (UTF-8)

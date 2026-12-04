@@ -16,7 +16,7 @@ struct Context {
   const int* netCount;
   bool firstTime;           // "first" vs "settings" in /cfg.json
   void (*requestRescan)();  // POST /scan: setup mode re-scans after the reply has left
-  void (*onSaved)(const setup_rules::FormResult& r);   // after a valid save was written (may be null)
+  void (*onSaved)(bool check);   // after a valid save was written and answered: check = run the Wi-Fi check (may be null)
 };
 
 // GET / (gzipped page from flash), GET /cfg.json (never the password),

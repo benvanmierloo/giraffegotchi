@@ -262,7 +262,24 @@ FormResult parseForm(const Form& f, const SetupValues& cur, bool netSecured) {
   r.ok = true;
   for (int i = 0; i < FIELD_COUNT; i++) if (r.err[i]) r.ok = false;
   r.netChanged = strcmp(v.ssid, cur.ssid) != 0 || strcmp(v.pass, cur.pass) != 0;
+  const char* hol = get(f, "holiday");
+  r.holiday = hol && strcmp(hol, "1") == 0;
   return r;
+}
+
+BootAct bootHoldStep(BootHold& h, bool pressed, uint32_t now) {
+  if (pressed && !h.down) { h.down = true; h.since = now; h.hinted = h.erased = false; return BootAct::None; }
+  if (!h.down) return BootAct::None;
+  const uint32_t held = now - h.since;
+  if (pressed) {
+    if (!h.erased && held >= BOOT_ERASE_MS) { h.erased = true; return BootAct::Erase; }
+    if (!h.hinted && held >= BOOT_HINT_MS) { h.hinted = true; return BootAct::Hint; }
+    return BootAct::None;
+  }
+  h.down = false;                                        // released
+  if (h.erased) return BootAct::None;                    // the erase screen is already up
+  if (held >= BOOT_HINT_MS) return BootAct::Settings;
+  return h.hinted ? BootAct::Cancel : BootAct::None;
 }
 
 }  // namespace setup_rules

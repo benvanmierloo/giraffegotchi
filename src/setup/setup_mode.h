@@ -25,7 +25,9 @@ enum class Intent : uint8_t {
 Intent takeBootIntent();                  // read + clear (call once, early in setup())
 [[noreturn]] void restartInto(Intent i);  // set the intent and esp_restart()
 
-// Run setup mode; never returns. firstTime = language screen first, no timeout.
-[[noreturn]] void run(const Hooks& hw, bool firstTime);
+// Run setup mode; never returns. firstTime = no timeout, "Later" offered, a Save
+// is always Wi-Fi checked; askLanguage = the language screen first (first time
+// with nothing saved yet: after a Save the language is known).
+[[noreturn]] void run(const Hooks& hw, bool firstTime, bool askLanguage);
 
 }  // namespace setupmode

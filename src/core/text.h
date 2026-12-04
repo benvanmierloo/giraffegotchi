@@ -16,6 +16,11 @@ enum class TextId : uint16_t {
   PickChoose, PickBack, PickMore, PickSwapping,
   // first-time-setup screens (the language screen's two names are fixed, D12)
   SetupNext, SetupWait, SetupJoin1, SetupJoin2, SetupPassword, SetupJoin3, SetupOpenPage,
+  // the Wi-Fi check, Later, settings mode (first-time-setup groups 4-5)
+  SetupJoining, SetupConnected, SetupTimeIs, SetupFailed, SetupFailHint, SetupFix, SetupOffline,
+  SetupLater, SetupLaterAsk, SetupYes, SetupCancel, SetupBack, SetupSaved,
+  // grown-ups' settings confirm + the BOOT button (D13)
+  GrownupsAsk, GrownupsOpen, BootHintSettings, BootHintErase, EraseTitle, EraseInfo, EraseHold,
   Count
 };
 

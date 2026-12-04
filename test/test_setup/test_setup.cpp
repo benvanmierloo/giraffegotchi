@@ -71,13 +71,30 @@ void test_save_form_errors_and_unchanged_password(void) {
   TEST_ASSERT_FALSE(r.ok);
   TEST_ASSERT_EQUAL_STRING("letters", r.err[setup_rules::F_NAME]);
   TEST_ASSERT_EQUAL_STRING("date", r.err[setup_rules::F_BIRTH]);
-  const Kv good[] = {{"name", "Zo\xC3\xAB"}, {"birth", "2017-03-14"}, {"ssid", "home"}, {"pass", ""}, {"tz", "XST-1XDT,M3.5.0/2,M10.5.0/3"}, {"tzIana", "Europe/Brussels"}, {nullptr, nullptr}};
+  const Kv good[] = {{"name", "Zo\xC3\xAB"}, {"birth", "2017-03-14"}, {"ssid", "home"}, {"pass", ""}, {"tz", "XST-1XDT,M3.5.0/2,M10.5.0/3"}, {"tzIana", "Europe/Brussels"}, {"holiday", "1"}, {nullptr, nullptr}};
   r = setup_rules::parseForm({kvGet, (void*)good}, cur, true);
   TEST_ASSERT_TRUE(r.ok);
   TEST_ASSERT_EQUAL_STRING("secret123", r.v.pass);                               // empty = unchanged
   TEST_ASSERT_FALSE(r.netChanged);
+  TEST_ASSERT_TRUE(r.holiday);
   TEST_ASSERT_EQUAL_UINT8(3, r.v.birthMonth);
   TEST_ASSERT_EQUAL_UINT16(setup_rules::UNSET_MIN, r.v.bedMin);                 // no schedule sent: kept unset
+}
+
+// D13: a short press does nothing, 4 s opens settings on release, 10 s opens the erase screen at once.
+void test_boot_button_hold(void) {
+  using setup_rules::BootAct;
+  setup_rules::BootHold h;
+  TEST_ASSERT_EQUAL(int(BootAct::None), int(setup_rules::bootHoldStep(h, true, 1000)));
+  TEST_ASSERT_EQUAL(int(BootAct::None), int(setup_rules::bootHoldStep(h, false, 3500)));    // 2.5 s: nothing
+  setup_rules::bootHoldStep(h, true, 10000);
+  TEST_ASSERT_EQUAL(int(BootAct::Hint), int(setup_rules::bootHoldStep(h, true, 13000)));
+  TEST_ASSERT_EQUAL(int(BootAct::None), int(setup_rules::bootHoldStep(h, true, 13050)));     // hint only once
+  TEST_ASSERT_EQUAL(int(BootAct::Settings), int(setup_rules::bootHoldStep(h, false, 14000)));
+  setup_rules::bootHoldStep(h, true, 20000);
+  setup_rules::bootHoldStep(h, true, 23000);
+  TEST_ASSERT_EQUAL(int(BootAct::Erase), int(setup_rules::bootHoldStep(h, true, 30000)));
+  TEST_ASSERT_EQUAL(int(BootAct::None), int(setup_rules::bootHoldStep(h, false, 31000)));   // no settings after erase
 }
 
 int main(int, char**) {
@@ -90,5 +107,6 @@ int main(int, char**) {
   RUN_TEST(test_posix_tz_syntax);
   RUN_TEST(test_sky_city_lookup);
   RUN_TEST(test_save_form_errors_and_unchanged_password);
+  RUN_TEST(test_boot_button_hold);
   return UNITY_END();
 }

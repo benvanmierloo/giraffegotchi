@@ -142,10 +142,16 @@ void handleSave() {
     s_srv->send(200, "application/json", j);
     return;
   }
-  settings::save(r.v);
+  if (!settings::save(r.v)) {         // first time: complete stays 0 until the Wi-Fi check (D6)
+    s_srv->send(200, "application/json", "{\"errors\":{\"save\":\"nvs\"}}");
+    return;
+  }
   logSaved("saved", r);
-  s_srv->send(200, "application/json", r.netChanged ? "{\"ok\":true,\"check\":true}" : "{\"ok\":true,\"check\":false}");
-  if (s_ctx.onSaved) s_ctx.onSaved(r);
+  // D6: a first-time Save, or one that changes the network or password, is checked
+  // on the device; any other Save restarts into the pet at once.
+  const bool check = s_ctx.firstTime || r.netChanged;
+  s_srv->send(200, "application/json", check ? "{\"ok\":true,\"check\":true}" : "{\"ok\":true,\"check\":false}");
+  if (s_ctx.onSaved) s_ctx.onSaved(check);
 }
 
 }  // namespace

@@ -20,8 +20,9 @@
 #include "io/settings.h"
 #include "setup/setup_mode.h"
 
-// Injected from .env by tools/load_env.py. Fallbacks keep the build working
-// without a .env (firmware just stays in daytime — no WiFi/time).
+// Developer seed values, injected from .env by tools/load_env.py and read only by
+// devSeed() (first-time-setup D16). The running firmware reads settings:: instead.
+// Fallbacks: no network, Brussels time and sky.
 #ifndef WIFI_SSID
 #define WIFI_SSID ""
 #endif
@@ -29,13 +30,13 @@
 #define WIFI_PW ""
 #endif
 #ifndef TZ
-#define TZ "CST6CDT,M3.2.0,M11.1.0"   // US Central w/ DST
+#define TZ "CET-1CEST,M3.5.0,M10.5.0/3"   // Europe/Brussels w/ DST
 #endif
 #ifndef LAT
-#define LAT 30.0858f
+#define LAT 50.85f
 #endif
 #ifndef LON
-#define LON -97.8403f
+#define LON 4.35f
 #endif
 
 // TEMP: cycle all sky phases every few seconds, ignoring the real clock, so the
@@ -114,19 +115,25 @@ static SkyPhase s_dayPhase   = PHASE_DAY;
 // include/care_config.h; setup() replaces it with settings::schedule() at boot.
 static care::Schedule s_schedule = care::defaultSchedule();
 
-// One-shot clock set: join WiFi (~10s cap), NTP-sync with the POSIX TZ, then
-// drop WiFi — the ESP32 RTC keeps time after. Non-fatal; offline → daytime.
+// One-shot clock set from the stored settings (first-time-setup 4.3): join the
+// stored network (~10s cap), NTP-sync with the stored POSIX TZ, then drop WiFi —
+// the ESP32 RTC keeps time after. Non-fatal; no network or a failure -> the
+// clock-unknown rules, never setup mode or an error screen.
 static void syncTime() {
-  Serial.printf("[daynight] connecting to WiFi '%s' ...\n", WIFI_SSID);
+  const setup_rules::SetupValues& v = settings::values();
+  if (!v.ssid[0]) { Serial.println("[daynight] no network stored: clock unknown"); return; }
+  const char* tz = settings::posixTz()[0] ? settings::posixTz() : setup_rules::BRUSSELS_TZ;
+  Serial.printf("[daynight] connecting to WiFi '%s' (tz %s) ...\n", v.ssid, tz);
+  WiFi.persistent(false);        // the driver keeps no copy of the credentials (D15)
   WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PW);
+  WiFi.begin(v.ssid, v.pass);
   uint32_t t0 = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < 10000) delay(200);
   if (WiFi.status() == WL_CONNECTED) {
     Serial.printf("[daynight] WiFi connected (%s), syncing NTP ...\n",
                   WiFi.localIP().toString().c_str());
     logHeap("wifi connected");
-    configTzTime(TZ, "pool.ntp.org", "time.nist.gov");
+    configTzTime(tz, "pool.ntp.org", "time.nist.gov");
     struct tm ti;
     s_timeSynced = getLocalTime(&ti, 8000);
     if (s_timeSynced)
@@ -192,7 +199,7 @@ static void updateDayNight(bool force) {
   if (!getLocalTime(&ti, 50)) return;
   if (ti.tm_yday != s_lastYday) {            // new day → recompute sun times
     solarTimes(ti.tm_year + 1900, ti.tm_mon + 1, ti.tm_mday,
-               LAT, LON, tzOffsetMinutes(), s_riseMin, s_setMin);
+               settings::lat(), settings::lon(), tzOffsetMinutes(), s_riseMin, s_setMin);
     s_lastYday = ti.tm_yday;
   }
   const int nowMin = ti.tm_hour * 60 + ti.tm_min;
@@ -815,11 +822,14 @@ void setup() {
   // always leaves by restart.
   settings::begin();
   devSeed();
+  setLanguage(settings::language() == UI_LANG_EN ? Lang::EN : Lang::NL);   // before any label is built (D12)
+  Serial.printf("[setup] language %s\n", language() == Lang::EN ? "EN" : "NL");
   s_schedule = settings::schedule();   // stored school/bed/holiday values over the compiled defaults
   const setupmode::Intent intent = setupmode::takeBootIntent();
   if (!settings::complete() || intent != setupmode::Intent::None) {
     static const setupmode::Hooks hw = {displayBegin, touchBegin, touchPoint};
-    setupmode::run(hw, !settings::complete() || intent == setupmode::Intent::FirstTime);
+    const bool firstTime = !settings::complete() || intent == setupmode::Intent::FirstTime;
+    setupmode::run(hw, firstTime, !settings::present() || intent == setupmode::Intent::FirstTime);
   }
 
   // Pose buffer FIRST, while the heap is least fragmented: one ~72 KB block.
@@ -931,6 +941,7 @@ void loop() {
     else if (c == 'h') logHeap("probe");
     else if (c == 'G') { save::writeNow(pet); setupmode::restartInto(setupmode::Intent::Settings); }
     else if (c == 'U') { save::writeNow(pet); setupmode::restartInto(setupmode::Intent::FirstTime); }
+    else if (c == 'X') { save::writeNow(pet); settings::forget(); Serial.flush(); esp_restart(); }   // dev: drop the settings (re-seed)
     else if (c == 'L' && !s_pickerOpen) {   // toggle NL/EN and relabel (picker re-reads tr() on open)
       setLanguage(language() == Lang::NL ? Lang::EN : Lang::NL);
       ui::relabel();

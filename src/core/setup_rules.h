@@ -76,6 +76,7 @@ struct FormResult {
   const char* err[FIELD_COUNT];                        // error code per field, nullptr = fine
   bool ok;
   bool netChanged;                                     // network or password differ from `current`
+  bool holiday;                                        // "holiday" = 1: send the pet to grandma's (settings mode)
 };
 
 // Fields: lang (nl|en), name, birth (YYYY-MM-DD), ssid, pass, tz (POSIX), tzIana,
@@ -84,6 +85,20 @@ struct FormResult {
 // kept. An empty pass keeps current's password for the same network; for another
 // network it means an open one, refused when netSecured (the scan says it has a
 // password). Invalid optional values fall back to the defaults (UNSET).
+// holiday=1 sets FormResult::holiday (the caller ignores it outside settings mode).
 FormResult parseForm(const Form& f, const SetupValues& current, bool netSecured);
+
+// --- the BOOT button hold (D13), as a pure state machine fed the debounced level ---
+static constexpr uint32_t BOOT_HINT_MS  = 3000;    // hint overlay; a release from here opens settings
+static constexpr uint32_t BOOT_ERASE_MS = 10000;   // the erase screen opens at once (no release needed)
+enum class BootAct : uint8_t { None, Hint, Settings, Erase, Cancel };
+struct BootHold {
+  bool     down = false;
+  uint32_t since = 0;
+  bool     hinted = false, erased = false;
+};
+// Call every poll. Hint once at 3 s held; Erase once at 10 s; on release: Settings
+// when held 3..10 s, Cancel when a hint was shown but no action (closes it), else None.
+BootAct bootHoldStep(BootHold& h, bool pressed, uint32_t nowMs);
 
 }  // namespace setup_rules

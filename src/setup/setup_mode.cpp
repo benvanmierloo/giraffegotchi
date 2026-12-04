@@ -8,6 +8,7 @@
 #include <esp_heap_caps.h>
 #include <esp_mac.h>
 #include <esp_system.h>
+#include <time.h>
 #include "care_config.h"
 #include "../core/text.h"
 #include "../io/settings.h"
@@ -40,10 +41,18 @@ WebServer* s_server = nullptr;   // built only in setup mode: a normal boot pays
 DNSServer* s_dns = nullptr;
 uint32_t   s_rescanAt = 0;           // POST /scan: re-scan once the reply has left (0 = none)
 
-enum class Screen : uint8_t { Language, Wait, Join, OpenPage };
+enum class Screen : uint8_t { Language, Wait, Join, OpenPage, Message, Failed };
 Screen   s_screen = Screen::Wait;
 bool     s_nextTapped = false;
+bool     s_askLanguage = false;
 lv_obj_t* s_root = nullptr;
+lv_obj_t* s_confirm = nullptr;       // the Later confirm over the join screen (child of s_root)
+
+// D6: after a valid Save the reply must leave before the AP goes down.
+enum class Phase : uint8_t { Portal, Checking, Failed };
+Phase    s_phase = Phase::Portal;
+uint32_t s_saveAt = 0;               // tear down + check (or restart) at this millis(); 0 = none
+bool     s_saveCheck = false;
 lv_obj_t* s_btnNl = nullptr;
 lv_obj_t* s_btnEn = nullptr;
 lv_obj_t* s_nextLbl = nullptr;
@@ -108,6 +117,8 @@ bool startAp() {
   return ok;
 }
 
+void onSaved(bool check);
+
 void startServer() {
   s_dns = new DNSServer();
   s_dns->setErrorReplyCode(DNSReplyCode::NoError);
@@ -118,7 +129,7 @@ void startServer() {
   ctx.netCount = &s_netCount;
   ctx.firstTime = s_firstTime;
   ctx.requestRescan = [] { s_rescanAt = millis() + 300; if (!s_rescanAt) s_rescanAt = 1; };
-  ctx.onSaved = nullptr;                                  // group 4: the Wi-Fi check
+  ctx.onSaved = onSaved;                                  // D6: the Wi-Fi check
   portal::begin(*s_server, ctx);
   s_server->begin();
   logHeap("server");
@@ -143,12 +154,17 @@ lv_obj_t* button(lv_obj_t* parent, int x, int y, int w, int h, const char* text,
   lv_obj_set_style_border_color(b, draw::col(0xFFFF), 0);
   lv_obj_set_style_border_width(b, 0, 0);
   lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, ud);
-  lv_obj_center(label(b, text));
+  lv_obj_t* l = label(b, text);
+  lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+  lv_obj_set_width(l, w - 10);
+  lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_center(l);
   return b;
 }
 
 lv_obj_t* newScreen(Screen s) {
   if (s_root) lv_obj_delete(s_root);
+  s_confirm = nullptr;
   s_root = draw::obj(lv_screen_active(), 0, 0, SCR_W, SCR_H);
   lv_obj_set_style_bg_opa(s_root, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(s_root, draw::col(BG), 0);
@@ -217,6 +233,34 @@ lv_obj_t* wrapped(lv_obj_t* parent, const char* text, const lv_font_t* font = &l
   return l;
 }
 
+[[noreturn]] void later();
+void closeConfirm() { if (s_confirm) { lv_obj_delete(s_confirm); s_confirm = nullptr; Serial.println("[setup] confirm closed"); } }
+void onLaterYes(lv_event_t*) { later(); }
+void onConfirmCancel(lv_event_t*) { closeConfirm(); }
+
+// D1: "Later" (first-time setup only) asks first, over the current screen.
+void openLaterConfirm() {
+  if (s_confirm || !s_firstTime) return;
+  s_confirm = draw::obj(s_root, 0, 0, SCR_W, SCR_H);
+  lv_obj_set_flag(s_confirm, LV_OBJ_FLAG_CLICKABLE, true);   // absorbs taps on the screen below
+  lv_obj_set_style_bg_opa(s_confirm, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(s_confirm, draw::col(BG), 0);
+  lv_obj_t* t = label(s_confirm, tr(TextId::SetupLaterAsk));
+  lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_WRAP);
+  lv_obj_set_width(t, 280);
+  lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 40);
+  button(s_confirm, 40, 170, 110, 44, tr(TextId::SetupYes), onLaterYes, nullptr);
+  button(s_confirm, 170, 170, 110, 44, tr(TextId::SetupCancel), onConfirmCancel, nullptr);
+  Serial.println("[setup] screen: later confirm");
+}
+void onLater(lv_event_t*) { openLaterConfirm(); }
+
+// Under the QR: "Later" in first-time setup.
+void cornerButton(lv_obj_t* r) {
+  if (s_firstTime) button(r, 30, 192, 100, 38, tr(TextId::SetupLater), onLater, nullptr);
+}
+
 // D1 step 2: the Wi-Fi join QR, the name + password in text, 3 numbered steps.
 void buildJoinScreen() {
   lv_obj_t* r = newScreen(Screen::Join);
@@ -230,6 +274,7 @@ void buildJoinScreen() {
   wrapped(c, tr(TextId::SetupPassword));
   wrapped(c, s_apPass, &lv_font_montserrat_14, ACCENT);
   wrapped(c, tr(TextId::SetupJoin3));
+  cornerButton(r);
   Serial.println("[setup] screen: join");
 }
 
@@ -240,6 +285,7 @@ void buildOpenPageScreen() {
   lv_obj_t* c = column(r);
   wrapped(c, tr(TextId::SetupOpenPage), &lv_font_montserrat_14);
   wrapped(c, "192.168.4.1", &lv_font_montserrat_14, ACCENT);
+  cornerButton(r);
   Serial.println("[setup] screen: open page");
 }
 
@@ -248,6 +294,108 @@ void buildOpenPageScreen() {
 void pump(uint32_t ms) {
   const uint32_t t0 = millis();
   do { lv_timer_handler(); delay(5); } while (millis() - t0 < ms);
+}
+
+// A centred message: line, accent line (e.g. the network), optional small line.
+lv_obj_t* buildMessage(const char* l1, const char* accent = nullptr, const char* l3 = nullptr,
+                       Screen kind = Screen::Message) {
+  lv_obj_t* r = newScreen(kind);
+  lv_obj_t* c = draw::obj(r, 20, 40, SCR_W - 40, 130);
+  lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_row(c, 6, 0);
+  const char* lines[3] = {l1, accent, l3};
+  for (int i = 0; i < 3; i++) {
+    if (!lines[i]) continue;
+    lv_obj_t* l = label(c, lines[i], i == 2 ? &lv_font_montserrat_12 : &lv_font_montserrat_14, i == 1 ? ACCENT : 0xFFFF);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_set_width(l, SCR_W - 40);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  }
+  return r;
+}
+
+void stopPortal() {
+  if (s_dns) { s_dns->stop(); delete s_dns; s_dns = nullptr; }
+  if (s_server) { s_server->stop(); delete s_server; s_server = nullptr; }
+  WiFi.softAPdisconnect(true);
+  logHeap("portal stopped");
+}
+
+// D6 step 5: "Fix Wi-Fi" reopens setup (first time: the NVS flag does it; settings:
+// the boot intent). "Continue without Wi-Fi" completes the settings as saved.
+[[noreturn]] void fixWifi() {
+  Serial.println("[setup] fix Wi-Fi");
+  restartInto(settings::complete() ? Intent::Settings : Intent::None);
+}
+[[noreturn]] void continueOffline() {
+  settings::setComplete(true);
+  Serial.println("[setup] continue without Wi-Fi");
+  restartInto(Intent::None);
+}
+void onFix(lv_event_t*) { fixWifi(); }
+void onOffline(lv_event_t*) { continueOffline(); }
+
+// D6 steps 2-5: the AP is gone; join the home Wi-Fi in STA mode (15 s), sync the
+// time with the saved rule (8 s), then restart into the pet or offer the choices.
+// Takes the credentials as arguments, so a debug key can check a wrong password
+// without storing it.
+void runCheck(const char* ssid, const char* pass, const char* tz) {
+  s_phase = Phase::Checking;
+  buildMessage(tr(TextId::SetupJoining), ssid);
+  pump(50);
+  stopPortal();
+  WiFi.persistent(false);
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(ssid, pass);
+  Serial.println("[setup] check: joining ...");
+  const uint32_t t0 = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) pump(100);
+  const bool joined = WiFi.status() == WL_CONNECTED;
+  bool synced = false;
+  struct tm ti = {};
+  if (joined) {
+    Serial.printf("[setup] check: joined after %u ms, syncing NTP\n", (unsigned)(millis() - t0));
+    logHeap("check joined");
+    configTzTime(tz && *tz ? tz : setup_rules::BRUSSELS_TZ, "pool.ntp.org", "time.nist.gov");
+    const uint32_t t1 = millis();
+    while (!(synced = getLocalTime(&ti, 10)) && millis() - t1 < 8000) pump(200);
+  }
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  if (joined) {
+    // The network works: that is what the check is for. The time is shown when NTP answered.
+    char when[24] = "";
+    if (synced) snprintf(when, sizeof(when), "%s %02d:%02d", tr(TextId::SetupTimeIs), ti.tm_hour, ti.tm_min);
+    Serial.printf("[setup] check: OK, time %s\n", synced ? when : "unknown");
+    buildMessage(tr(TextId::SetupConnected), synced ? when : nullptr);
+    settings::setComplete(true);
+    pump(3000);
+    restartInto(Intent::None);
+  }
+  Serial.printf("[setup] check: FAILED (status %d)\n", (int)WiFi.status());
+  lv_obj_t* r = buildMessage(tr(TextId::SetupFailed), ssid, tr(TextId::SetupFailHint), Screen::Failed);
+  button(r, 10, 178, 145, 52, tr(TextId::SetupFix), onFix, nullptr);
+  button(r, 165, 178, 145, 52, tr(TextId::SetupOffline), onOffline, nullptr);
+  s_phase = Phase::Failed;
+  logHeap("check failed");
+}
+
+// portal::Context::onSaved: runs inside handleClient(), so only latch it; the loop
+// tears the portal down once the reply has left (~1 s).
+void onSaved(bool check) {
+  s_saveCheck = check;
+  s_saveAt = millis() + 1000;
+  if (!s_saveAt) s_saveAt = 1;
+}
+
+void finishSave() {
+  const setup_rules::SetupValues& v = settings::values();
+  if (s_saveCheck) { runCheck(v.ssid, v.pass, v.tzPosix); return; }
+  stopPortal();
+  buildMessage(tr(TextId::SetupSaved));
+  pump(1500);
+  restartInto(Intent::None);
 }
 
 void touchRead(lv_indev_t*, lv_indev_data_t* d) {
@@ -264,6 +412,7 @@ void pollStations() {
   if (now < next) return;
   next = now + 500;
   const int n = WiFi.softAPgetStationNum();
+  if (s_phase != Phase::Portal) return;
   if (s_screen == Screen::Join && n > 0) { Serial.printf("[setup] phone joined (%d)\n", n); buildOpenPageScreen(); logHeap("phone joined"); }
   else if (s_screen == Screen::OpenPage && n == 0) { Serial.println("[setup] no phone"); buildJoinScreen(); }
 }
@@ -278,6 +427,17 @@ void serialKeys() {
     else if (c == 'n' && s_screen == Screen::Language) s_nextTapped = true;
     else if (c == 'r' && s_server) rescan();
     else if (c == 'z' && s_server) portal::debugDryRun();
+    // D6 check without a phone: c = the stored network (as after a Save), x = a wrong
+    // password (RAM only, nothing stored); then f = Fix Wi-Fi, o = Continue without Wi-Fi.
+    else if (c == 'c' && s_phase == Phase::Portal && s_server) { const auto& v = settings::values(); runCheck(v.ssid, v.pass, v.tzPosix); }
+    else if (c == 'x' && s_phase == Phase::Portal && s_server) { const auto& v = settings::values(); runCheck(v.ssid, "not-the-password-0", v.tzPosix); }
+    else if (c == 'f' && s_phase == Phase::Failed) fixWifi();
+    else if (c == 'o' && s_phase == Phase::Failed) continueOffline();
+    else if (c == 'l' && s_phase == Phase::Portal && s_server) openLaterConfirm();
+    else if (c == 'y' && s_confirm) later();
+    else if (c == 'C' && s_confirm) closeConfirm();
+    else if (c == 'u') { settings::setComplete(false); Serial.println("[setup] DEBUG_KEYS u: complete cleared"); Serial.flush(); esp_restart(); }
+    else if (c == 'X') { settings::forget(); Serial.flush(); esp_restart(); }
     else if (c == 'q') { Serial.println("[setup] DEBUG_KEYS q: restart"); Serial.flush(); esp_restart(); }
   }
 #endif
@@ -295,6 +455,16 @@ void openPortal() {
   startServer();
   buildJoinScreen();
   logHeap("join screen");
+}
+
+// D1/4.2: Later = complete with the compiled defaults, no Wi-Fi, the chosen language.
+void later() {
+  setup_rules::SetupValues v = setup_rules::emptyValues();
+  v.lang = language() == Lang::EN ? UI_LANG_EN : UI_LANG_NL;
+  settings::save(v);
+  settings::setComplete(true);
+  Serial.println("[setup] later: completed with the defaults, no Wi-Fi");
+  restartInto(Intent::None);
 }
 
 }  // namespace
@@ -315,8 +485,9 @@ void restartInto(Intent i) {
   esp_restart();
 }
 
-void run(const Hooks& hw, bool firstTime) {
+void run(const Hooks& hw, bool firstTime, bool askLanguage) {
   s_hw = hw;
+  s_askLanguage = firstTime && askLanguage;
   s_nets = new Net[MAX_NETS];
   s_firstTime = firstTime;
   Serial.printf("[setup] mode: %s\n", firstTime ? "first-time setup" : "settings");
@@ -338,7 +509,7 @@ void run(const Hooks& hw, bool firstTime) {
   lv_indev_set_read_cb(indev, touchRead);
   lv_timer_set_period(lv_indev_get_read_timer(indev), 10);
 
-  if (firstTime) {
+  if (s_askLanguage) {
     buildLanguageScreen();
     logHeap("screen");
     while (!s_nextTapped) { serialKeys(); pump(5); }
@@ -349,10 +520,11 @@ void run(const Hooks& hw, bool firstTime) {
   openPortal();
 
   for (;;) {
-    s_dns->processNextRequest();
-    s_server->handleClient();
+    if (s_dns) s_dns->processNextRequest();
+    if (s_server) s_server->handleClient();
     pollStations();
-    if (s_rescanAt && (int32_t)(millis() - s_rescanAt) >= 0) { s_rescanAt = 0; rescan(); }
+    if (s_rescanAt && (int32_t)(millis() - s_rescanAt) >= 0) { s_rescanAt = 0; if (s_phase == Phase::Portal) rescan(); }
+    if (s_saveAt && (int32_t)(millis() - s_saveAt) >= 0) { s_saveAt = 0; finishSave(); }
     serialKeys();
     lv_timer_handler();
     delay(5);

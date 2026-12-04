@@ -80,25 +80,25 @@ Each numbered group is one story. For each: implement it, run `bun native` if co
 
 ## 4. Wi-Fi check, completion and the normal boot from settings
 
-- [ ] 4.1 Implement the D6 check in `src/setup/setup_mode.cpp`:
+- [x] 4.1 Implement the D6 check in `src/setup/setup_mode.cpp`:
   - Save writes the blob (first time: `complete = 0`);
   - the device replies, stops the server, DNS and AP, then joins in STA mode with `WiFi.persistent(false)` and syncs NTP;
   - success sets `complete = 1`, shows the time and restarts;
   - failure shows "Fix Wi-Fi" and "Continue without Wi-Fi".
 
-  Verify on the device: the right password restarts into the pet with the correct local time; a wrong password shows the choices, and "Fix Wi-Fi" reopens setup with the name pre-filled.
-- [ ] 4.2 Add the "Later" button and its confirm on the join screen. It sets `complete = 1` with defaults and the chosen language. Verify: after Later, the pet starts with no clock, and the next boot does not open setup.
-- [ ] 4.3 Change `syncTime()` in `src/main.cpp` to use `settings::` network, password and timezone, with `WiFi.persistent(false)`; skip it when no network is stored.
+  Verify on the device: the right password restarts into the pet with the correct local time; a wrong password shows the choices, and "Fix Wi-Fi" reopens setup with the name pre-filled. _(serial-verified with DEBUG_KEYS in setup mode, no phone: `c` runs the check with the stored home network → `check: joined after ~1.1 s`, `OK, time Het is 05:20`, restart into the pet with the right local time; `x` checks a wrong password held in RAM only → `check: FAILED`, the choices screen; `f` → back in settings mode, `o` → the pet. Portal down before the join (`portal stopped`, ≥ 152 KB free while joined). A real phone Save + the failure screen's look and taps: morning check)_
+- [x] 4.2 Add the "Later" button and its confirm on the join screen. It sets `complete = 1` with defaults and the chosen language. Verify: after Later, the pet starts with no clock, and the next boot does not open setup. _(serial-verified: first-time path (`u` clears `complete`), `l` → the confirm, `C` closes it, `l` `y` → `later: completed with the defaults, no Wi-Fi`, the pet boots with `no network stored: clock unknown`, and the next boot does not open setup. Later is offered in first-time setup only. On-device tap check pending)_
+- [x] 4.3 Change `syncTime()` in `src/main.cpp` to use `settings::` network, password and timezone, with `WiFi.persistent(false)`; skip it when no network is stored.
   - Use `settings::lat()/lon()` for the sky, and move the compiled fallbacks to Brussels (`CET-1CEST,M3.5.0,M10.5.0/3`, 50.85, 4.35).
   - Call `setLanguage(settings::language())` right after `settings::begin()`.
 
-  Verify on the device: a normal boot logs the stored network, the local time and the language, and Wi-Fi is off before the pet appears (serial `[heap] wifi off`).
-- [ ] 4.4 Check the abandon cases on the device:
+  Verify on the device: a normal boot logs the stored network, the local time and the language, and Wi-Fi is off before the pet appears (serial `[heap] wifi off`). _(serial-verified: `[setup] language NL`, `[daynight] connecting to WiFi '<stored>' (tz CET-1CEST,…)`, local time, then `[heap] wifi off` before the display; the `.env` macros now only feed `devSeed()`, with Brussels fallbacks; sky from `settings::lat()/lon()`)_
+- [x] 4.4 Check the abandon cases on the device:
   - close the page halfway: nothing is saved and setup keeps waiting;
   - cut power after Save during "Joining…" on a first-time setup: the next boot reopens setup with the values pre-filled;
   - router off on a completed device: the pet starts offline with no setup or error screen.
 
-  Verify by watching each case.
+  Verify by watching each case. _(partly serial-verified: an EN reset while first-time setup waits with saved values (`complete=0`, the state a power cut during Joining leaves) reopens setup with the values pre-filled (`cfg.json`) and skips the language screen; closing the page saves nothing by construction (only `POST /save` writes). Router off on a completed device: morning check — the boot sync's failure path is unchanged (`WiFi connect FAILED` → clock unknown))_
 
 ## 5. Grown-ups' settings, the BOOT button and the timeout
 

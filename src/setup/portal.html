@@ -97,7 +97,7 @@ only24:"Staat je netwerk er niet bij? Het toestel ziet alleen 2,4 GHz-wifi.",tz:
 tzSaved:"Opgeslagen:",tzFallback:"Niet herkend, Brussel wordt gebruikt:",adv:"Geavanceerd",tzRule:"Tijdzoneregel (POSIX)",
 opt:"School en bedtijd (niet verplicht)",days:"Schooldagen",dayNames:["ma","di","wo","do","vr","za","zo"],start:"School begint",
 end:"School eindigt",bed:"Bedtijd",wake:"Opstaan",hol:"Schoolvakanties",holHint:"Van de eerste tot en met de laatste vakantiedag.",
-save:"Opslaan",saving:"Bezig...",saved:"Opgeslagen! Kijk nu naar het scherm van het huisdier.",fix:"Kijk de rode velden na.",
+save:"Opslaan",saving:"Bezig...",saved:"Opgeslagen! Kijk nu naar het scherm van het huisdier.",savedRestart:"Opgeslagen! Het huisdier start opnieuw.",fix:"Kijk de rode velden na.",
 e_letters:"Alleen letters graag (en spaties, - of ').",e_length:"Hoogstens 12 tekens.",e_required:"Vul dit in.",
 e_date:"Geef een geldige datum.",e_pass:"Dit netwerk heeft een wachtwoord nodig.",e_passlen:"Een wifi-wachtwoord heeft 8 tot 63 tekens.",
 e_rule:"Deze regel klopt niet.",e_net:"Geen verbinding met het toestel. Probeer opnieuw."},
@@ -109,7 +109,7 @@ only24:"Network missing? The device only sees 2.4 GHz Wi-Fi.",tz:"Time zone",tzA
 tzSaved:"Saved:",tzFallback:"Not detected, Brussels is used:",adv:"Advanced",tzRule:"Time zone rule (POSIX)",
 opt:"School and bedtime (optional)",days:"School days",dayNames:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],start:"School starts",
 end:"School ends",bed:"Bedtime",wake:"Wake-up",hol:"School holidays",holHint:"From the first to the last day off.",
-save:"Save",saving:"Saving...",saved:"Saved! Now look at the pet's screen.",fix:"Please check the fields in red.",
+save:"Save",saving:"Saving...",saved:"Saved! Now look at the pet's screen.",savedRestart:"Saved! The pet is restarting.",fix:"Please check the fields in red.",
 e_letters:"Letters only, please (and spaces, - or ').",e_length:"12 characters at most.",e_required:"Please fill this in.",
 e_date:"Please enter a valid date.",e_pass:"This network needs a password.",e_passlen:"A Wi-Fi password has 8 to 63 characters.",
 e_rule:"This rule is not valid.",e_net:"No connection to the device. Please try again."}};
@@ -280,7 +280,7 @@ async function save(ev){
   try{
     const r=await fetch("/save",{method:"POST",body:formBody()});
     const j=await r.json();
-    if(j.ok){okMsg="saved";msg.className="ok";msg.textContent=tr("saved");}
+    if(j.ok){okMsg=j.check===false?"savedRestart":"saved";msg.className="ok";msg.textContent=tr(okMsg);}
     else{errs=j.errors||{};showErrors();msg.className="bad";msg.textContent=tr("fix");btn.disabled=false;}
   }catch(e){msg.className="bad";msg.textContent=tr("e_net");btn.disabled=false;}
 }
