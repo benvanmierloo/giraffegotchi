@@ -21,5 +21,9 @@ void stop();                    // delete the panel
 int  pairsFound();
 bool complete();
 bool active();
+#ifdef SIM_DEBUG
+void debugTap(int idx);        // the simulator's scripted taps
+void debugSolve(int pairs);    // turn up both cards of the first `pairs` animals
+#endif
 
 }  // namespace memory_game

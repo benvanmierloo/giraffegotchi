@@ -23,7 +23,7 @@
 //                 [--stage 1..4 [--gift BIT]]   (life stage size: baby kid teen grown; the worn gift: 1 bow 2 star 4 tiara 8 sweatband 16 nightcap 32 chef; default = the stage's own)
 //                 [--egg WARMTH]   (the egg screen, hatch-and-grow: cracks at 33 / 66 / 90)
 //                 [--bath PCT[,X,Y]] [--burst-at X,Y]   (the sponge bath bar + sponge + bubbles; --burst-at puts the --burst particles at the finger)
-//                 [--bedtime [lay]] [--sleep-blanket] [--play-menu] [--game [TITLE]]   (play-and-games 4-5: blanket + lamp, the blanket over a sleeper, the play menu, the game shell)
+//                 [--catch] [--memory [PAIRS]] [--memory-flip IDX] [--bedtime [lay]] [--sleep-blanket] [--play-menu] [--game [TITLE]]   (play-and-games 4-5: blanket + lamp, the blanket over a sleeper, the play menu, the game shell)
 //                 [--burst heart|star|spark] [--say [TEXT]] [--banner TEXT [--banner TEXT ...]]   (fx, at frame 0)   (frame f is at (f+1)*33 ms)
 //   bun run sim -- --list-emotions | --list-species
 //   --species NAME also works interactively (default: panda).
@@ -185,6 +185,8 @@ int main(int argc, char** argv) {
   int bedtime = 0;                                  // 1 = bedtime open, 2 = the blanket already laid
   bool sleepBlanket = false, playMenu = false;
   const char* game = nullptr;
+  bool catchGame = false;
+  int memoryGame = 0, memSolve = 0, memFlip = -1;   // memoryGame 1 = open
   int nBanners = 0, burstKind = -1, nh[4] = {-1, 0, 0, 0};
   bool say = false, langEn = false, pickerNames = false, namepad = false, accents = false;
   const char* namepadText = "";
@@ -256,6 +258,9 @@ int main(int argc, char** argv) {
     else if (!strcmp(a, "--bedtime")) { bedtime = 1; if (i + 1 < argc && !strcmp(argv[i + 1], "lay")) { bedtime = 2; i++; } }
     else if (!strcmp(a, "--sleep-blanket")) sleepBlanket = true;
     else if (!strcmp(a, "--play-menu")) playMenu = true;
+    else if (!strcmp(a, "--catch")) catchGame = true;
+    else if (!strcmp(a, "--memory")) { memoryGame = 1; if (i + 1 < argc && strncmp(argv[i + 1], "--", 2)) memSolve = atoi(argv[++i]); }
+    else if (!strcmp(a, "--memory-flip")) { if (!(v = next())) return usage(a); memFlip = atoi(v); memoryGame = 1; }
     else if (!strcmp(a, "--game")) { game = ""; if (i + 1 < argc && strncmp(argv[i + 1], "--", 2)) game = argv[++i]; }
     else if (!strcmp(a, "--burst-at")) { if (!(v = next()) || sscanf(v, "%d,%d", &burstAtX, &burstAtY) != 2) return usage(a); }
     else if (!strcmp(a, "--say")) { say = true; if (i + 1 < argc && strncmp(argv[i + 1], "--", 2)) sayText = argv[++i]; }
@@ -317,6 +322,8 @@ int main(int argc, char** argv) {
   if (bathPct >= 0) app::showBath(bathPct, bathX, bathY, 0);
   if (bedtime) app::showBedtime(bedtime == 2);
   if (sleepBlanket) app::showSleepBlanket();
+  if (catchGame) app::startCatch(s_fakeMs);
+  if (memoryGame) app::startMemory(s_fakeMs, memSolve, memFlip);
   if (game) app::showGame(*game ? game : "Catch");
   if (playMenu) app::showPlayMenu();
   if (say) app::fxSay(sayText);

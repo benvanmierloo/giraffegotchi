@@ -162,6 +162,16 @@ void stop() {
   s_turnBackAt = 0;
 }
 
+#ifdef SIM_DEBUG
+void debugTap(int idx) {
+  if (s_card[idx]) lv_obj_send_event(s_card[idx], LV_EVENT_PRESSED, nullptr);
+}
+void debugSolve(int pairs) {
+  for (int k = 0; k < pairs && k < s_nSets; k++)
+    for (int i = 0; i < N; i++) if (s_card[i] && s_kind[i] == k) debugTap(i);
+}
+#endif
+
 int pairsFound() { return s_pairs; }
 bool complete() { return s_nSets > 0 && s_pairs >= s_nSets; }
 bool active() { return s_active; }

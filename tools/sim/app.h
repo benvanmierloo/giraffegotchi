@@ -68,6 +68,8 @@ void showBath(int pct, int sx, int sy, uint32_t now_ms);   // the sponge bath: a
 void showBedtime(bool lay);              // bedtime: blanket (folded, or laid on the pet) + lamp (play-and-games 4)
 void showSleepBlanket();                 // the blanket over a sleeping pet, no lamp
 void showPlayMenu();                     // the play menu panel (play-and-games 5)
+void startCatch(uint32_t now_ms);        // catch the food (play-and-games 6): the round runs from tick()
+void startMemory(uint32_t now_ms, int solvePairs, int flipTo);   // memory (7): optionally pairs already found, or one card up
 void showGame(const char* title);        // the game shell: bars hidden, close control, a title
 void fxBurstAt(int kind, int n, int x, int y);   // a few particles at the finger (the cuddle heart)
 void fxBurst(int kind, int n);              // 0 hearts, 1 stars, 2 sparkles at the middle of the scene
