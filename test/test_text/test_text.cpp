@@ -1,4 +1,5 @@
 #include <unity.h>
+#include <stdio.h>
 #include "core/text.h"
 #include "core/font_range.h"
 
@@ -12,6 +13,17 @@ void test_default_language_is_dutch(void) {
   TEST_ASSERT_EQUAL_STRING("ETEN", tr(TextId::BtnFeed));
   setLanguage(Lang::EN);
   TEST_ASSERT_EQUAL_STRING("FEED", tr(TextId::BtnFeed));
+}
+
+void test_play_templates_in_both_languages(void) {
+  char b[48];
+  snprintf(b, sizeof(b), tr(TextId::PlayCaught), 7);
+  TEST_ASSERT_EQUAL_STRING("7 gevangen! Goed gedaan!", b);
+  snprintf(b, sizeof(b), tr(TextId::TrickFlip), "oreo");
+  TEST_ASSERT_EQUAL_STRING("oreo kan nu een salto!", b);
+  setLanguage(Lang::EN);
+  snprintf(b, sizeof(b), tr(TextId::PlayCaught), 7);
+  TEST_ASSERT_EQUAL_STRING("7 caught! Well done!", b);
 }
 
 void test_empty_dutch_falls_back_to_english(void) {
@@ -64,6 +76,7 @@ int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_default_language_is_dutch);
   RUN_TEST(test_empty_dutch_falls_back_to_english);
+  RUN_TEST(test_play_templates_in_both_languages);
   RUN_TEST(test_every_text_is_valid_utf8_in_font_range);
   return UNITY_END();
 }
