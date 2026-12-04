@@ -643,7 +643,6 @@ static void enterEggScreen(uint32_t now) {
   fx::clear();
   pet_view::setVisible(false);
   actionbar::setVisible(false);
-  if (ui::ctxButton()) draw::show(ui::ctxButton(), false);
   hud::setVisible(false);
   egg::setGround(GROUND_COLOR);
   egg::show(activeSpecies().egg, life::crackLevel(r.warmth));
@@ -654,7 +653,6 @@ static void leaveEggScreen() {
   s_eggOn = false;
   egg::hide();
   actionbar::setVisible(true);
-  if (ui::ctxButton()) draw::show(ui::ctxButton(), true);
   hud::setVisible(true);
 }
 
