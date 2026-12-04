@@ -22,15 +22,23 @@ The top bar SHALL show four heart meters: tummy (Hunger), drink (Thirst), Fun an
 - **THEN** their meters show 0, 1, 2 and 4 filled hearts
 
 ### Requirement: Action buttons
-The bottom of the screen SHALL show round picture buttons from an ordered action list: FEED, DRINK, PLAY, CLEAN, BOOK, and the care-rules context button, whose picture shows its current action. A press SHALL trigger the action and its animation on the press edge, not on release. While the pet is away (at school or at grandma's), FEED, DRINK, PLAY, CLEAN and a BOOK tap SHALL do nothing. The context button and BOOK's hold stay active.
+The bottom of the screen SHALL show round picture buttons: FEED, DRINK, PLAY, CLEAN, BOOK, and the care-rules context button, whose picture shows its current action. A press SHALL trigger the action and its animation on the press edge, not on release. PLAY SHALL open the play menu, and CLEAN SHALL start the sponge bath. While the pet is away, the care buttons SHALL do nothing except the context button and BOOK's hold.
 
 #### Scenario: Feed press
 - **WHEN** the user presses FEED while the pet is home
 - **THEN** the pet is fed and the eat animation starts on that press
 
 #### Scenario: Play press rotates play kinds
-- **WHEN** the user presses PLAY repeatedly
-- **THEN** successive presses run the next supported play animation in rotation for the active animal
+- **WHEN** the user presses PLAY and chooses Quick play, again and again
+- **THEN** each choice runs the next supported play animation in rotation for the active animal
+
+#### Scenario: Play press opens the play menu
+- **WHEN** the user presses PLAY
+- **THEN** the play menu opens on that press, offering Catch, Memory and Quick play
+
+#### Scenario: Clean press starts a bath
+- **WHEN** the user presses CLEAN
+- **THEN** a sponge appears and the bath starts on that press, and Hygiene changes only when the bath completes
 
 #### Scenario: Buttons show pictures
 - **WHEN** the main screen is shown
