@@ -1468,6 +1468,7 @@ static void gameFinish(Mode m) {
     return;
   }
   pet.play();                                     // Fun up, weight burn (care rules)
+  careNote(life::CareKind::Play);                 // a counted round feeds the style (hatch-and-grow 6.1)
   s_happyUntil = now + 1500;
   play_save::Rec& r = addPlayPoint();
   char b[48];
