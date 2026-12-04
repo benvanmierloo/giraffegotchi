@@ -72,7 +72,7 @@ bun run sim -- --zoom 2     # smaller window
 | `q` / Esc | quit |
 
 - The terminal prints `fps` every 3 s. It counts only redrawn frames, so it reads low while the pet is idle.
-- Until pet-parts-rig **group 4** adds expressions, every emotion shows the base look, and the sim prints a note once. `f` / `k` / `d` print a stub line until **group 5**.
+- Every emotion shows its rig expression (`src/rig/expression.cpp`); `bun run sim:shots` writes `emotion_<name>.png` for each. `f` / `k` / `d` print a stub line until pet-parts-rig **group 5**.
 
 **Headless screenshots (the visual check for agents and CI):** no window. The sim renders N frames on a fake 33 ms clock with a fixed blink seed, then writes a 320x240 PNG, upscaled 3x by default. The same flags always give the same image.
 
@@ -176,16 +176,22 @@ cp tools/parts/panda.toml /tmp/x.toml && bun run cutparts panda --config /tmp/x.
 | `target_h`, `source_h` | grown-up height in device px, and the reference height it maps from (default: the reference's opaque rows) |
 | `arena_bytes` | RAM-tier budget (the 72,000 B pose buffer). RAM parts count padded to 4 B, as the rig copies them |
 | `palette_sources` | poses whose colours make the palette every part snaps to. Default: every pose used |
+| `palette_extra` | poses that only ADD the colours they bring (each judged on its own pixel count, so a small sweat drop or a book isn't drowned out); the base palette keeps its colours |
+| `box_feet` | where the feet stand inside the species' sprite box (geom w×h, device px), so the rig stands where the whole-pose sprite stood. Default: bottom-centre |
+| `diff_tol` | how far apart two palette colours must be to count as "different" for `region`/`overlay` (sum of \|dR\|+\|dG\|+\|dB\|, default 48) |
 | `[base]` | head/body split on the reference: `face_seed`, `face_select`, `outline_select`, `ring_px`, `ears_max_y`, `shoulder_y`, `body_top_y`, `neck_top_y`, `neck_inset`, `neck_colour`, `outline_colour` |
 | `[[base.paint]]` | a feature painted out of the head: `mask`, `dilate`, `clip`, `colour` (RGB or `"patch"`) |
 | `[masks.<name>]` | a helper mask (not a part), same keys as a `feature` part. `face` is built in |
 | `[patch_colour]` | which masks give the eye-patch colour (`masks`, `exclude`, `exclude_dilate`) |
-| `[[part]]` | one part: `role` (a `PartRole` from `src/rig/part_set.h`, lower case), `method`, `source`, `ram`, optional `attach` (`head`/`body`) and `nudge = [dx, dy]` |
+| `[[part]]` | one part: `role` (a `PartRole` from `src/rig/part_role.h`, lower case), `method`, `source`, `ram`, optional `attach` (`head`/`body`) and `nudge = [dx, dy]` |
 
 Part methods:
 - **`base`** makes `body` and `head` from the reference pose.
 - **`feature`** makes one connected feature. It takes the source pixels inside `box` (and inside the `within` mask, grown by `within_dilate`) that match `select`, floods them from a `seed` pixel, and optionally fills holes (`fill_holes`).
-- **`variant_body`** makes the body of another pose (e.g. a kick): its opaque pixels minus the reference head.
+- **`variant_body`** makes the body of another pose (e.g. a kick): its opaque pixels minus the reference head, plus the base split's neck fill and shoulder outline (so a head bob mid-kick shows no gap). The cut writes `.parts/_<role>_bob.png`: that body under the base head bobbed 2 px up.
+- **`region`** makes a drawn-in eye set: the source inside the `within` mask grown by `within_dilate` (∩ `box`), plus whatever differs from the reference inside the `extra` boxes (e.g. a worried brow), minus `exclude` boxes. It covers the base eye patch completely, so the head's painted-out patch never shows through.
+- **`overlay`** makes what a pose adds over the reference (sweat, sick tint, dirt, a fly, a book, sleep gear, a tail): the pixels that differ from the reference inside `box` (and `within`), minus `exclude` boxes, plus everything opaque inside `solid` boxes. Blobs without a `min_thick`×`min_thick` square (default 2: the 1-px slivers where two poses' outlines differ) or under `min_blob` px (default 3) are dropped; `keep_largest` keeps one blob. `attach` defaults to `head`.
+- Differences are judged after the downscale, between palette colours more than `diff_tol` apart, so near-twin colours don't count.
 
 Notes on the coordinates and selectors:
 - Boxes, seeds and y-lines are **source px on the reference canvas**. That works because every pose is registered (aligned) to the reference first:

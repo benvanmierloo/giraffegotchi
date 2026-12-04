@@ -21,6 +21,10 @@ const float LOOK_SMOOTH_MS = 90.f;
 const uint32_t POINTER_HOLD_MS = 1500;       // eyes keep looking after the finger lifts
 const float LOOK_SPAN_X = 70.f;              // px from the eyes for a full look
 const float LOOK_SPAN_Y = 50.f;
+const float SLOW_LOOK_MUL = 4.f;             // sick: the gaze drifts 4x slower
+const uint32_t HOP_MS = 320;                 // excited: a quick hop on entry
+const float HOP_PX = 3.f;
+const float FLY_PX_X = 3.f, FLY_PX_Y = 2.f;  // dirty: the fly buzzes around its spot
 
 float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 float lerpf(float a, float b, float t) { return a + (b - a) * t; }
@@ -148,6 +152,21 @@ void PetRig::setProportions(const RigProportions& p, uint32_t tween_ms, uint32_t
   if (!tween_ms) cur_ = from_ = to_;
 }
 
+// ---- expressions -------------------------------------------------------------------
+void PetRig::setExpression(const Expression& x) {
+  const bool hop = x.hop && !expr_.hop;   // hop only when an excited look starts
+  expr_ = x;
+  if (hop) hop_pending_ = true;
+}
+
+RoleMask PetRig::roles() const {
+  RoleMask m = 0;
+  if (set_)
+    for (int r = 0; r < R_COUNT; r++)
+      if (set_->parts[r].img) m |= roleBit(r);
+  return m;
+}
+
 // ---- slots -------------------------------------------------------------------------
 void PetRig::setSlotRole(Slot s, int role) {
   if (slot_role_[s] == role) return;
@@ -206,6 +225,7 @@ bool PetRig::contains(int32_t x, int32_t y) const {
 void PetRig::update(const RigInput& in) {
   if (!set_ || !visible_ || !root_) return;
   const PartSet& p = *set_;
+  const Expression& x = expr_;
   const uint32_t now = in.now_ms;
   const float dt = last_ms_ ? (float)(uint32_t)(now - last_ms_) : 33.f;
   last_ms_ = now;
@@ -221,8 +241,20 @@ void PetRig::update(const RigInput& in) {
   const float sb = cur_.body, sh = cur_.head, se = sh * cur_.eye;
 
   // Breathing: a whole-pixel head bob (no per-frame scaling on the grown-up).
-  const float ph = (float)(now % BREATH_MS) / BREATH_MS;
-  const float bob = roundf((1.f - cosf(ph * 6.2831853f)) * 0.5f * BREATH_PX);
+  // The phase advances by dt so a slower expression never jumps.
+  const float period = BREATH_MS * 100.f / (x.breathPct ? x.breathPct : 100);
+  breath_ph_ += dt / period;
+  breath_ph_ -= floorf(breath_ph_);
+  const float bob = roundf((1.f - cosf(breath_ph_ * 6.2831853f)) * 0.5f * BREATH_PX);
+
+  // Excited hop: a quick 3 px arc when the look starts.
+  if (hop_pending_) { hop_pending_ = false; hop_t0_ = now ? now : 1; }
+  float hop = 0.f;
+  if (hop_t0_) {
+    const uint32_t e = now - hop_t0_;
+    if (e < HOP_MS) hop = roundf(sinf((float)e / HOP_MS * 3.1415927f) * HOP_PX);
+    else hop_t0_ = 0;
+  }
 
   // Rig space = the grown-up canvas. Feet are pinned to the screen, the neck
   // rides on the (scaled) body, and the face hangs off the neck.
@@ -230,7 +262,7 @@ void PetRig::update(const RigInput& in) {
   const float neck_y = feet_y_ + (p.neckY - p.feetY) * sb;
 
   // Gaze: finger (held POINTER_HOLD_MS after it lifts), else the animation
-  // target, else centre.
+  // target, else centre. An expression that doesn't follow looks ahead.
   if (in.pointer) {
     ptr_seen_ = true;
     ptr_x_ = in.px;
@@ -239,7 +271,7 @@ void PetRig::update(const RigInput& in) {
   }
   const bool finger = ptr_seen_ && (in.pointer || (uint32_t)(now - ptr_ms_) < POINTER_HOLD_MS);
   float tx = 0.f, ty = 0.f;
-  if (finger || in.has_target) {
+  if (x.follow && (finger || in.has_target)) {
     const int32_t gx = finger ? ptr_x_ : in.tx, gy = finger ? ptr_y_ : in.ty;
     const PartDef& pl = p.parts[R_PUPIL_L];
     const PartDef& pr = p.parts[R_PUPIL_R];
@@ -250,15 +282,16 @@ void PetRig::update(const RigInput& in) {
     tx = clampf((gx - ex) / LOOK_SPAN_X, -1.f, 1.f);
     ty = clampf((gy - ey) / LOOK_SPAN_Y, -1.f, 1.f);
   }
-  const float k = 1.f - expf(-dt / LOOK_SMOOTH_MS);
+  const float k = 1.f - expf(-dt / (LOOK_SMOOTH_MS * (x.slowLook ? SLOW_LOOK_MUL : 1.f)));
   look_x_ += (tx - look_x_) * k;
   look_y_ += (ty - look_y_) * k;
 
-  // Placement context for show(): head leans toward the target + the bob.
+  // Placement context for show(): head leans toward the target + the bob,
+  // sits lower for a sad / sagging look, hops when excited.
   body_x_ = (float)feet_x_;
   body_y_ = (float)feet_y_;
   head_x_ = neck_x + roundf(look_x_ * HEAD_LEAN_X) * sh;
-  head_y_ = neck_y + (roundf(look_y_ * HEAD_LEAN_Y) - bob) * sh;
+  head_y_ = neck_y + (roundf(look_y_ * HEAD_LEAN_Y) - bob + x.headDrop - hop) * sh;
   sb_ = sb;
   sh_ = sh;
 
@@ -266,10 +299,12 @@ void PetRig::update(const RigInput& in) {
   show(S_HEAD, R_HEAD, 0, 0, sh, 1.f);
 
   // Blink: open -> half (squashed pupils) -> closed arcs -> half -> open, ~0.2 s.
+  // Only the open pupils blink; drawn-in eye sets stay as drawn.
+  const bool pupils = x.eyeL < 0 || x.eyeR < 0;
   int blink = 0;
   if (in.force_blink >= 0) {
     blink = in.force_blink;
-  } else {
+  } else if (pupils && x.blink) {
     if (!blinking_ && now >= next_blink_) { blinking_ = true; blink_t0_ = now; }
     if (blinking_) {
       const uint32_t e = now - blink_t0_;
@@ -280,33 +315,64 @@ void PetRig::update(const RigInput& in) {
         blinking_ = false;
         rng_ = rng_ * 1103515245u + 12345u;
         const uint32_t r = (rng_ >> 16) % 100;
-        next_blink_ = now + (r < 20 ? 250 : 2200 + r * 30);   // sometimes a double blink
+        const uint32_t gap = r < 20 ? 250 : 2200 + r * 30;   // sometimes a double blink
+        next_blink_ = now + gap * (x.blinkPct ? x.blinkPct : 100) / 100;
       }
     }
   }
 
-  // Pupils: whole-pixel travel, each eye clamped to its measured patch room.
-  const float lx = roundf(look_x_ * LOOK_PX), ly = roundf(look_y_ * LOOK_PX);
-  const float squash = blink == 1 ? 0.45f : 1.f;
-  const struct { Slot slot; int pupil, closed; const int8_t* range; } eyes[2] = {
-      {S_EYE_L, R_PUPIL_L, R_CLOSED_L, p.lookL}, {S_EYE_R, R_PUPIL_R, R_CLOSED_R, p.lookR}};
-  for (const auto& e : eyes) {
-    if (blink == 2 && has(e.closed)) {
-      show(e.slot, e.closed, 0, 0, se, 1.f);
-    } else {
-      const float ox = clampf(lx, -(float)e.range[0], (float)e.range[1]);
-      const float oy = clampf(ly, -(float)e.range[2], (float)e.range[3]);
-      show(e.slot, e.pupil, ox, oy, se, squash);
+  if (pupils) {
+    // Pupils: whole-pixel travel, each eye clamped to its measured patch room.
+    const float lx = roundf(look_x_ * LOOK_PX), ly = roundf(look_y_ * LOOK_PX);
+    const float squash = blink == 1 ? 0.45f : 1.f;
+    const struct { Slot slot; int pupil, closed; const int8_t* range; } eyes[2] = {
+        {S_EYE_L, R_PUPIL_L, R_CLOSED_L, p.lookL}, {S_EYE_R, R_PUPIL_R, R_CLOSED_R, p.lookR}};
+    for (const auto& e : eyes) {
+      if (blink == 2 && has(e.closed)) {
+        show(e.slot, e.closed, 0, 0, se, 1.f);
+      } else {
+        const float ox = clampf(lx, -(float)e.range[0], (float)e.range[1]);
+        const float oy = clampf(ly, -(float)e.range[2], (float)e.range[3]);
+        show(e.slot, e.pupil, ox, oy, se, squash);
+      }
+    }
+  } else {
+    // Drawn-in eyes stay put on the face (the head lean still follows). Eye
+    // regions cover the head's patch, so they scale with the head; the closed
+    // arcs scale like the pupils they replace.
+    const int fixed[2] = {x.eyeL, x.eyeR};
+    const Slot slots[2] = {S_EYE_L, S_EYE_R};
+    for (int i = 0; i < 2; i++) {
+      const bool arc = fixed[i] == R_CLOSED_L || fixed[i] == R_CLOSED_R;
+      show(slots[i], fixed[i], 0, 0, arc ? se : sh, 1.f);
     }
   }
 
-  // Mouth: open while a finger is down on the pet itself.
+  // Mouth: open while a finger is down on the pet itself, else the expression's.
   const bool open = in.force_mouth >= 0 ? in.force_mouth == 1
-                                        : (in.pressed && contains(in.px, in.py));
-  show(S_MOUTH, open && has(R_MOUTH_OPEN) ? R_MOUTH_OPEN : R_MOUTH_SMILE, 0, 0, sh, 1.f);
+                                        : (x.mouthOnTouch && in.pressed && contains(in.px, in.py));
+  const int mouth = open && has(R_MOUTH_OPEN) ? R_MOUTH_OPEN
+                    : has(x.mouth) ? x.mouth : R_MOUTH_SMILE;
+  show(S_MOUTH, mouth, 0, 0, sh, 1.f);
 
-  // Extras arrive with expressions (pet-parts-rig group 4); keep them hidden.
-  const Slot extras[] = {S_TAIL, S_DIRT_BODY, S_BOOK, S_EAR_L, S_EAR_R, S_SICK_FACE,
-                         S_DIRT_FACE, S_SWEAT, S_SLEEP_GEAR, S_FLY};
-  for (Slot s : extras) hideSlot(s);
+  // Extras: each overlay role has its own slot (z-order, design D8).
+  static const struct { int role; Slot slot; } EXTRA_SLOTS[] = {
+      {R_TAIL, S_TAIL},           {R_DIRT_BODY, S_DIRT_BODY}, {R_BOOK, S_BOOK},
+      {R_SICK_FACE, S_SICK_FACE}, {R_DIRT_FACE, S_DIRT_FACE}, {R_SWEAT, S_SWEAT},
+      {R_SLEEP_GEAR, S_SLEEP_GEAR}, {R_FLY, S_FLY}};
+  for (const auto& es : EXTRA_SLOTS) {
+    bool on = false;
+    for (int i = 0; i < EXPR_MAX_EXTRAS; i++) on |= x.extras[i] == es.role;
+    if (!on) { hideSlot(es.slot); continue; }
+    const PartDef& d = p.parts[es.role];
+    const float s = d.attach == PART_ATTACH_HEAD ? sh : sb;
+    float ox = 0.f, oy = 0.f;
+    if (es.role == R_FLY && x.flyBuzz) {
+      ox = roundf(sinf(now / 95.f) * FLY_PX_X);
+      oy = roundf(sinf(now / 61.f + 1.3f) * FLY_PX_Y);
+    }
+    show(es.slot, es.role, ox, oy, s, 1.f);
+  }
+  hideSlot(S_EAR_L);   // no part set has ears yet (parts-all-animals)
+  hideSlot(S_EAR_R);
 }

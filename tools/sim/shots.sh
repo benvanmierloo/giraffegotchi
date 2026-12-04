@@ -3,7 +3,6 @@
 #   bun run sim:shots
 # Builds the simulator if needed. One PNG per emotion (emotion_<name>.png) plus
 # the rig checks (gaze, blink, mouth, baby, tween, away, picker round-trip).
-# Until pet-parts-rig group 4 the emotion shots all show the base look.
 set -e
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/tools/sim/shots"
@@ -33,4 +32,6 @@ q --shot "$OUT/away.png"          --frames 40 --away
 q --shot "$OUT/picker_return.png" --frames 40 --picker-at 20
 q --shot "$OUT/swap_return.png"   --frames 40 --swap-at 20
 q --shot "$OUT/night.png"         --frames 40 --night
+q --shot "$OUT/sad_left.png"      --frames 40 --emotion sad --pointer 10,90       # fixed eyes stay, head leans
+q --shot "$OUT/sleepy_touch.png"  --frames 40 --emotion sleepy --pointer 160,170 --press   # asleep: no mouth
 echo "wrote $(ls "$OUT"/*.png | wc -l | tr -d ' ') shots to tools/sim/shots/"

@@ -224,6 +224,19 @@ static void logCare(const char* tag) {
                 PRESENCE_NAME[(int)pet.presence()], EMO_NAME[(int)pet.emotion()]);
 }
 
+// The emotion the pet SHOWS: its own, or (DEBUG_KEYS 'e') a forced one to check
+// every expression on the board. Care logic always uses pet.emotion().
+#ifdef DEBUG_KEYS
+static int s_dbgEmotion = -1;   // -1 = the pet's own; 'e' cycles 0..Grumpy, then back to -1
+static bool s_dbgAway = false;  // 'a': hide the pet as if away (pet_view::setVisible)
+#endif
+static Emotion shownEmotion() {
+#ifdef DEBUG_KEYS
+  if (s_dbgEmotion >= 0) return (Emotion)s_dbgEmotion;
+#endif
+  return pet.emotion();
+}
+
 // Boot catch-up (D8): the active pet lives through the time it was off, weighted
 // by night/school and capped (care::catchUpWorldMs), then floored (Pet::catchUp).
 // Persisted at once (fresh last-seen), so a quick reset can't re-apply the gap.
@@ -257,7 +270,7 @@ static void runCatchUp(int64_t lastSeenUtc, const char* tag) {
 
 static void startEat(uint32_t now, int kind) {
   eat.kind = kind;
-  const Emotion e = pet.emotion();     // Excited after feed/drink
+  const Emotion e = shownEmotion();     // Excited after feed/drink
   if (e != engine.emotion()) updateGiraffe(e);
   eat.active = true;
   eat.start = now;
@@ -345,7 +358,7 @@ static void setKickPose(int pose) {
   if (pose == s_kickPose) return;
   pet_view::showSpecial(pose == 2 ? pet_view::Special::Kick2
                         : pose == 1 ? pet_view::Special::Kick1 : pet_view::Special::None,
-                        pet.emotion());
+                        shownEmotion());
   s_kickPose = pose;
 }
 
@@ -390,7 +403,7 @@ static void tickKick(uint32_t now) {
     play_.active = false;
     play_.nbx = play_.nby = -999;
     s_kickPose = -1;
-    updateGiraffe(pet.emotion());
+    updateGiraffe(shownEmotion());
     return;
   }
   setKickPose(kickPose(t));
@@ -498,7 +511,7 @@ static void applySpeciesSwap(int idx) {
   showBall(false); showKite(false, 0); tickClean(millis());
   s_ballOk = false;                   // reloaded for the new species when a kick starts
   pet_view::onSpeciesChanged();       // place; attach the rig (parts) or show the sprite image
-  engine.forcePose(pet.emotion());
+  engine.forcePose(shownEmotion());
   engine.enterIdle(millis());
   s_wasHome = pet.presence() == Presence::Home;   // an animal loaded at grandma's stays hidden
   pet_view::setVisible(s_wasHome);
@@ -830,7 +843,7 @@ void setup() {
   applyContext();
 
   engine.start(millis());
-  engine.forcePose(pet.emotion());
+  engine.forcePose(shownEmotion());
   s_wasHome = pet.presence() == Presence::Home;
   pet_view::setVisible(s_wasHome);
 
@@ -900,6 +913,15 @@ void loop() {
       else if (c == 'p' && homeNow) { pet.play();  startPlay(now); }
       else if (c == 'k' && homeNow && playKindSupported(PLAY_KICK)) { s_playKind = PLAY_KICK; startPlay(now); }
       else if (c == 'c' && homeNow) { const uint8_t n = pet.poopCount(); pet.clean(); startClean(now, n); }
+      else if (c == 'e') {                    // cycle a forced emotion (the rig's expressions)
+        s_dbgEmotion = s_dbgEmotion >= (int)Emotion::Grumpy ? -1 : s_dbgEmotion + 1;
+        Serial.printf("[rig] emotion override: %s\n", s_dbgEmotion < 0 ? "off" : EMO_NAME[s_dbgEmotion]);
+      }
+      else if (c == 'a') {                    // toggle "away": the pet is not drawn
+        s_dbgAway = !s_dbgAway;
+        pet_view::setVisible(!s_dbgAway && pet.presence() == Presence::Home);
+        Serial.printf("[rig] debug away %s (visible=%d)\n", s_dbgAway ? "on" : "off", pet_view::visible());
+      }
       else if (c == 'z') { dream.next = now; }
       else if (c == 'o') { pet.load(pet.hunger(), pet.thirst(), pet.fun(), pet.hygiene(), Pet::MAX_POOP); }
     }
@@ -964,14 +986,18 @@ void loop() {
   const bool home = pet.presence() == Presence::Home;
   if (home != s_wasHome) {              // left for / came back from school / grandma's
     s_wasHome = home;
-    pet_view::setVisible(home);         // away = not drawn (sprite image or rig)
+    bool show = home;
+#ifdef DEBUG_KEYS
+    show = show && !s_dbgAway;
+#endif
+    pet_view::setVisible(show);         // away = not drawn (sprite image or rig)
     if (!home) {                        // stop every foreground animation
       eat.active = play_.active = cln.active = dream.active = false;
       play_.nbx = play_.nby = -999;
       s_kickPose = -1;
       if (slp.active) stopSleep();
     } else {
-      updateGiraffe(pet.emotion());
+      updateGiraffe(shownEmotion());
       engine.enterIdle(now);
     }
   }
@@ -980,12 +1006,12 @@ void loop() {
   } else if (eat.active) {
     if (now - eat.start >= EAT_TOTAL) {
       eat.active = false;
-      updateGiraffe(pet.emotion());
+      updateGiraffe(shownEmotion());
     }
   } else if (play_.active && play_.kind == PLAY_KICK) {
     tickKick(now);
   } else {
-    const Emotion e = pet.emotion();
+    const Emotion e = shownEmotion();
     if (e != engine.emotion()) {
       if (slp.active) stopSleep();
       updateGiraffe(e);

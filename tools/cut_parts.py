@@ -30,7 +30,13 @@ How it cuts (ported from the parts spike):
 Methods (per [[part]]):
   base          body / head from the reference pose ([base] in the config)
   feature       one connected feature: box ∩ within ∩ select, flooded from a seed
-  variant_body  the body of another pose (opaque minus the reference head)
+  variant_body  the body of another pose (opaque minus the reference head, plus
+                the base split's neck fill + shoulder outline)
+  region        a drawn-in eye set: the source inside the dilated base mask (∩ box),
+                plus what differs from the reference in `extra` boxes; covers the
+                base patch
+  overlay       what a pose adds over the reference: differing pixels in a box
+                (minus exclude boxes, small blobs dropped) + `solid` boxes
 """
 import argparse
 import re
@@ -42,7 +48,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
-PART_SET_H = ROOT / "src" / "rig" / "part_set.h"
+PART_ROLE_H = ROOT / "src" / "rig" / "part_role.h"
 TRANSPARENT = 255                         # label for "no pixel"
 ALIGN = 4                                 # = PART_ARENA_ALIGN in part_set.h
 BASE_ROLES = ["body", "head", "pupil_l", "pupil_r", "closed_l", "closed_r",
@@ -62,8 +68,8 @@ def padded(n):
 
 
 def roles_from_header():
-    """Role names in enum order, parsed from src/rig/part_set.h (one source of truth)."""
-    text = PART_SET_H.read_text()
+    """Role names in enum order, parsed from src/rig/part_role.h (one source of truth)."""
+    text = PART_ROLE_H.read_text()
     body = re.search(r"typedef enum PartRole\s*\{(.*?)\}\s*PartRole;", text, re.S).group(1)
     body = re.sub(r"//[^\n]*", "", body)
     names = re.findall(r"\bR_([A-Z0-9_]+)\b", body)
@@ -216,6 +222,11 @@ class Cutter:
         self._base = None
         pal_src = cfg.get("palette_sources") or sorted(self._sources_used())
         self.pal = self._palette([self._raw_img(n) for n in pal_src])
+        # Extra poses add only the colours they bring (each judged on its own
+        # pixel count, so a small sweat drop or book isn't drowned out); the
+        # base palette's order and colours stay as they were.
+        for n in cfg.get("palette_extra", []):
+            self.pal = self._extend_palette(self.pal, self._raw_img(n))
 
     # ---- sources -------------------------------------------------------------
     def _load(self, name):
@@ -316,6 +327,19 @@ class Cutter:
                 pal.append(c)
         return np.array(pal, dtype=np.int32)
 
+    @staticmethod
+    def _extend_palette(pal, im, frac=0.0005):
+        cols = im[im[..., 3] > 128][:, :3]
+        q = (cols // 6) * 6 + 3
+        uniq, counts = np.unique(q, axis=0, return_counts=True)
+        out = [p for p in pal]
+        for i in np.argsort(-counts, kind="stable"):
+            if counts[i] < frac * len(q):
+                break
+            if all(np.abs(uniq[i] - p).sum() > 30 for p in out):
+                out.append(uniq[i])
+        return np.array(out, dtype=np.int32)
+
     def labels(self, name):
         if name not in self._labels:
             im = self.src(name)
@@ -359,6 +383,57 @@ class Cutter:
 
     def vmask(self, mask):
         return self.vote(mask.astype(np.uint8)) == 1
+
+    def vbox(self, box):
+        """Output-pixel mask of a source-px box [x0, y0, x1, y1]."""
+        return self.vmask(box_mask(self.shape, box))
+
+    def diff(self, name, tol=None):
+        """Output pixels where the (registered, voted) pose differs from the
+        reference: opaque vs transparent, or palette colours more than `tol`
+        apart (sum of |dR|+|dG|+|dB|), so near-twin palette entries don't count."""
+        tol = self.cfg.get("diff_tol", 48) if tol is None else tol
+        a, b = self.voted_labels(name), self.voted_labels(self.ref_name)
+        ta, tb = a == TRANSPARENT, b == TRANSPARENT
+        pa = self.pal[np.where(ta, 0, a)]
+        pb = self.pal[np.where(tb, 0, b)]
+        far = np.abs(pa - pb).sum(-1) > tol
+        return (ta != tb) | (~ta & ~tb & far)
+
+    @staticmethod
+    def drop_thin(mask, thick):
+        """Keep only the blobs that contain a thick x thick square somewhere:
+        drops the 1-px outline slivers where two poses' silhouettes differ by a
+        pixel, but keeps a real feature whole (thin bits attached included)."""
+        if thick <= 1:
+            return mask
+        core = mask.copy()
+        h, w = mask.shape
+        for dy in range(thick):
+            for dx in range(thick):
+                sh = np.zeros_like(mask)
+                sh[:h - dy, :w - dx] = mask[dy:, dx:]
+                core &= sh
+        out, left = np.zeros_like(mask), mask.copy()
+        while left.any():
+            comp = flood(left, median_seed(left))
+            if (comp & core).any():
+                out |= comp
+            left &= ~comp
+        return out
+
+    @staticmethod
+    def drop_small(mask, min_px):
+        """Remove connected blobs smaller than min_px (fringe / registration noise)."""
+        if min_px <= 1:
+            return mask
+        out, left = mask.copy(), mask.copy()
+        while left.any():
+            comp = flood(left, median_seed(left))
+            if comp.sum() < min_px:
+                out &= ~comp
+            left &= ~comp
+        return out
 
     def to_rgba(self, lab_small, keep):
         h, w = lab_small.shape
@@ -444,19 +519,28 @@ class Cutter:
         head_rgba = self.to_rgba(flat_s, own_s == 2)
         body_rgba = self.to_rgba(flat_s, own_s == 1)
 
-        # Neck fill: the body continues up under the chin in body colour.
         hs, bs = own_s == 2, own_s == 1
+        self._head_s = hs
         first_body_row = next(y for y in range(hs.shape[0]) if bs[y].any() and not hs[y].any())
-        xs = np.nonzero(bs[first_body_row])[0]
-        x0, x1 = xs.min() + b["neck_inset"], xs.max() - b["neck_inset"]
+        self.neck_fill(body_rgba, first_body_row, bs[first_body_row])
+        return body_rgba, head_rgba, first_body_row
+
+    def neck_fill(self, body_rgba, first_body_row, row=None):
+        """The body continues up under the chin in body colour (so a head bob or
+        a big baby head never shows a gap), and the shoulder tops beside the
+        chin get an outline. In place, on an output-px body."""
+        b = self.cfg["base"]
+        hs = self._head_s
+        if row is not None:       # the base body: measure the neck span once
+            xs = np.nonzero(row)[0]
+            self._neck_x = (xs.min() + b["neck_inset"], xs.max() - b["neck_inset"])
+        x0, x1 = self._neck_x     # variant bodies reuse the base's neck span
         body_col = self.pal[self.nearest(b["neck_colour"])]
         for y in range(int(b["neck_top_y"] * self.S), first_body_row):
             for x in range(x0, x1 + 1):
                 if body_rgba[y, x, 3] == 0 and hs[y, x]:
                     body_rgba[y, x, :3] = body_col
                     body_rgba[y, x, 3] = 255
-
-        # Shoulder tops beside the chin show when the head bobs: outline them.
         black = self.pal[self.nearest(b["outline_colour"])]
         op = body_rgba[..., 3] > 0
         edge = np.zeros_like(op)
@@ -465,7 +549,6 @@ class Cutter:
         edge &= op
         edge[first_body_row + 3:] = False
         body_rgba[edge, :3] = black
-        return body_rgba, head_rgba, first_body_row
 
     # ---- parts -------------------------------------------------------------------
     def cut(self):
@@ -483,13 +566,61 @@ class Cutter:
                 res = crop(self.to_rgba(self.voted_labels(spec["source"]), self.vmask(m)))
                 attach = "head"
             elif method == "variant_body":
+                # The base split run on another pose: everything that isn't the
+                # reference head, plus the base's neck fill + shoulder outline.
                 im = self.src(spec["source"])
                 body = (im[..., 3] > 128) & ~self.base()["head"]
-                res = crop(keep_largest(self.to_rgba(self.voted_labels(spec["source"]),
-                                                     self.vmask(body))))
+                rgba = keep_largest(self.to_rgba(self.voted_labels(spec["source"]),
+                                                 self.vmask(body) & ~self._head_s))
+                bs = rgba[..., 3] > 0
+                fbr = next(y for y in range(bs.shape[0]) if bs[y].any() and not self._head_s[y].any())
+                self.neck_fill(rgba, fbr)
+                res = crop(keep_largest(rgba))
                 attach = "body"
+            elif method == "region":
+                # A drawn-in eye set: the source inside the dilated base mask
+                # (∩ box), plus what differs from the reference inside the
+                # `extra` boxes. Covers the base patch fully, so the painted-out
+                # head never shows through.
+                src = spec["source"]
+                vl = self.voted_labels(src)
+                vb = self.vbox(spec["box"])
+                m = self.vmask(dilate(self.mask(spec["within"]), spec.get("within_dilate", 0))) & vb
+                d = np.zeros_like(m)
+                for ex in spec.get("extra", []):      # e.g. a worried brow above the patch
+                    d |= self.diff(src) & self.vbox(ex)
+                m |= self.drop_small(self.drop_thin(d, spec.get("min_thick", 2)), spec.get("min_blob", 3))
+                for ex in spec.get("exclude", []):    # e.g. a sweat drop that is its own part
+                    m &= ~self.vbox(ex)
+                m &= vl != TRANSPARENT
+                if spec.get("fill_holes"):
+                    m = fill_holes(m) & (vl != TRANSPARENT)
+                res = crop(self.to_rgba(vl, m))
+                attach = "head"
+            elif method == "overlay":
+                # What the source adds over the reference: the pixels that
+                # differ inside `box` (minus `exclude` boxes), plus everything
+                # opaque inside `solid` boxes.
+                src = spec["source"]
+                vl = self.voted_labels(src)
+                m = self.diff(src)
+                if "box" in spec:
+                    m &= self.vbox(spec["box"])
+                if "within" in spec:
+                    m &= self.vmask(dilate(self.mask(spec["within"]), spec.get("within_dilate", 0)))
+                for ex in spec.get("exclude", []):
+                    m &= ~self.vbox(ex)
+                m = self.drop_small(self.drop_thin(m, spec.get("min_thick", 2)), spec.get("min_blob", 3))
+                for sb in spec.get("solid", []):
+                    m |= self.vbox(sb)
+                m &= vl != TRANSPARENT
+                rgba = self.to_rgba(vl, m)
+                if spec.get("keep_largest"):
+                    rgba = keep_largest(rgba)
+                res = crop(rgba)
+                attach = spec.get("attach", "head")
             else:
-                raise CutError(f"{role}: method {method!r} is not implemented yet")
+                raise CutError(f"{role}: unknown method {method!r}")
             if res is None:
                 raise CutError(f"{role}: nothing left after the downscale")
             rgba, x, y = res
@@ -635,7 +766,7 @@ def main(argv=None):
             return 0
         for role, spec in cut.parts_cfg.items():
             if role not in roles:
-                raise CutError(f"unknown role {role!r} (roles are listed in src/rig/part_set.h)")
+                raise CutError(f"unknown role {role!r} (roles are listed in src/rig/part_role.h)")
         parts, first_body_row = cut.cut()
     except CutError as e:
         print(f"error: {e} -- nothing written", file=sys.stderr)
@@ -706,6 +837,16 @@ def main(argv=None):
     for r, p in parts.items():
         Image.fromarray(p["rgba"]).save(prev / f"{r}.png")
     canvas.resize((ow * 4, oh * 4), Image.NEAREST).save(prev / "_recomposite.png")
+    # Variant bodies under the base head, with the head bobbed 2 px up (the
+    # breathing peak): the neck fill must leave no gap under the chin.
+    for r, p in parts.items():
+        if p["method"] != "variant_body":
+            continue
+        comp = Image.new("RGBA", (ow, oh), PREVIEW_BG)
+        comp.alpha_composite(Image.fromarray(p["rgba"]), (p["x"], p["y"]))
+        for f in ("head", "pupil_l", "pupil_r", "mouth_smile"):
+            comp.alpha_composite(Image.fromarray(parts[f]["rgba"]), (parts[f]["x"], parts[f]["y"] - 2))
+        comp.resize((ow * 4, oh * 4), Image.NEAREST).save(prev / f"_{r}_bob.png")
     bg.resize((ow * 4, oh * 4), Image.NEAREST).save(prev / "_reference.png")
     print(f"wrote src/art/{species}_parts.{{c,h}} and img/{species}/.parts/")
     return 0

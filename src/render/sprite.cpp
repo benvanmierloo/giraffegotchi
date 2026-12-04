@@ -96,7 +96,7 @@ const char* emotionPose(Emotion e) {
     case Emotion::Thirsty: return "thirsty";
     case Emotion::Bored:   return "bored";
     case Emotion::Dirty:   return "dirty";
-    case Emotion::Grumpy:  return "sad";     // placeholder until pet-parts-rig maps a real grumpy face
+    case Emotion::Grumpy:  return "sad";     // sprite species; the rig (parts) has its own grumpy face
     case Emotion::Happy:
     default:               return "happy";
   }

@@ -61,10 +61,8 @@ void onSpeciesChanged() {
 }
 
 void showEmotion(Emotion e) {
-  if (s_rigOn) {
-    // pet-parts-rig group 4: the rig's expression for `e`. Until then the
-    // base look; never a decode (the buffer is the parts arena).
-    (void)e;
+  if (s_rigOn) {   // the expression for `e` from the parts it has; never a decode
+    s_rig.setExpression(expressionFor(e, s_rig.roles()));
     return;
   }
   if (s_pose) sprite::decodeEmotion(*s_pose, e);

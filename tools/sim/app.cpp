@@ -30,7 +30,7 @@ PetRig s_rig;
 lv_obj_t* s_sky = nullptr;
 lv_obj_t* s_ground = nullptr;
 int s_emotion = 0;
-bool s_baby = false, s_away = false, s_night = false, s_noticed = false;
+bool s_baby = false, s_away = false, s_night = false;
 
 struct EmotionName { Emotion e; const char* name; };
 const EmotionName EMOTIONS[] = {
@@ -104,12 +104,7 @@ int emotion() { return s_emotion; }
 void setEmotion(int i) {
   s_emotion = ((i % EMOTION_COUNT) + EMOTION_COUNT) % EMOTION_COUNT;
   printf("[sim] emotion %s\n", EMOTIONS[s_emotion].name);
-  // pet-parts-rig group 4: s_rig.setExpression(expressionFor(EMOTIONS[s_emotion].e, ...)).
-  if (EMOTIONS[s_emotion].e != Emotion::Happy && !s_noticed) {
-    printf("[sim] note: expressions are not wired yet (pet-parts-rig group 4); "
-           "every emotion shows the base look\n");
-    s_noticed = true;
-  }
+  s_rig.setExpression(expressionFor(EMOTIONS[s_emotion].e, s_rig.roles()));
 }
 
 void setBaby(bool baby, uint32_t now_ms, bool instant) {

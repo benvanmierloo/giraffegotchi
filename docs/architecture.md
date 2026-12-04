@@ -121,7 +121,7 @@ Throttled ≤ once / 5 s, plus immediate writes on swap/die/revive.
 
 ## 6. Key invariants (keep true)
 
-1. **core stays hardware-free** — `pet`/`sky` compile under `env:native`; 43 tests are the safety net.
+1. **core stays hardware-free** — `pet`/`sky`/`care`/`text` and `rig/expression` compile under `env:native`; 62 tests are the safety net.
 2. **No species-specific literal outside the descriptor** (paths, geometry, anchors, palette, props).
 3. **Magenta `0xF81F` is the transparency key in the PNGs**, never inside a silhouette — consumed at **decode time only** (`render/sprite.cpp`: first pixel = key → alpha 0 in the RGB565A8 buffer); real alpha afterwards. Keep `prep_sprite.py MAGENTA_RGB` in lockstep.
 4. **No direct panel draws** — only the LVGL flush in `render/display.cpp` writes pixels. Objects are created once at boot (the picker, built on open, is the one exception) and only shown/hidden/moved.

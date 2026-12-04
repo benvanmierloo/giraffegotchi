@@ -12,8 +12,7 @@ namespace app {
 bool begin(bool parts_in_ram);
 void tick(const RigInput& in);
 
-// Emotions in src/pet.h order. Until pet-parts-rig group 4 adds expressions,
-// every emotion shows the base look (a notice is printed once).
+// Emotions in src/pet.h order; each shows its rig expression (design D6).
 int emotionCount();
 const char* emotionName(int i);
 int emotionByName(const char* name);   // -1 if unknown

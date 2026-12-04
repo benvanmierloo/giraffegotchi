@@ -24,6 +24,10 @@ box_feet    = [70, 157]
 # Colours are snapped to one palette built from these poses (pixel-art vote).
 # Add a pose here when its parts bring colours the others don't have.
 palette_sources = ["happy", "blink", "excited"]
+# These only ADD the colours they bring (each judged on its own pixel count), so
+# the base parts above keep their exact colours: the sick green, the dirt brown,
+# the book red, the kick paw pad.
+palette_extra = ["sick", "dirty", "reading", "kick2", "thirsty", "sleepy"]
 
 # ---------------------------------------------------------------------------
 # Head / body split on the reference pose (method "base").
@@ -154,3 +158,229 @@ fill_holes = true
 # higher than happy's; drop the open mouth so it starts just under happy's nose.
 nudge  = [0, 4]
 ram    = true
+
+# ---------------------------------------------------------------------------
+# Expression parts (design D11). Flash tier unless promoted (ram = true) while
+# the RAM tier still fits the arena.
+#
+# Drawn-in eye sets (method "region"): the source inside the dilated base patch
+# (∩ box, clear of the nose at x 395..455), plus what differs from happy inside `extra` boxes
+# (the sad brows). Each covers the head's painted-out patch completely.
+[[part]]
+role   = "eyes_star_l"
+source = "excited"
+method = "region"
+within = "patch_l"
+within_dilate = 12
+box    = [90, 280, 385, 600]
+ram    = true
+
+[[part]]
+role   = "eyes_star_r"
+source = "excited"
+method = "region"
+within = "patch_r"
+within_dilate = 12
+box    = [462, 280, 730, 600]
+ram    = true
+
+[[part]]
+role   = "eyes_sad_l"              # droopy, with the worried brow
+source = "sad"
+method = "region"
+within = "patch_l"
+within_dilate = 12
+box    = [90, 280, 385, 600]
+extra  = [[160, 290, 290, 380]]   # the brow
+
+[[part]]
+role   = "eyes_sad_r"
+source = "sad"
+method = "region"
+within = "patch_r"
+within_dilate = 12
+box    = [462, 280, 730, 600]
+extra  = [[450, 290, 580, 380]]   # the brow
+
+[[part]]
+role   = "eyes_hungry_l"
+source = "hungry"
+method = "region"
+within = "patch_l"
+within_dilate = 12
+box    = [90, 280, 385, 600]
+
+[[part]]
+role   = "eyes_hungry_r"
+source = "hungry"
+method = "region"
+within = "patch_r"
+within_dilate = 12
+box    = [462, 280, 730, 600]
+
+[[part]]
+role   = "eyes_tired_l"
+source = "thirsty"
+method = "region"
+within = "patch_l"
+within_dilate = 12
+box    = [90, 280, 385, 600]
+
+[[part]]
+role   = "eyes_tired_r"
+source = "thirsty"
+method = "region"
+within = "patch_r"
+within_dilate = 12
+box    = [462, 280, 730, 600]
+exclude = [[585, 280, 670, 390]]  # the sweat drop is its own part
+
+[[part]]
+role   = "eyes_bored_l"
+source = "bored"
+method = "region"
+within = "patch_l"
+within_dilate = 12
+box    = [90, 280, 385, 600]
+
+[[part]]
+role   = "eyes_bored_r"
+source = "bored"
+method = "region"
+within = "patch_r"
+within_dilate = 12
+box    = [462, 280, 730, 600]
+
+[[part]]
+role   = "eyes_read_l"
+source = "reading"
+method = "region"
+within = "patch_l"
+within_dilate = 12
+box    = [90, 280, 385, 600]
+
+[[part]]
+role   = "eyes_read_r"
+source = "reading"
+method = "region"
+within = "patch_r"
+within_dilate = 12
+box    = [462, 280, 730, 600]
+
+# Mouths (method "feature"): one connected feature under the nose.
+[[part]]
+role   = "mouth_grin"
+source = "happy3"
+method = "feature"
+box    = [290, 528, 510, 630]
+select = "(L < 100) | (G < 165)"
+seed   = "L < 60"
+fill_holes = true
+ram    = true
+
+[[part]]
+role   = "mouth_frown"
+source = "sad"
+method = "feature"
+box    = [310, 540, 470, 615]
+select = "L < 60"
+
+[[part]]
+role   = "mouth_wavy"
+source = "sick"
+method = "feature"
+box    = [320, 540, 520, 600]
+select = "L < 60"
+
+[[part]]
+role   = "mouth_o"
+source = "hungry"
+method = "feature"
+box    = [370, 540, 470, 610]
+select = "(L < 100) | (G < 165)"
+seed   = "L < 60"
+fill_holes = true
+
+[[part]]
+role   = "mouth_tongue"
+source = "thirsty"
+method = "feature"
+box    = [350, 545, 490, 640]
+select = "(L < 100) | (G < 165)"
+seed   = "L < 60"
+fill_holes = true
+
+[[part]]
+role   = "mouth_flat"
+source = "bored"
+method = "feature"
+box    = [340, 540, 480, 590]
+select = "L < 60"
+
+# Overlays (method "overlay"): what a pose adds over happy.
+[[part]]
+role   = "sweat"
+source = "thirsty"
+method = "overlay"
+box    = [580, 270, 680, 390]
+min_blob = 2
+
+[[part]]
+role   = "sick_face"              # the green tint + its sweat drop (eyes/mouth draw on top)
+source = "sick"
+method = "overlay"
+box    = [0, 0, 890, 700]
+
+[[part]]
+role   = "dirt_face"
+source = "dirty"
+method = "overlay"
+box    = [100, 150, 790, 690]
+min_blob = 2
+
+[[part]]
+role   = "dirt_body"
+source = "dirty"
+method = "overlay"
+box    = [100, 700, 800, 1120]
+attach = "body"
+min_blob = 2
+
+[[part]]
+role   = "fly"
+source = "dirty"
+method = "overlay"
+box    = [760, 300, 890, 430]
+min_blob = 1
+
+[[part]]
+role   = "book"                   # the book and the paws holding it
+source = "reading"
+method = "overlay"
+box    = [100, 700, 800, 1120]
+attach = "body"
+
+[[part]]
+role   = "sleep_gear"             # mask + nightcap: everything above the smile
+source = "sleepy"
+method = "overlay"
+box    = [0, 0, 890, 528]
+solid  = [[0, 0, 890, 528]]
+
+[[part]]
+role   = "tail"
+source = "tail_left"
+method = "overlay"
+box    = [0, 850, 890, 1195]
+attach = "body"
+
+# Kick bodies (method "variant_body"): the 1254x1254 kick poses, registered.
+[[part]]
+role   = "body_kick1"
+source = "kick1"
+method = "variant_body"
+
+[[part]]
+role   = "body_kick2"
+source = "kick2"
+method = "variant_body"

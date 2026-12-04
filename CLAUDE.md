@@ -9,7 +9,7 @@ duck/"waddles" (marsh), panda/"oreo" (bamboo grove — the default species).
 ## Commands (bun scripts — `bun run help` lists them)
 
 - `bun compile` — build · `bun upload` — flash firmware · `bun uploadfs` — flash sprites (`data/`)
-- `bun flash` — firmware + sprites · `bun native` — 60 unit tests · `bun monitor` — serial
+- `bun flash` — firmware + sprites · `bun native` — 62 unit tests · `bun monitor` — serial
 - `bun run cleanart <sp>` — prep raw art in `img/<sp>/` (bg-remove + align frames; `.backups/` + `cleanart:revert`)
 - `bun prep [species]` — sprite conversion (`img/<sp>/` → `data/<sp>/`) · `bun setup` — one-time `.venv`+Pillow+numpy
 - Rule: `bun upload` for code changes; `bun flash`/`uploadfs` when `data/` sprites changed. Upright only (no flipped build).
@@ -24,7 +24,7 @@ duck/"waddles" (marsh), panda/"oreo" (bamboo grove — the default species).
 - `src/species/` — `species.h` (Species/AnimSpec/Biome/FoodItem types + Capability), `registry.{h,cpp}`, and each animal as data (`giraffe.cpp`, `groundhog.cpp`, `flamingo.cpp`, `cheetah.cpp`, `duck.cpp`, `panda.cpp`).
 - `src/anim/engine.{h,cpp}` — data-driven animation engine (pose floor, tics, foreground effect pool, food).
 - `src/anim/pet_view.{h,cpp}` — **the one pose-write seam**: every pose writer (emotion floor, idle/tic frames, kick, swap, picker close, away hide) calls it; it branches once on `activeSpecies().parts`: sprite decode into the pose buffer, or the rig.
-- `src/rig/` — the **pet rig** (`pet_rig.{h,cpp}`, `part_set.h`): a pet drawn from separate parts (body, head, eyes, mouths, extras) as one container + slot `lv_image`s, created once; breathing, blink, eye-follow, mouth-on-touch, proportions. LVGL + libc only (no Arduino), so `tools/sim/` compiles it as-is. Part sets are generated (`src/art/<sp>_parts.{c,h}`).
+- `src/rig/` — the **pet rig** (`pet_rig.{h,cpp}`, `part_set.h`, `part_role.h`, `expression.{h,cpp}`): a pet drawn from separate parts (body, head, eyes, mouths, extras) as one container + slot `lv_image`s, created once; breathing, blink, eye-follow, mouth-on-touch, proportions, and an expression per emotion (`expressionFor`: pure, native-tested, exhaustive switch with no `default:` under `-Werror=switch` — a new `Emotion` fails `bun native` until it gets a row). LVGL + libc only (no Arduino), so `tools/sim/` compiles it as-is. Part sets are generated (`src/art/<sp>_parts.{c,h}`).
 - **render** (LVGL 9.6 is the only renderer): `src/ui.{h,cpp}` (scene object tree, procedural art, meters/buttons) + `src/render/{display,draw,sprite}` (LVGL display/flush over TFT_eSPI, `DrawCtx` draw helpers, PNG → RGB565A8 decode). `include/lv_conf.h` configures LVGL.
 - `src/io/save.{h,cpp}` — NVS per-species care blocks + active-species id + last-seen UTC (v2, `SAVE_MAGIC` 0x6A, 104 B; a v1 0x69 save migrates once).
 - `src/main.cpp` — orchestration: loop, LVGL touch indev, WiFi/NTP, active-species pointer + atomic swap, picker, backlight.
@@ -47,7 +47,7 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 - **Meal** fills Hunger; **snack** +Fun/+Hunger/+2 weight; play −1 weight (weight 10..40, no penalty). Context button: HOME (away/school) > MEDS (sick) > BED (night, untucked) > SNACK.
 - **Bedtime**: BED tucks in + dims the screen; untucked for 60 min → Grumpy (mood only, sad pose) for 30 min after wake.
 - **Boot catch-up** (NTP only): night 0, school 1/4, cap 4 h world, never below 25; "I napped" if off ≥ 15 min. Heartbeat save keeps last-seen ≤ 5 min stale. **No NTP**: no school/night/catch-up, last-seen 0, nap after 2 h untouched.
-- `DEBUG_KEYS` (`PLATFORMIO_BUILD_FLAGS=-DDEBUG_KEYS bun upload`): `F` +1 h, `D`/`N` force day/night, `S` force school, `b` tuck in, `K` 8 h catch-up, `x` snack, `m` medicine, `H` call home, `i` state, `L` language. `-DDEBUG_OFFLINE` skips WiFi (nap after 20 s).
+- `DEBUG_KEYS` (`PLATFORMIO_BUILD_FLAGS=-DDEBUG_KEYS bun upload`): `F` +1 h, `D`/`N` force day/night, `S` force school, `b` tuck in, `K` 8 h catch-up, `x` snack, `m` medicine, `H` call home, `i` state, `L` language, `e` cycle a forced emotion (rig expressions), `a` hide/show the pet (away), `[rig]` frame-time line every 3 s. `-DDEBUG_OFFLINE` skips WiFi (nap after 20 s).
 
 ## Invariants / gotchas (these bite — don't relearn them)
 

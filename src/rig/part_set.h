@@ -4,33 +4,17 @@
 // src/art/<species>_parts.{c,h} (never edited by hand). Plain C so the
 // generated file can use designated initializers; only <lvgl.h> + libc.
 //
-// tools/cut_parts.py parses the PartRole enum below to map config role names
-// ("pupil_l" -> R_PUPIL_L). Roles are stable ids: append new ones before
-// R_COUNT, never renumber.
+// The PartRole ids live in part_role.h (LVGL-free, so the pure expression
+// table compiles in env:native).
 #pragma once
 #include <stdint.h>
 #include <lvgl.h>
+#include "part_role.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-typedef enum PartRole {
-  // base: every part set must have these
-  R_BODY, R_HEAD, R_PUPIL_L, R_PUPIL_R, R_CLOSED_L, R_CLOSED_R, R_MOUTH_SMILE, R_MOUTH_OPEN,
-  // expression eyes (drawn-in eye regions; the pupils hide while one shows)
-  R_EYES_STAR_L, R_EYES_STAR_R, R_EYES_SAD_L, R_EYES_SAD_R, R_EYES_HUNGRY_L, R_EYES_HUNGRY_R,
-  R_EYES_TIRED_L, R_EYES_TIRED_R, R_EYES_BORED_L, R_EYES_BORED_R, R_EYES_READ_L, R_EYES_READ_R,
-  // expression mouths
-  R_MOUTH_GRIN, R_MOUTH_FROWN, R_MOUTH_WAVY, R_MOUTH_O, R_MOUTH_TONGUE, R_MOUTH_FLAT,
-  // extras / overlays
-  R_SWEAT, R_SICK_FACE, R_DIRT_FACE, R_DIRT_BODY, R_FLY, R_BOOK, R_SLEEP_GEAR, R_TAIL,
-  // alternative bodies (kick wind-up / kick)
-  R_BODY_KICK1, R_BODY_KICK2,
-  // reserved: parts-all-animals cuts ears where the art allows
-  R_EAR_L, R_EAR_R,
-  R_COUNT
-} PartRole;
 
 // What a part moves and scales with.
 enum { PART_ATTACH_BODY = 0, PART_ATTACH_HEAD = 1 };

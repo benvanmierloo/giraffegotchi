@@ -15,6 +15,7 @@
 #include <stdint.h>
 #include <lvgl.h>
 #include "part_set.h"
+#include "expression.h"
 
 // Per-frame input. The caller latches touch; the rig does the gaze hold.
 struct RigInput {
@@ -67,6 +68,14 @@ class PetRig {
   void setVisible(bool visible);
   bool visible() const { return visible_; }
 
+  // Show an expression (design D6): eye, mouth and extras slots plus its
+  // motion. Kept across attach() / hide / show; every slot is re-derived each
+  // update. Call with expressionFor(emotion, roles()).
+  void setExpression(const Expression& x);
+  const Expression& expression() const { return expr_; }
+  // The roles the attached part set has (0 when detached).
+  RoleMask roles() const;
+
   // Tween to new proportions over `tween_ms` (smoothstep; 0 = snap).
   void setProportions(const RigProportions& p, uint32_t tween_ms, uint32_t now_ms);
   const RigProportions& proportionsTarget() const { return to_; }
@@ -110,6 +119,11 @@ class PetRig {
   int32_t feet_x_ = 160, feet_y_ = 194;
   // Per-frame placement context (set in update, used by show()).
   float body_x_ = 0, body_y_ = 0, head_x_ = 0, head_y_ = 0, sb_ = 1, sh_ = 1;
+
+  Expression expr_;
+  bool hop_pending_ = false;
+  uint32_t hop_t0_ = 0;
+  float breath_ph_ = 0.f;               // 0..1, advanced by dt / the expression's period
 
   RigProportions cur_, from_, to_;
   uint32_t tween_t0_ = 0, tween_ms_ = 0;
