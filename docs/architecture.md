@@ -115,6 +115,13 @@ screen
     charges the gap first; a lit wake then **refreshes before the backlight** (`lv_refr_now`, DISPON, backlight);
   - **the waking tap is swallowed**: `touchRead` reports RELEASED until a ≥ 100 ms raw release (only wakes from
     Dark; Dozing/Dimmed taps act);
+  - **care across dark (D7)**: the timer wakes the device 1 s after the earliest world-clock change
+    (`care::nextEdgeUtc`: bedtime, wake time, school start/end; or main's offline nap / stage nap start and
+    end), so the flags never change inside a sleep. The wake pass charges the gap (`chargeCare`, ≤ 60 s steps
+    of the normal `Pet::update`; no catch-up cap or floor), **then** refreshes the flags (`refreshCareFlags`,
+    throttle bypassed). A flag flip there is the edge: wake time, bedtime (untucked) and school end light the
+    screen (`lightForEdge`: `litWake` + SLPOUT, relit at the next loop top); everything else saves when dirty
+    and sleeps again. Dark minutes count as powered-on life minutes; a baby's nap counter runs in the dark;
   - **developer**: `-DPOWER_NO_SLEEP` caps the chain at Dimmed — use it with `DEBUG_KEYS` for long serial sessions
     (serial input cannot wake light sleep). Every backlight write logs `[power] backlight N`.
 

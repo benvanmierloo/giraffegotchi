@@ -456,15 +456,17 @@ static void lifeRefreshAll(const char* tag) {
 }
 
 // Once a minute: every hatched animal's powered-on minutes (the no-clock fallback), then the stage.
-static void lifeMinuteTick() {
-  for (int i = 0; i < speciesCount(); i++) {
+// `minutes` = whole minutes since the last count: 1 on a lit screen, the whole gap after a dark sleep
+// (power-saving D7: the device is powered on while dark, so dark minutes count), 0 = only refresh
+// the stage and the age (every dark wake pass, so a relit screen shows them current).
+static void lifeMinuteTick(uint32_t minutes) {
+#ifdef LIFE_DEMO
+  minutes *= LIFE_DEMO_MIN_PER_MIN;
+#endif
+  for (int i = 0; minutes && i < speciesCount(); i++) {
     life::LifeRec& r = save::lifeRec(i);
     if (r.kind == (uint8_t)life::Kind::Hatched) {
-#ifdef LIFE_DEMO
-      for (int k = 0; k < LIFE_DEMO_MIN_PER_MIN; k++) life::tickAwake(r);
-#else
-      life::tickAwake(r);
-#endif
+      for (uint32_t k = 0; k < minutes && r.awakeMin < 0xFFFF; k++) life::tickAwake(r);   // saturating
       save::markLifeDirty();
     }
   }
@@ -1310,7 +1312,9 @@ static void powerCancelModals() {
 
 static void powerApply(power::Result r) {
   using power::Stage;
-  s_dozing = (r.stage == Stage::Dozing || r.stage == Stage::Dimmed) && petShownNow();
+  // Dark keeps the sleeping look too (power-saving 5): no pose change to "awake" in the last dimmed
+  // frame before the panel sleeps; a lit wake returns to Awake first, so the relit pet is awake.
+  s_dozing = (r.stage == Stage::Dozing || r.stage == Stage::Dimmed || r.stage == Stage::Dark) && petShownNow();
   if (r.changed) {
     static const char* const NAMES[] = {"awake", "doze", "dim", "dark"};
     Serial.printf("[power] %s\n", NAMES[(int)r.stage]);
@@ -1365,24 +1369,133 @@ static uint32_t s_darkSleeps    = 0;              // light sleeps since boot (th
 static uint32_t s_unconfirmed   = 0;              // GPIO wakes nobody confirmed (spurious / sub-threshold touch)
 static uint32_t s_unconfLogAt   = 0;
 
-// Timer wake for the dark sleep, in microseconds (0 = GPIO only).
-// TODO(power-saving 5.1): the earliest of care::nextEdgeUtc and main's world-clock timers, + 1 s.
-// -DPOWER_TEST_TIMER_MS=N (developer only): a silent timer wake every N ms, so the dark path is
-// checkable unattended (serial input can't wake light sleep).
-static uint64_t darkTimerUs() {
-#ifdef POWER_TEST_TIMER_MS
-  return (uint64_t)POWER_TEST_TIMER_MS * 1000ULL;
-#else
-  return 0;
-#endif
+// --- care across dark (power-saving D7) ---
+// The device never sleeps across a moment that changes the world clock: the timer wakes it 1 s after
+// the earliest one, the wake pass charges the gap (chargeCare, <= 60 s steps) under the flags that held
+// for all of it, THEN refreshes the flags (refreshCareFlags). A flip found there is a schedule edge;
+// the wake-time, bedtime and school-end edges light the screen (lightForEdge), every other wake goes
+// dark again. Which edge it was is read from the flags after the wake, never from the armed timer.
+static const uint32_t CARE_STEP_MS = 60000;           // <= 60 s steps: threshold timers start at the right minute
+static bool s_wakePass = false;                       // this loop pass follows a dark wake: refresh flags + life now
+
+// A baby's/kid's stage nap counts awake time in the dark too (D7: the nap start and end are dark moments).
+// Same conditions as lifeBehaviourTick's counter, read BEFORE the flags refresh (they held for the gap).
+static bool napCountsInDark() {
+  const life::LifeRec& r = activeLife();
+  if (r.kind != (uint8_t)life::Kind::Hatched || !life::napPolicy((life::Stage)r.stage).awakeMin) return false;
+  return s_timeSynced && !s_eggOn && pet.presence() == Presence::Home && !pet.night() && !pet.schoolWindow() &&
+         !pet.napping() && !pet.nightSleeping() && !pet.sick() && !pet.stageNapping();
+}
+static uint32_t napAwakeTargetMs() {
+  return life::napPolicy((life::Stage)activeLife().stage).awakeMin * 60000u / NAP_SCALE_DIV;
 }
 
-// Does this timer wake light the screen? TODO(power-saving 5.2): the wake-time, bedtime and
-// school-end edges light (return true); every other edge is silent. Group 4 arms no edge timer.
-static bool darkTimerLights() { return false; }
+// The care clock up to `now`: Pet::update in <= 60 s steps (a 6 h gap replays like 1 s steps, test_pet;
+// sick onset at most one step early). Main's own world-clock moments that fall in a dark gap are applied
+// here too, so the timer that woke for them is always consumed (never re-armed at 1 Hz):
+// the offline nap (clock unknown) and, in the dark, the stage nap's awake count, start and end.
+static void chargeCare(uint32_t now) {
+  const uint32_t gap = now - lastTick;
+  lastTick = now;
+  if (s_eggOn || inGameMode()) return;   // an egg's needs are frozen (hatch-and-grow); a game freezes the care clock (play D5)
+  const bool countNap = s_dark && napCountsInDark();
+  for (uint32_t left = gap; ; ) {
+    const uint32_t step = left > CARE_STEP_MS ? CARE_STEP_MS : left;
+    pet.update(step);
+    left -= step;
+    if (!left) break;
+  }
+  if (s_dark) {
+    if (pet.stageNapping() && s_napEndMs && (int32_t)(now - s_napEndMs) >= 0) wakeFromStageNap("done, dark");
+    else if (countNap) {
+      s_napAwakeMs += gap;
+      if (s_napAwakeMs >= napAwakeTargetMs()) {
+        const uint32_t late = s_napAwakeMs - napAwakeTargetMs();     // (<= the 1 s timer margin)
+        const life::NapPolicy np = life::napPolicy((life::Stage)activeLife().stage);
+        pet.setStageNap(true);
+        s_napEndMs = now + np.napMin * 60000u / NAP_SCALE_DIV - late;
+        if (s_napEndMs == 0) s_napEndMs = 1;
+        Serial.printf("[life] nap start (%u min, dark)\n", (unsigned)np.napMin);
+      }
+    }
+  }
+  // Clock unknown: no night window, so nap after NAP_AFTER_MS untouched (D7).
+  if (!s_timeSynced && !pet.napping() && now - s_lastInteract >= NAP_AFTER_MS) {
+    pet.setNap(true);
+    logCare("offline nap");
+  }
+}
+
+// Refresh the night/school flags from the clock. ONLY after chargeCare charged the time up to now
+// (the invariant: charge the gap, then refresh the flags). Logs a flip as a schedule edge and returns
+// true for the edges that light the screen (D7, 5.2): the wake time, bedtime (tuck-in cue, unless
+// already tucked in) and the end of school. School start is silent.
+static bool refreshCareFlags() {
+  const bool wasNight = pet.night(), wasSchool = pet.schoolWindow();
+  updateDayNight(false);
+  bool lights = false;
+  if (pet.night() != wasNight) {
+    const bool bed = pet.night();
+    const bool l = !bed || !pet.state().tucked;
+    lights |= l;
+    logCare(bed ? "night start" : "night end");
+    Serial.printf("[power] edge %s (%s)\n", bed ? "bedtime" : "wake", l ? "lights" : "dark");
+  }
+  if (pet.schoolWindow() != wasSchool) {
+    const bool start = pet.schoolWindow();
+    lights |= !start;
+    logCare(start ? "school start" : "school end");
+    Serial.printf("[power] edge %s (%s)\n", start ? "school start" : "school end", start ? "dark" : "lights");
+  }
+  return lights;
+}
+
+// A lighting edge while the chain is past Awake (dozing, dimmed or dark): the schedule wakes the screen
+// and the chain starts over (power-saving "The schedule wakes the screen"). Dark: SLPOUT now, the next
+// loop top relights after a fresh frame (leaveDark).
+static void lightForEdge(uint32_t now) {
+  if (s_idle.stage() == power::Stage::Awake) return;
+  s_idle.litWake(now);
+  if (s_dark) display::wake();
+  powerStep();
+}
+
+// The timer wake for the next dark sleep: the earliest moment that changes the world clock, + 1 s.
+// Each candidate is guarded like the code that consumes it (chargeCare / refreshCareFlags), so an
+// overdue one is applied on the next pass instead of re-arming. Recomputed from time() and the current
+// UTC offset before every sleep. Group 6 adds the nightly time check (TIME_CHECK_MIN) as one more.
+enum class DarkTimer : uint8_t { None, Edge, OfflineNap, NapStart, NapEnd, Test };
+static const char* const DARK_TIMER_NAME[] = {"none", "edge", "offline nap", "nap start", "nap end", "test"};
+static const uint64_t DARK_TIMER_MARGIN_US = 1000000ULL;   // 1 s past the moment: never wake just before it
+static uint64_t darkTimerUs(DarkTimer& why) {
+  uint64_t best = 0;
+  why = DarkTimer::None;
+  auto offer = [&](int64_t us, DarkTimer w) {
+    if (us < 0) us = 0;                                     // overdue: wake at once (+ the margin), it applies then
+    const uint64_t t = (uint64_t)us + DARK_TIMER_MARGIN_US; // never 0 (0 would mean "no timer": sleep across it)
+    if (!best || t < best) { best = t; why = w; }
+  };
+  const uint32_t now = millis();
+  if (s_timeSynced) {
+    struct timeval tv;
+    gettimeofday(&tv, nullptr);
+    const int64_t edge = care::nextEdgeUtc(s_schedule, (int64_t)tv.tv_sec, tzOffsetMinutes());
+    if (edge) offer((edge - (int64_t)tv.tv_sec) * 1000000LL - (int64_t)tv.tv_usec, DarkTimer::Edge);
+  } else if (!pet.napping() && !s_eggOn) {
+    offer((int64_t)(int32_t)(s_lastInteract + NAP_AFTER_MS - now) * 1000LL, DarkTimer::OfflineNap);
+  }
+  if (pet.stageNapping() && s_napEndMs) offer((int64_t)(int32_t)(s_napEndMs - now) * 1000LL, DarkTimer::NapEnd);
+  else if (napCountsInDark()) offer(((int64_t)napAwakeTargetMs() - (int64_t)s_napAwakeMs) * 1000LL, DarkTimer::NapStart);
+#ifdef POWER_TEST_TIMER_MS
+  // Developer only: a silent timer wake at least every N ms, so the dark path is checkable unattended.
+  offer((int64_t)POWER_TEST_TIMER_MS * 1000LL - (int64_t)DARK_TIMER_MARGIN_US, DarkTimer::Test);
+#endif
+  return best;
+}
 
 static void enterDark() {
-  save::writeNow(pet);                // D5 step 1 (also the life blob when dirty)
+  save::markDirty();                  // D5 step 1: always save at the first dark entry...
+  save::flushIfDirty(millis(), pet);  // ...(also the life blob when dirty); clears the flag for the re-entries
   play_save::flushIfDirty();
   backlight(0);                       // LEDC duty 0: the pad stays low through light sleep
   display::sleep();                   // waits for a flush in progress, DISPOFF + SLPIN
@@ -1406,8 +1519,20 @@ static DarkWake darkSleep() {
   gpio_wakeup_enable((gpio_num_t)XPT2046_IRQ, GPIO_INTR_LOW_LEVEL);
   gpio_wakeup_enable(GPIO_NUM_0, GPIO_INTR_LOW_LEVEL);
   esp_sleep_enable_gpio_wakeup();
-  const uint64_t timerUs = darkTimerUs();
+  DarkTimer why;
+  const uint64_t timerUs = darkTimerUs(why);
   if (timerUs) esp_sleep_enable_timer_wakeup(timerUs);
+  {                                                   // log the timer when it changes (not every unconfirmed lap)
+    static DarkTimer s_loggedWhy = DarkTimer::None;
+    static uint32_t s_loggedAt = 0;                   // millis() the logged timer fires at
+    const uint32_t at = millis() + (uint32_t)(timerUs / 1000ULL);
+    if (why != s_loggedWhy || (int32_t)(at - s_loggedAt) > 2000 || (int32_t)(s_loggedAt - at) > 2000) {
+      s_loggedWhy = why;
+      s_loggedAt = at;
+      if (why == DarkTimer::None) Serial.println("[power] timer none (touch / BOOT only)");
+      else Serial.printf("[power] timer %llus (%s)\n", (unsigned long long)(timerUs / 1000000ULL), DARK_TIMER_NAME[(int)why]);
+    }
+  }
   s_darkSleeps++;
   Serial.flush();                                    // D5 step 2: the UART stops in light sleep
   const uint32_t t0 = millis();
@@ -1448,8 +1573,21 @@ static DarkWake darkSleep() {
 // The top of loop() (see above). Returns after a wake, lit or silent.
 static void powerDarkPoint() {
   if (s_idle.stage() == power::Stage::Dark) {
-    if (!s_dark) enterDark();
+    if (!s_dark) {
+      // The flags must be fresh before the timer is armed: the 60 s throttle may still hold an edge
+      // crossed in the last minute (dark at 20:00:05, refreshed at 19:59:10 = a night charged as day).
+      const uint32_t t = millis();
+      chargeCare(t);                                // charge, THEN refresh (D7)
+#if !DAYNIGHT_DEMO
+      if (refreshCareFlags()) { lightForEdge(t); return; }   // a lighting edge just passed: start over, lit
+#endif
+      enterDark();
+    } else {
+      save::flushIfDirty(millis(), pet);            // D7 "save, then sleep" on every silent re-entry, when dirty
+      play_save::flushIfDirty();
+    }
     const DarkWake w = darkSleep();
+    s_wakePass = true;                              // the pass below charges the gap, then refreshes flags + life
     const uint32_t now = millis();
     bool lit = false;
     switch (w) {
@@ -1465,9 +1603,7 @@ static void powerDarkPoint() {
         s_idle.activity(now);
         lit = true;
         break;
-      case DarkWake::Timer:
-        lit = darkTimerLights();
-        if (lit) s_idle.litWake(now);
+      case DarkWake::Timer:                         // silent here: the pass decides from the flags (refreshCareFlags)
         break;
       case DarkWake::Unconfirmed:                   // silent (D6): the pass charges the gap, then dark again
         break;
@@ -1622,7 +1758,7 @@ static void onPetEdge(pethit::Edge edge, int x, int y) {
 // Babies' naps and a grown-up's favourite flourish (hatch-and-grow D13, D10). Once per frame.
 static void lifeBehaviourTick(uint32_t now, bool home) {
   static uint32_t last = 0;
-  const uint32_t dt = last ? now - last : 0;
+  const uint32_t dt = (last && !s_dark) ? now - last : 0;   // a dark gap's awake time is accrued by chargeCare (power-saving D7)
   last = now;
   const life::LifeRec& r = activeLife();
   const bool hatched = r.kind == (uint8_t)life::Kind::Hatched;
@@ -1885,6 +2021,17 @@ void setup() {
   setLanguage(settings::language() == UI_LANG_EN ? Lang::EN : Lang::NL);   // before any label is built (D12)
   Serial.printf("[setup] language %s\n", language() == Lang::EN ? "EN" : "NL");
   s_schedule = settings::schedule();   // stored school/bed/holiday values over the compiled defaults
+#ifdef SCHEDULE_FROM_BUILD
+  {   // developer only: the -DCARE_* times win over the stored ones (shift the schedule without the portal)
+    const care::Schedule d = care::defaultSchedule();
+    s_schedule.schoolDays = d.schoolDays;
+    s_schedule.schoolStartMin = d.schoolStartMin;
+    s_schedule.schoolEndMin = d.schoolEndMin;
+    s_schedule.bedtimeMin = d.bedtimeMin;
+    s_schedule.wakeMin = d.wakeMin;
+    Serial.println("[care] SCHEDULE_FROM_BUILD: the build's CARE_* times override the settings");
+  }
+#endif
   const setupmode::Intent intent = setupmode::takeBootIntent();
   if (!settings::complete() || intent != setupmode::Intent::None) {
     static const setupmode::Hooks hw = {displayBegin, touchBegin, touchPoint, backlight};
@@ -2193,8 +2340,10 @@ void loop() {
   }
 #endif
 
-  if (!s_eggOn && !inGameMode()) pet.update(now - lastTick);   // an egg's needs are frozen (hatch-and-grow); a game freezes the care clock (play D5)
-  lastTick = now;
+  // INVARIANT (power-saving D7): charge the elapsed time FIRST, under the night/school flags that held
+  // for all of it, THEN refresh the flags (updateDayNight / refreshCareFlags below). After a dark sleep
+  // this one line charges the whole gap; never move a flag refresh above it.
+  chargeCare(now);
   ui::setPhase(now);   // breeze phase for grass/clouds/birds/critters
 
 #if DAYNIGHT_DEMO
@@ -2215,10 +2364,23 @@ void loop() {
   }
 #else
   static uint32_t nextDayNight = 0;
-  if (now >= nextDayNight) { nextDayNight = now + 60000; updateDayNight(false); }
+  // Throttled to once a minute, except on a dark wake pass: an edge may come < 60 s after the last wake.
+  if (s_wakePass || now >= nextDayNight) {
+    nextDayNight = now + 60000;
+    if (refreshCareFlags()) lightForEdge(now);
+  }
 #endif
+  // Life minutes: every whole minute elapsed (a dark gap too), and a stage/age refresh on each dark wake pass.
   static uint32_t nextLifeMin = 60000;
-  if (now >= nextLifeMin) { nextLifeMin = now + 60000; lifeMinuteTick(); }
+  if (s_wakePass || (int32_t)(now - nextLifeMin) >= 0) {
+    uint32_t mins = 0;
+    if ((int32_t)(now - nextLifeMin) >= 0) {
+      mins = 1 + (now - nextLifeMin) / 60000;
+      nextLifeMin += mins * 60000;
+    }
+    lifeMinuteTick(mins);
+  }
+  s_wakePass = false;
 
   // Heap trace once a minute (soak evidence).
   static uint32_t nextHeap = 60000;
@@ -2478,11 +2640,7 @@ void loop() {
   static uint32_t nextHeartbeat = care::HEARTBEAT_SAVE_MS;
   if (s_timeSynced && now >= nextHeartbeat) { nextHeartbeat = now + care::HEARTBEAT_SAVE_MS; save::markDirty(); }
 
-  // Clock unknown: no night window, so nap after NAP_AFTER_MS untouched (D7).
-  if (!s_timeSynced && !pet.napping() && now - s_lastInteract >= NAP_AFTER_MS) {
-    pet.setNap(true);
-    logCare("offline nap");
-  }
+  // (Clock unknown: the offline nap after NAP_AFTER_MS untouched is applied by chargeCare.)
 
   play_save::tick(now);
   save::tick(now, pet);   // persist on change, throttled (≤ once / 5 s)
