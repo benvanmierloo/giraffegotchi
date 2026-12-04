@@ -26,7 +26,7 @@ One-time: `bun setup` creates `.venv/` and installs Pillow (Python 3.14 has no P
 | `bun run sim [-- args]` | `sh tools/sim/run.sh [args]` (build + run the [desktop simulator](#desktop-simulator)) |
 | `bun run sim:shots` | `sh tools/sim/shots.sh` (headless look-check PNGs → `tools/sim/shots/`) |
 
-- **Partitions:** `board_build.partitions = no_ota.csv` (stock table, OTA slot dropped): app 2 MB at `0x10000`, LittleFS `0x1E0000` (1.875 MB) at `0x210000`, NVS unchanged (saves survive). `tools/prep_sprite.py` `FS_BUDGET = 0x1E0000` must match. LittleFS moved, so the **first flash after the repartition must be `bun flash`** (firmware + FS). No OTA updates.
+- **Partitions (interim, openspec `parts-all-animals` D5):** `board_build.partitions = huge_app.csv` (stock table): app 3 MB at `0x10000`, LittleFS `0xE0000` (896 KB) at `0x310000`, NVS unchanged at `0x9000`/`0x5000` (saves survive). `tools/prep_sprite.py` `FS_BUDGET = 0xE0000` must match. It replaced `no_ota.csv` (2 MB app, 1.875 MB FS) because the part sets of all six animals don't fit a 2 MB app. LittleFS moved, so the **first flash after the switch must be `bun flash`** (firmware + FS). Once the sprite path is removed (group 7), the table becomes `max_app_4MB.csv` (3.875 MB app, no FS) with a single `bun upload`. No OTA updates.
 - **Optimization:** built `-O2` (`build_unflags = -Os`) — LVGL's software renderer is ~25% faster than at Arduino's `-Os`.
 - **`bun upload`** for code-only changes; **`bun flash`** (or `bun uploadfs`) whenever `data/` sprites changed. After `uploadfs`, the firmware reads each PNG from flash on draw.
 - Port "busy or doesn't exist" ≈ board unplugged or a serial monitor holding it.
@@ -45,8 +45,9 @@ One-time: `bun setup` creates `.venv/` and installs Pillow (Python 3.14 has no P
 
 `tools/sim/` is a Mac simulator for the pet rig (openspec `pet-parts-rig`, design D12). It compiles the **real** `src/rig/` and the generated `src/art/*_parts.c` against LVGL **9.6.0**, the same tag `platformio.ini` pins, and renders with the firmware's own `include/lv_conf.h`. So a part, expression or proportion looks the same as on the board, with no flashing.
 - It does not build `main.cpp` or anything board-specific.
-- The scene is a stub: a flat sky and ground in the panda grove's colours.
-- The feet stand where the firmware puts them: the part set's `box_feet` inside the panda's `geom` box, (155, 191).
+- It shows one species at a time: the panda by default, or `--species NAME` (any species with a generated `src/art/<species>_parts.c`; CMake defines `SIM_HAVE_<SPECIES>` per part set it finds, so a newly cut animal appears after the next build). `--list-species` prints them.
+- The scene is a stub: a flat sky and ground in that species' biome DAY / NIGHT colours, with its `geom` box and horizon from `src/species/<species>.cpp` (copied into `tools/sim/app.cpp`'s species table).
+- The feet stand where the firmware puts them: the part set's `box_feet` inside the species' `geom` box (the panda: (155, 191)).
 
 One-time setup: `brew install cmake sdl2` (Homebrew's `sdl2` is sdl2-compat over SDL3, which works). The first build also needs network: CMake fetches LVGL v9.6.0 into `tools/sim/build/_deps/`.
 
@@ -68,6 +69,7 @@ bun run sim -- --zoom 2     # smaller window
 | `g` | baby ↔ grown-up proportions (0.6 s tween) |
 | `n` | night sky on / off (scene stub only) |
 | `p` | picker round-trip: scribble over the arena, re-copy the parts |
+| `s` | next species (detach, re-place the feet and the scene, attach) |
 | `f` / `k` / `d` | eat / kick / daydream, with a small square standing in for the bamboo / ball / bubble |
 | `i` | the next idle look or tic (happy2, happy3, ears_up, tail_left, blink, happy) |
 | `q` / Esc | quit |
@@ -82,13 +84,18 @@ bun run sim -- --shot /tmp/p.png --pointer 10,90                  # eyes look le
 bun run sim -- --shot /tmp/sick.png --emotion sick                # an emotion (by name)
 bun run sim -- --shot /tmp/baby.png --baby --pointer 300,120      # baby proportions, eyes right
 bun run sim -- --shot /tmp/mid.png --frames 30 --toggle-at 20     # mid grown-up -> baby tween
+bun run sim -- --shot /tmp/d.png --species duck --emotion sad     # another species
 bun run sim -- --list-emotions                                    # the accepted emotion names
-bun run sim:shots                                                 # the whole set -> tools/sim/shots/
+bun run sim -- --list-species                                     # the species the sim was built with
+bun run sim:shots                                                 # the whole set, panda -> tools/sim/shots/
+bun run sim:shots duck                                            # the whole set, duck -> tools/sim/shots/duck/
+bun run sim:shots all                                             # every cut species
 ```
 
 | Flag | Meaning |
 |---|---|
 | `--shot PATH` | headless: write the PNG here (parent folders are created) |
+| `--species NAME` | the species to show (default `panda`; see `--list-species`) |
 | `--emotion NAME` | happy, hungry, sad, excited, sleepy, sick, reading, thirsty, bored, dirty, grumpy |
 | `--pointer X,Y` | a finger held at screen (X, Y) for the whole run (the eyes follow it) |
 | `--press` | with `--pointer`: the finger is down. On the pet, the mouth opens |
@@ -105,7 +112,8 @@ bun run sim:shots                                                 # the whole se
 | `--aa 0\|1` | bilinear scaling of scaled parts |
 | `--bench` | redraw the pet box every frame and print ms/frame (Mac numbers: only ratios mean anything) |
 
-- **Exit status:** 0 ok; 1 if the attach or the PNG write failed; 2 for an unknown flag or emotion.
+- **Exit status:** 0 ok; 1 if the attach or the PNG write failed; 2 for an unknown flag, emotion or species.
+- **Check stdout for `[rig] arena too small`:** the rig then draws that species from flash (the RAM tier passed `arena_bytes` or the rig's 16 RAM-part limit, `PetRig::MAX_RAM_PARTS`).
 - **Look at the PNGs.** Open them, or Read them as an agent; the exit status only proves the sim ran.
 - **AddressSanitizer build** (checks the arena copy):
 
@@ -155,7 +163,8 @@ img/<species>/icon.png       picker icon  -> data/<species>/icon.png      (64x64
 - auto-discovers species + poses (no hardcoded pose list; single-frame blink is fine),
 - **aligns** a species' idle/emotion frames to a common bbox so the body doesn't jump between poses (kick/dead framed individually),
 - despeckles stray edge pixels, sizes by asset type,
-- reports the LittleFS budget and **exits non-zero if over** (so `uploadfs` can't silently truncate).
+- reports the LittleFS budget and **exits non-zero if over** (so `uploadfs` can't silently truncate),
+- **skips the body poses of parts animals**: a species with a cut config `tools/parts/<species>.toml` is drawn from parts compiled into the firmware, so its poses are not written to `data/` (stale ones from an earlier run are deleted). Its props (`objects/`: food, `beach_ball`, `dreamN`) and `icon.png` are still written: they load from LittleFS until the sprite path is removed.
 
 Then `bun uploadfs`. Magenta must never appear inside a silhouette (it's the transparency key; `render/sprite.cpp` reads the first decoded pixel as the key and writes alpha 0 for it into an RGB565A8 buffer — after that nothing knows about magenta).
 
@@ -201,6 +210,8 @@ cp tools/parts/panda.toml /tmp/x.toml && bun run cutparts panda --config /tmp/x.
 | `box_feet` | where the feet stand inside the species' sprite box (geom w×h, device px), so the rig stands where the whole-pose sprite stood. Default: bottom-centre |
 | `diff_tol` | how far apart two palette colours must be to count as "different" for `region`/`overlay` (sum of \|dR\|+\|dG\|+\|dB\|, default 48) |
 | `sources` | a table renaming pose names to files, e.g. `[sources]` `closed = "blink2"`: every `source`, `tic_source`, `reference` and palette entry named `closed` loads `img/<species>/blink2.png` |
+| `register` | a table fixing a pose's alignment instead of the head-window search: `[register]` `sleepy = [dx, dy]` (or `[scale, dx, dy]`), source px. For a pose whose head is drawn elsewhere (the duck's slumped sleepy head under its cap); the cut prints it as "fixed by [register]" |
+| `canvas_pad` | `[right, bottom]` transparent px added to every pose before cutting, so a registered pose that reaches past the reference canvas (the giraffe's kick2 leg) isn't clipped. Right/bottom only, so every coordinate in the config stays valid |
 | `leanPx` | head lean toward the gaze, ±px (default 0 = the rig's 2). Raise it (e.g. 3) for animals whose pupils barely move (flamingo, giraffe) |
 | `sick` | `"overlay"` (default: the `sick_face` part shows) or `"recolor"`: Sick tints the body, head and appendage slots with `sick_colour` (RGB, default `[96, 200, 72]`) at `sick_opa` (1..255, default 90 ≈ 35%). Written to `PartSet.sickRecolor` |
 | `[base]` | head/body split on the reference. `split` picks how (below). For `outline` (the default): `face_seed`, `face_select`, `outline_select`, `ring_px`, `ears_max_y`, `shoulder_y`, `body_top_y`, `neck_top_y`, `neck_inset`, `neck_colour`, `outline_colour` |

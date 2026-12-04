@@ -1,0 +1,317 @@
+# Cut config for the groundhog. Read by tools/cut_parts.py:
+#
+#   bun run cutparts groundhog
+#
+# Boxes / seeds / lines are SOURCE px on img/groundhog/happy.png (988x1176);
+# other poses are registered to it first. See tools/parts/panda.toml and
+# docs/development-guide.md "Cut parts" for every key.
+#
+# Anatomy (openspec parts-all-animals D1): squat, head and body one blob with
+# no neck, so a `line` split follows the chin curve under the muzzle; the body
+# continues `overlap_px` up behind the head so a bob never shows a gap. The
+# round ears stay in the head, the paws in the body. The mouths are `region`
+# cuts of the muzzle (buck teeth included), the eyes travel over the fur. No
+# kick (CAP_NONE), so no kick bodies; no happy3, so no grin.
+
+species     = "groundhog"
+reference   = "happy"
+# The sprite framing bun prep used (union bbox 1128 rows fitted to 144 px in
+# the squat 150x150 box), so the rig groundhog is the size its sprite was.
+target_h    = 144
+source_h    = 1128
+arena_bytes = 72000
+# Where the rig's feet stand in the 150x150 sprite box: the rig recomposite
+# matched against data/groundhog/happy.png (best silhouette overlap).
+box_feet    = [80, 147]
+
+palette_sources = ["happy", "blink", "excited"]
+palette_extra = ["sick", "dirty", "reading", "thirsty", "sleepy", "hungry", "tail_left"]
+
+# ---------------------------------------------------------------------------
+[base]
+split = "line"
+# The chin curve under the muzzle (source px), lowest in the middle.
+line = [[150, 560], [300, 572], [525, 598], [750, 572], [900, 560]]
+# The head can rise 2 (breath) + 3 (excited hop) px: the body band covers 6.
+overlap_px = 6
+# The seam crosses the fur shading: a repeated top row would show as streaks
+# when the head lifts, so the band is flat mid-brown fur (outline edges kept).
+overlap_colour = [176, 114, 46]
+
+[[base.paint]]
+mask   = "pupil_l"
+dilate = 2
+clip   = "face"
+colour = [176, 114, 46]            # the face fur
+[[base.paint]]
+mask   = "pupil_r"
+dilate = 2
+clip   = "face"
+colour = [176, 114, 46]
+
+# ---------------------------------------------------------------------------
+# Where each eye may travel (the look range is measured in these).
+[masks.eyezone_l]
+source = "happy"
+box    = [360, 268, 468, 402]
+select = "A > 128"
+
+[masks.eyezone_r]
+source = "happy"
+box    = [592, 268, 706, 402]
+select = "A > 128"
+
+# ---------------------------------------------------------------------------
+[[part]]
+role   = "body"
+method = "base"
+ram    = true
+
+[[part]]
+role   = "head"
+method = "base"
+ram    = true
+
+[[part]]
+role   = "pupil_l"                 # the black eye + its white highlights
+source = "happy"
+method = "feature"
+within = "eyezone_l"
+select = "(L < 95) | (L > 190)"
+seed   = "L < 70"
+fill_holes = true
+ram    = true
+
+[[part]]
+role   = "pupil_r"
+source = "happy"
+method = "feature"
+within = "eyezone_r"
+select = "(L < 95) | (L > 190)"
+seed   = "L < 70"
+fill_holes = true
+ram    = true
+
+[[part]]
+role   = "closed_l"
+source = "blink"
+method = "feature"
+box    = [340, 268, 470, 410]
+select = "L < 70"
+ram    = true
+
+[[part]]
+role   = "closed_r"
+source = "blink"
+method = "feature"
+box    = [596, 268, 730, 410]
+select = "L < 70"
+ram    = true
+
+# Mouths: the muzzle under the nose (teeth included). Each covers the head's
+# smile completely; open mouths add what differs below the chin line.
+[[part]]
+role   = "mouth_smile"
+source = "happy"
+method = "region"
+within = "face"
+box    = [380, 436, 680, 600]
+ram    = true
+
+[[part]]
+role   = "mouth_open"
+source = "excited"
+method = "region"
+within = "face"
+box    = [380, 436, 680, 600]
+extra  = [[400, 560, 660, 640]]
+ram    = true
+
+# ---------------------------------------------------------------------------
+# Expression eyes (brows included).
+[[part]]
+role   = "eyes_star_l"
+source = "excited"
+method = "region"
+within = "face"
+box    = [330, 215, 468, 422]
+ram    = true
+
+[[part]]
+role   = "eyes_star_r"
+source = "excited"
+method = "region"
+within = "face"
+box    = [598, 215, 740, 422]
+ram    = true
+
+[[part]]
+role   = "eyes_sad_l"
+source = "sad"
+method = "region"
+within = "face"
+box    = [330, 215, 468, 422]
+
+[[part]]
+role   = "eyes_sad_r"
+source = "sad"
+method = "region"
+within = "face"
+box    = [598, 215, 740, 422]
+
+[[part]]
+role   = "eyes_hungry_l"
+source = "hungry"
+method = "region"
+within = "face"
+box    = [330, 215, 468, 422]
+
+[[part]]
+role   = "eyes_hungry_r"
+source = "hungry"
+method = "region"
+within = "face"
+box    = [598, 215, 740, 422]
+
+[[part]]
+role   = "eyes_tired_l"
+source = "thirsty"
+method = "region"
+within = "face"
+box    = [330, 215, 468, 422]
+
+[[part]]
+role   = "eyes_tired_r"
+source = "thirsty"
+method = "region"
+within = "face"
+box    = [598, 215, 740, 422]
+
+[[part]]
+role   = "eyes_bored_l"
+source = "bored"
+method = "region"
+within = "face"
+box    = [330, 215, 468, 422]
+
+[[part]]
+role   = "eyes_bored_r"
+source = "bored"
+method = "region"
+within = "face"
+box    = [598, 215, 740, 422]
+
+[[part]]
+role   = "eyes_read_l"
+source = "reading"
+method = "region"
+within = "face"
+box    = [330, 215, 468, 422]
+
+[[part]]
+role   = "eyes_read_r"
+source = "reading"
+method = "region"
+within = "face"
+box    = [598, 215, 740, 422]
+
+# Expression mouths.
+[[part]]
+role   = "mouth_frown"
+source = "sad"
+method = "region"
+within = "face"
+box    = [380, 436, 680, 600]
+
+[[part]]
+role   = "mouth_wavy"
+source = "sick"
+method = "region"
+within = "face"
+box    = [380, 436, 680, 600]
+
+[[part]]
+role   = "mouth_o"
+source = "hungry"
+method = "region"
+within = "face"
+box    = [380, 436, 680, 600]
+extra  = [[400, 560, 660, 640]]
+
+[[part]]
+role   = "mouth_tongue"
+source = "thirsty"
+method = "region"
+within = "face"
+box    = [380, 436, 680, 600]
+extra  = [[400, 560, 660, 640]]
+
+[[part]]
+role   = "mouth_flat"
+source = "bored"
+method = "region"
+within = "face"
+box    = [380, 436, 680, 600]
+
+# ---------------------------------------------------------------------------
+# Overlays.
+[[part]]
+role   = "sweat"
+source = "thirsty"
+method = "overlay"
+box    = [660, 200, 820, 420]
+min_blob = 2
+
+[[part]]
+role   = "sick_face"               # green cheeks + muzzle and the sweat drop
+source = "sick"
+method = "overlay"
+box    = [230, 120, 860, 600]
+
+[[part]]
+role   = "dirt_face"
+source = "dirty"
+method = "overlay"
+box    = [210, 100, 840, 590]
+min_blob = 2
+
+[[part]]
+role   = "dirt_body"
+source = "dirty"
+method = "overlay"
+box    = [170, 590, 900, 1176]
+attach = "body"
+min_blob = 2
+
+[[part]]
+role   = "fly"
+source = "dirty"
+method = "overlay"
+box    = [840, 150, 988, 440]
+min_blob = 1
+
+[[part]]
+role   = "book"
+source = "reading"
+method = "overlay"
+box    = [230, 590, 830, 1000]
+attach = "body"
+
+[[part]]
+role   = "sleep_gear"              # nightcap + sleep mask: everything above the nose tip
+source = "sleepy"
+method = "overlay"
+box    = [0, 0, 988, 420]
+solid  = [[0, 0, 988, 420]]
+
+[[part]]
+role   = "tail"                    # the tail_left tail, shown by the tail tic
+source = "tail_left"
+method = "overlay"
+box    = [0, 780, 260, 1176]
+attach = "body"
+
+# ---------------------------------------------------------------------------
+[[prop]]
+role   = "food"
+size   = 40

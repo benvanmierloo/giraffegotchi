@@ -1,0 +1,362 @@
+# Cut config for the cheetah ("spot"). Read by tools/cut_parts.py:
+#
+#   bun run cutparts cheetah
+#
+# Boxes / seeds / lines are SOURCE px on img/cheetah/happy.png (874x1010);
+# other poses are registered to it first. See tools/parts/panda.toml and
+# docs/development-guide.md "Cut parts" for every key.
+#
+# Anatomy (openspec parts-all-animals D1): a big head on a short chest. The
+# head's lower outline is a clear jaw line, so a `line` split follows it (the
+# spots belong to whichever side of the line they sit on). The big tail curls
+# out on the right: a resting `tail` appendage, swapped for the tail_left tail
+# (`tail_alt`) on the tail tic. The eyes (white, brown iris, black pupil) are
+# drawn as one closed shape, so the whole eye travels over the fur. No sleep
+# gear: Sleepy is closed eyes (the rig rule).
+
+species     = "cheetah"
+reference   = "happy"
+# The sprite framing bun prep used (union bbox 962 rows fitted to 154 px).
+target_h    = 154
+source_h    = 962
+arena_bytes = 72000
+# Where the rig's feet stand in the 150x160 sprite box (measured against
+# data/cheetah/happy.png).
+box_feet    = [77, 157]
+
+palette_sources = ["happy", "blink", "excited"]
+palette_extra = ["sick", "dirty", "reading", "kick2", "thirsty", "hungry", "sleepy"]
+
+# Sick: the art's green face + belly tint as an overlay would be ~28 KB
+# (design D1: recolor when the overlay is over 12 KB), so Sick tints the skin
+# instead; sick_face below is only the sweat drop.
+sick = "recolor"
+
+# ---------------------------------------------------------------------------
+[base]
+split = "line"
+# Along the jaw line under the muzzle (source px), lowest in the middle.
+line = [[100, 478], [250, 488], [440, 506], [640, 488], [800, 478]]
+# The head can rise 2 (breath) + 3 (excited hop) px: the body band covers 6.
+overlap_px = 6
+
+[[base.paint]]
+mask   = "pupil_l"
+dilate = 2
+clip   = "face"
+colour = [240, 176, 32]            # the face fur
+[[base.paint]]
+mask   = "pupil_r"
+dilate = 2
+clip   = "face"
+colour = [240, 176, 32]
+
+# ---------------------------------------------------------------------------
+# Where each eye may travel (the look range is measured in these).
+[masks.eyezone_l]
+source = "happy"
+box    = [252, 255, 392, 382]
+select = "A > 128"
+
+[masks.eyezone_r]
+source = "happy"
+box    = [505, 255, 640, 382]
+select = "A > 128"
+
+# ---------------------------------------------------------------------------
+[[part]]
+role   = "body"
+method = "base"
+ram    = true
+
+[[part]]
+role   = "head"
+method = "base"
+ram    = true
+
+[[part]]
+role   = "pupil_l"                 # the whole eye: outline, white, iris, pupil
+source = "happy"
+method = "feature"
+within = "eyezone_l"
+box    = [262, 262, 385, 372]
+select = "(L < 80) | (L > 200) | ((R < 150) & (G < 100)) | ((B > 48) & (B < 110) & (R < 232) & (G > 120))"
+seed   = "L > 200"
+fill_holes = true
+ram    = true
+
+[[part]]
+role   = "pupil_r"
+source = "happy"
+method = "feature"
+within = "eyezone_r"
+box    = [512, 262, 632, 372]
+select = "(L < 80) | (L > 200) | ((R < 150) & (G < 100)) | ((B > 48) & (B < 110) & (R < 232) & (G > 120))"
+seed   = "L > 200"
+fill_holes = true
+ram    = true
+
+[[part]]
+role   = "closed_l"
+source = "blink"
+method = "feature"
+box    = [252, 262, 395, 385]
+select = "L < 60"
+ram    = true
+
+[[part]]
+role   = "closed_r"
+source = "blink"
+method = "feature"
+box    = [505, 262, 645, 385]
+select = "L < 60"
+ram    = true
+
+# Mouths: the muzzle under the nose. Each covers the head's smile completely;
+# open mouths add what differs below the jaw line.
+[[part]]
+role   = "mouth_smile"
+source = "happy"
+method = "region"
+within = "face"
+box    = [340, 405, 565, 510]
+ram    = true
+
+[[part]]
+role   = "mouth_open"
+source = "excited"
+method = "region"
+within = "face"
+box    = [340, 405, 565, 510]
+extra  = [[340, 470, 565, 570]]
+ram    = true
+
+# ---------------------------------------------------------------------------
+# Expression eyes (brows / tear marks included).
+[[part]]
+role   = "eyes_star_l"
+source = "excited"
+method = "region"
+within = "face"
+box    = [250, 225, 395, 395]
+ram    = true
+
+[[part]]
+role   = "eyes_star_r"
+source = "excited"
+method = "region"
+within = "face"
+box    = [505, 225, 648, 395]
+ram    = true
+
+[[part]]
+role   = "eyes_sad_l"
+source = "sad"
+method = "region"
+within = "face"
+box    = [250, 225, 395, 395]
+
+[[part]]
+role   = "eyes_sad_r"
+source = "sad"
+method = "region"
+within = "face"
+box    = [505, 225, 648, 395]
+
+[[part]]
+role   = "eyes_hungry_l"
+source = "hungry"
+method = "region"
+within = "face"
+box    = [250, 225, 395, 395]
+
+[[part]]
+role   = "eyes_hungry_r"
+source = "hungry"
+method = "region"
+within = "face"
+box    = [505, 225, 648, 395]
+
+[[part]]
+role   = "eyes_tired_l"
+source = "thirsty"
+method = "region"
+within = "face"
+box    = [250, 225, 395, 395]
+
+[[part]]
+role   = "eyes_tired_r"
+source = "thirsty"
+method = "region"
+within = "face"
+box    = [505, 225, 648, 395]
+exclude = [[620, 200, 720, 330]]   # the sweat drop is its own part
+
+[[part]]
+role   = "eyes_bored_l"
+source = "bored"
+method = "region"
+within = "face"
+box    = [250, 225, 395, 395]
+
+[[part]]
+role   = "eyes_bored_r"
+source = "bored"
+method = "region"
+within = "face"
+box    = [505, 225, 648, 395]
+
+[[part]]
+role   = "eyes_read_l"
+source = "reading"
+method = "region"
+within = "face"
+box    = [250, 225, 395, 395]
+
+[[part]]
+role   = "eyes_read_r"
+source = "reading"
+method = "region"
+within = "face"
+box    = [505, 225, 648, 395]
+
+# Expression mouths.
+[[part]]
+role   = "mouth_grin"
+source = "happy3"
+method = "region"
+within = "face"
+box    = [340, 405, 565, 510]
+extra  = [[340, 470, 565, 570]]
+ram    = true
+
+[[part]]
+role   = "mouth_frown"
+source = "sad"
+method = "region"
+within = "face"
+box    = [340, 405, 565, 510]
+
+[[part]]
+role   = "mouth_wavy"
+source = "sick"
+method = "region"
+within = "face"
+box    = [340, 405, 565, 510]
+
+[[part]]
+role   = "mouth_o"                 # the hungry open mouth
+source = "hungry"
+method = "region"
+within = "face"
+box    = [340, 405, 565, 510]
+extra  = [[340, 470, 565, 570]]
+
+[[part]]
+role   = "mouth_tongue"
+source = "thirsty"
+method = "region"
+within = "face"
+box    = [340, 405, 565, 510]
+extra  = [[340, 470, 565, 570]]
+
+[[part]]
+role   = "mouth_flat"
+source = "bored"
+method = "region"
+within = "face"
+box    = [340, 405, 565, 510]
+
+# ---------------------------------------------------------------------------
+# Overlays.
+[[part]]
+role   = "sweat"
+source = "thirsty"
+method = "overlay"
+box    = [620, 200, 720, 330]
+min_blob = 2
+
+[[part]]
+role   = "sick_face"               # the sweat drop (the green tint is the recolor)
+source = "sick"
+method = "overlay"
+box    = [600, 190, 720, 320]
+min_blob = 2
+
+[[part]]
+role   = "dirt_face"
+source = "dirty"
+method = "overlay"
+box    = [130, 30, 780, 490]
+min_blob = 2
+
+[[part]]
+role   = "dirt_body"
+source = "dirty"
+method = "overlay"
+box    = [140, 490, 874, 1010]
+exclude = [[40, 470, 240, 640]]
+attach = "body"
+min_blob = 2
+
+[[part]]
+role   = "fly"
+source = "dirty"
+method = "overlay"
+box    = [40, 470, 240, 640]
+min_blob = 1
+
+[[part]]
+role   = "book"
+source = "reading"
+method = "overlay"
+box    = [150, 490, 720, 900]
+attach = "body"
+
+# The resting tail (right) and the tail_left tail (shown by the tail tic).
+[[part]]
+role   = "tail"
+method = "appendage"
+box    = [620, 640, 874, 960]
+attach = "body"
+join_fill = "parent"
+join_px = 2
+
+[[part]]
+role   = "tail_alt"
+source = "tail_left"
+method = "appendage"
+box    = [0, 640, 260, 960]
+attach = "body"
+
+# Kick bodies (the 1254x1254 kick poses, registered).
+[[part]]
+role   = "body_kick1"
+source = "kick1"
+method = "variant_body"
+
+[[part]]
+role   = "body_kick2"
+source = "kick2"
+method = "variant_body"
+
+# ---------------------------------------------------------------------------
+[[prop]]
+role   = "food"
+size   = 40
+
+[[prop]]
+role   = "ball"
+size   = 80
+
+[[prop]]
+role   = "dream1"
+size   = 64
+
+[[prop]]
+role   = "dream2"
+size   = 64
+
+[[prop]]
+role   = "dream3"
+size   = 64

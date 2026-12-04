@@ -1,0 +1,363 @@
+# Cut config for the duck ("waddles"). Read by tools/cut_parts.py:
+#
+#   bun run cutparts duck
+#
+# Boxes / seeds / lines are SOURCE px on img/duck/happy.png (872x1164); other
+# poses are registered to it first. See tools/parts/panda.toml and
+# docs/development-guide.md "Cut parts" for every key.
+#
+# Anatomy (openspec parts-all-animals D1): one blob, no neck, so a `line` split
+# just under the beak. The beak is the mouth: the closed beak stays painted in
+# the head, and every beak shape (mouth_*) is a `region` cut of that pose's
+# beak area, which covers the closed one completely. The eyes are solid black
+# ovals on the yellow face; the whole eye is the "pupil" and travels ~2 px over
+# the face. The head tuft perks up as a tic-only crest from ears_up.
+
+species     = "duck"
+reference   = "happy"
+# The sprite framing bun prep used (union bbox of the aligned poses, 1116 rows
+# fitted to 154 px), so the rig duck is the size its sprite was.
+target_h    = 154
+source_h    = 1116
+arena_bytes = 72000
+# Where the rig's feet stand in the 150x160 sprite box: the rig recomposite
+# matched against data/duck/happy.png (best silhouette overlap).
+box_feet    = [78, 156]
+
+palette_sources = ["happy", "blink", "excited"]
+palette_extra = ["sick", "dirty", "reading", "kick2", "thirsty", "sleepy", "hungry"]
+
+# The sleepy head is drawn ~48 px lower (slumped under the cap), so the
+# head-window search mis-aligns it; align its beak on happy's instead.
+[register]
+sleepy = [3, -48]
+
+# ---------------------------------------------------------------------------
+[base]
+split = "line"
+# Just under the beak, following the chin's curve (source px).
+line = [[150, 598], [440, 612], [730, 598]]
+# The body continues 6 px up behind the head: the head can rise 2 (breath) + 3
+# (excited hop) px without a gap at the seam.
+overlap_px = 6
+
+# The eyes are painted out of the head (yellow), so the eye slots draw them.
+[[base.paint]]
+mask   = "pupil_l"
+dilate = 3
+clip   = "face"
+colour = [255, 219, 46]
+[[base.paint]]
+mask   = "pupil_r"
+dilate = 3
+clip   = "face"
+colour = [255, 219, 46]
+
+# ---------------------------------------------------------------------------
+# Helper masks: where each eye may travel (the look range is measured in these).
+[masks.eyezone_l]
+source = "happy"
+box    = [272, 330, 382, 470]
+select = "A > 128"
+
+[masks.eyezone_r]
+source = "happy"
+box    = [534, 330, 650, 470]
+select = "A > 128"
+
+# ---------------------------------------------------------------------------
+# Base parts.
+[[part]]
+role   = "body"
+method = "base"
+ram    = true
+
+[[part]]
+role   = "head"
+method = "base"
+ram    = true
+
+[[part]]
+role   = "pupil_l"                 # the black eye + its highlight
+source = "happy"
+method = "feature"
+within = "eyezone_l"
+select = "(L < 70) | (L > 200)"
+seed   = "L < 70"
+fill_holes = true
+ram    = true
+
+[[part]]
+role   = "pupil_r"
+source = "happy"
+method = "feature"
+within = "eyezone_r"
+select = "(L < 70) | (L > 200)"
+seed   = "L < 70"
+fill_holes = true
+ram    = true
+
+[[part]]
+role   = "closed_l"                # the closed-eye arc
+source = "blink"
+method = "feature"
+box    = [262, 330, 400, 470]
+select = "L < 70"
+ram    = true
+
+[[part]]
+role   = "closed_r"
+source = "blink"
+method = "feature"
+box    = [520, 330, 660, 470]
+select = "L < 70"
+ram    = true
+
+# Beak shapes: the source inside the beak box, clear of the eye zones (the eye
+# slots draw there). Each covers the head's closed beak completely.
+[[part]]
+role   = "mouth_smile"             # the closed beak (same pixels as the head)
+source = "happy"
+method = "region"
+within = "face"
+box    = [262, 395, 665, 700]
+exclude = [[262, 225, 395, 470], [525, 225, 665, 470]]
+ram    = true
+
+[[part]]
+role   = "mouth_open"              # the excited open beak
+source = "excited"
+method = "region"
+within = "face"
+box    = [262, 395, 665, 700]
+exclude = [[262, 225, 395, 470], [525, 225, 665, 470]]
+extra  = [[300, 590, 630, 720]]   # the open beak below the chin line
+ram    = true
+
+# ---------------------------------------------------------------------------
+# Expression eyes: each eye's box (brow included), drawn-in.
+[[part]]
+role   = "eyes_star_l"
+source = "excited"
+method = "region"
+within = "face"
+box    = [262, 225, 395, 470]
+ram    = true
+
+[[part]]
+role   = "eyes_star_r"
+source = "excited"
+method = "region"
+within = "face"
+box    = [525, 225, 665, 470]
+ram    = true
+
+[[part]]
+role   = "eyes_sad_l"
+source = "sad"
+method = "region"
+within = "face"
+box    = [262, 225, 395, 470]
+
+[[part]]
+role   = "eyes_sad_r"
+source = "sad"
+method = "region"
+within = "face"
+box    = [525, 225, 665, 470]
+
+[[part]]
+role   = "eyes_hungry_l"
+source = "hungry"
+method = "region"
+within = "face"
+box    = [262, 225, 395, 470]
+
+[[part]]
+role   = "eyes_hungry_r"
+source = "hungry"
+method = "region"
+within = "face"
+box    = [525, 225, 665, 470]
+
+[[part]]
+role   = "eyes_tired_l"
+source = "thirsty"
+method = "region"
+within = "face"
+box    = [262, 225, 395, 470]
+
+[[part]]
+role   = "eyes_tired_r"
+source = "thirsty"
+method = "region"
+within = "face"
+box    = [525, 225, 665, 470]
+exclude = [[600, 225, 720, 380]]   # the sweat drop is its own part
+
+[[part]]
+role   = "eyes_bored_l"
+source = "bored"
+method = "region"
+within = "face"
+box    = [262, 225, 395, 470]
+
+[[part]]
+role   = "eyes_bored_r"
+source = "bored"
+method = "region"
+within = "face"
+box    = [525, 225, 665, 470]
+
+[[part]]
+role   = "eyes_read_l"
+source = "reading"
+method = "region"
+within = "face"
+box    = [262, 225, 395, 470]
+
+[[part]]
+role   = "eyes_read_r"
+source = "reading"
+method = "region"
+within = "face"
+box    = [525, 225, 665, 470]
+
+# Expression beaks.
+[[part]]
+role   = "mouth_grin"
+source = "happy3"
+method = "region"
+within = "face"
+box    = [262, 395, 665, 700]
+exclude = [[262, 225, 395, 470], [525, 225, 665, 470]]
+extra  = [[300, 590, 630, 720]]   # the open beak below the chin line
+ram    = true
+
+[[part]]
+role   = "mouth_frown"
+source = "sad"
+method = "region"
+within = "face"
+box    = [262, 395, 665, 700]
+exclude = [[262, 225, 395, 470], [525, 225, 665, 470]]
+
+[[part]]
+role   = "mouth_wavy"
+source = "sick"
+method = "region"
+within = "face"
+box    = [262, 395, 665, 700]
+exclude = [[262, 225, 395, 470], [525, 225, 665, 470]]
+
+[[part]]
+role   = "mouth_o"
+source = "hungry"
+method = "region"
+within = "face"
+box    = [262, 395, 665, 700]
+exclude = [[262, 225, 395, 470], [525, 225, 665, 470]]
+extra  = [[300, 590, 630, 720]]   # the open beak below the chin line
+
+[[part]]
+role   = "mouth_tongue"
+source = "thirsty"
+method = "region"
+within = "face"
+box    = [262, 395, 665, 700]
+exclude = [[262, 225, 395, 470], [525, 225, 665, 470]]
+extra  = [[300, 590, 630, 720]]   # the open beak below the chin line
+
+[[part]]
+role   = "mouth_flat"
+source = "bored"
+method = "region"
+within = "face"
+box    = [262, 395, 665, 700]
+exclude = [[262, 225, 395, 470], [525, 225, 665, 470]]
+
+# ---------------------------------------------------------------------------
+# Overlays.
+[[part]]
+role   = "sweat"
+source = "thirsty"
+method = "overlay"
+box    = [600, 225, 720, 380]
+min_blob = 2
+
+[[part]]
+role   = "sick_face"               # the green face patch + its sweat drop
+source = "sick"
+method = "overlay"
+box    = [140, 120, 760, 720]
+
+[[part]]
+role   = "dirt_face"
+source = "dirty"
+method = "overlay"
+box    = [190, 30, 760, 600]
+min_blob = 2
+
+[[part]]
+role   = "dirt_body"
+source = "dirty"
+method = "overlay"
+box    = [100, 612, 800, 1150]
+attach = "body"
+min_blob = 2
+
+[[part]]
+role   = "fly"
+source = "dirty"
+method = "overlay"
+box    = [0, 170, 190, 370]
+min_blob = 1
+
+[[part]]
+role   = "book"                    # the book and the wings holding it
+source = "reading"
+method = "overlay"
+box    = [150, 560, 740, 960]
+attach = "body"
+
+[[part]]
+role   = "sleep_gear"              # nightcap + sleep mask: everything above the beak
+source = "sleepy"
+method = "overlay"
+box    = [0, 0, 872, 465]
+solid  = [[0, 0, 872, 465]]
+
+[[part]]
+role   = "tail"                    # the tail_left tail, shown by the tail tic
+source = "tail_left"
+method = "overlay"
+box    = [40, 760, 260, 960]
+attach = "body"
+
+# The head tuft perks up on the ear tic: what ears_up adds above the tuft.
+[[part]]
+role   = "crest"
+source = "ears_up"
+method = "appendage"
+box    = [300, 0, 600, 150]
+
+# Kick bodies (the 1254x1254 kick poses, registered).
+[[part]]
+role   = "body_kick1"
+source = "kick1"
+method = "variant_body"
+
+[[part]]
+role   = "body_kick2"
+source = "kick2"
+method = "variant_body"
+
+# ---------------------------------------------------------------------------
+# Props. The duck has no beach_ball art (its kick has no ball sprite today).
+[[prop]]
+role   = "food"
+size   = 40
+
+[[prop]]
+role   = "dream1"
+size   = 64

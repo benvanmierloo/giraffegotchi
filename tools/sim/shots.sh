@@ -1,15 +1,23 @@
 #!/bin/sh
-# Headless look-check screenshots -> tools/sim/shots/ (gitignored).
-#   bun run sim:shots
+# Headless look-check screenshots (gitignored).
+#   bun run sim:shots                 the panda      -> tools/sim/shots/
+#   bun run sim:shots <species>       one species    -> tools/sim/shots/<species>/
+#   bun run sim:shots all             every cut species (panda in shots/, others in shots/<sp>/)
 # Builds the simulator if needed. One PNG per emotion (emotion_<name>.png) plus
-# the rig checks (gaze, blink, mouth, baby, tween, away, picker round-trip).
+# the rig checks (gaze, blink, mouth, baby, tween, away, picker round-trip,
+# animations, idle tics).
 set -e
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-OUT="$ROOT/tools/sim/shots"
+S="$ROOT/tools/sim/build/pet_sim"
+SP="${1:-panda}"
+if [ "$SP" = "all" ]; then
+  for sp in $(sh "$ROOT/tools/sim/run.sh" --list-species); do sh "$0" "$sp"; done
+  exit 0
+fi
+if [ "$SP" = "panda" ]; then OUT="$ROOT/tools/sim/shots"; else OUT="$ROOT/tools/sim/shots/$SP"; fi
 mkdir -p "$OUT"
 sh "$ROOT/tools/sim/run.sh" --list-emotions > "$OUT/.emotions"   # builds once
-S="$ROOT/tools/sim/build/pet_sim"
-q() { "$S" "$@" > /dev/null; }
+q() { "$S" --species "$SP" "$@" > /dev/null; }
 
 for e in $(cat "$OUT/.emotions"); do
   q --shot "$OUT/emotion_$e.png" --emotion "$e" --frames 40
@@ -51,4 +59,4 @@ q --shot "$OUT/idle_grin.png"     --frames 30 --idle happy3
 q --shot "$OUT/idle_hop.png"      --frames 30 --idle ears_up
 q --shot "$OUT/idle_tail.png"     --frames 30 --idle tail_left
 q --shot "$OUT/idle_unknown.png"  --frames 30 --idle no_such_pose             # ignored: the rest look
-echo "wrote $(ls "$OUT"/*.png | wc -l | tr -d ' ') shots to tools/sim/shots/"
+echo "wrote $(ls "$OUT"/*.png | wc -l | tr -d ' ') $SP shots to ${OUT#$ROOT/}/"

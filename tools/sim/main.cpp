@@ -6,16 +6,18 @@
 //   e / E  next / previous emotion        a  away (hide / show the pet)
 //   p      picker round-trip (scribble the arena, re-copy the parts)
 //   g      baby <-> grown-up (0.6 s tween) n  night sky on / off
-//   f      eat      k  kick      d  daydream   (stubs until pet-parts-rig group 5)
+//   f      eat      k  kick      d  daydream   i  next idle look / tic
+//   s      next species (every species with a generated src/art/<sp>_parts.c)
 //   q / Esc  quit
 //
 // Headless (no window): render N frames on a fake 33 ms clock, write a PNG.
-//   bun run sim -- --shot out.png [--emotion NAME] [--pointer X,Y] [--press]
+//   bun run sim -- --shot out.png [--species NAME] [--emotion NAME] [--pointer X,Y] [--press]
 //                 [--baby] [--away] [--night] [--blink 0|1|2] [--mouth 0|1]
 //                 [--frames N] [--toggle-at F] [--scale S] [--aa 0|1]
 //                 [--in-ram 0|1] [--picker-at F] [--swap-at F] [--bench]
 //                 [--play eat|kick|dream] [--idle POSE]   (frame f is at (f+1)*33 ms)
-//   bun run sim -- --list-emotions
+//   bun run sim -- --list-emotions | --list-species
+//   --species NAME also works interactively (default: panda).
 // Exit status: 0 ok, 1 attach / PNG write failed, 2 bad arguments.
 #include <lvgl.h>
 #include <SDL2/SDL.h>
@@ -119,6 +121,7 @@ static bool handleKey(SDL_Keycode k, uint32_t now) {
     case 'g': app::setBaby(!app::baby(), now, false); break;
     case 'n': app::setNight(!app::night()); break;
     case 'p': app::pickerRoundTrip(); break;
+    case 's': app::nextSpecies(); break;
     case 'f': app::playEat(now); break;
     case 'k': app::playKick(now); break;
     case 'd': app::playDaydream(now); break;
@@ -165,6 +168,18 @@ int main(int argc, char** argv) {
         return 2;
       }
     }
+    else if (!strcmp(a, "--species")) {
+      if (!(v = next()) || !app::selectSpecies(v)) {
+        fprintf(stderr, "pet_sim: unknown species '%s'; one of:", v ? v : "");
+        for (int s = 0; s < app::speciesCount(); s++) fprintf(stderr, " %s", app::speciesName(s));
+        fprintf(stderr, "\n");
+        return 2;
+      }
+    }
+    else if (!strcmp(a, "--list-species")) {
+      for (int s = 0; s < app::speciesCount(); s++) printf("%s\n", app::speciesName(s));
+      return 0;
+    }
     else if (!strcmp(a, "--list-emotions")) {
       for (int e = 0; e < app::emotionCount(); e++) printf("%s\n", app::emotionName(e));
       return 0;
@@ -202,7 +217,7 @@ int main(int argc, char** argv) {
   } else {
     disp = lv_sdl_window_create(W, H);
     lv_sdl_window_set_zoom(disp, (float)zoom);
-    lv_sdl_window_set_title(disp, "giraffegotchi sim  (mouse = finger, e/E emotion, a away, g baby, f/k/d eat/kick/dream, i idle, q quit)");
+    lv_sdl_window_set_title(disp, "giraffegotchi sim  (mouse = finger, e/E emotion, s species, a away, g baby, f/k/d eat/kick/dream, i idle, q quit)");
     mouse = lv_sdl_mouse_create();
     SDL_AddEventWatch(keyWatch, nullptr);
   }
@@ -246,7 +261,8 @@ int main(int argc, char** argv) {
       fprintf(stderr, "pet_sim: could not write %s: %s\n", shot, strerror(errno));
       return 1;
     }
-    printf("wrote %s (%d frames, emotion %s%s%s)\n", shot, frames, app::emotionName(app::emotion()),
+    printf("wrote %s (%s, %d frames, emotion %s%s%s)\n", shot, app::species(), frames,
+           app::emotionName(app::emotion()),
            app::baby() ? ", baby" : "", app::away() ? ", away" : "");
     return 0;
   }

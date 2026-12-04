@@ -1,0 +1,372 @@
+# Cut config for the flamingo ("frances"). Read by tools/cut_parts.py:
+#
+#   bun run cutparts flamingo
+#
+# Boxes / seeds / lines are SOURCE px on img/flamingo/happy.png (570x1242);
+# other poses are registered to it first. See tools/parts/panda.toml and
+# docs/development-guide.md "Cut parts" for every key.
+#
+# Anatomy (openspec parts-all-animals D1): a round head with a big beak on a
+# long S-neck, so a `neck` split at the narrowest neck row under the beak (the
+# S-neck stays in the body and continues up behind the head). The beak is the
+# mouth: a region per pose. The head tuft perks up on the ear tic (`crest`);
+# the tail_left tail feather is shown by the tail tic. The whole black eye
+# travels; the head lean (leanPx 3) carries most of the gaze.
+
+species     = "flamingo"
+reference   = "happy"
+# The sprite framing bun prep used (union bbox 1194 rows fitted to 154 px).
+target_h    = 154
+source_h    = 1194
+arena_bytes = 72000
+# Where the rig's feet stand in the 150x160 sprite box (measured against
+# data/flamingo/happy.png).
+box_feet    = [75, 157]
+leanPx      = 3
+
+palette_sources = ["happy", "blink", "excited"]
+palette_extra = ["sick", "dirty", "reading", "kick2", "thirsty", "sleepy", "hungry"]
+
+# The reading pose twice: `reading` (the body, for the book) stands where
+# happy stands; `reading_face` (the eyes) is the same file aligned on its face.
+[sources]
+reading_face = "reading"
+
+# Poses whose face is drawn elsewhere in the head (source px, aligning the
+# beak on the happy beak): the reading face looks down at the book, and the
+# sleepy head slumps under its cap (aligned so the mask sits on the eyes and
+# the cap isn't clipped at the canvas top). `reading` itself is pinned to the
+# legs: the head-window search drifts on the lowered face.
+[register]
+reading      = [0, 0]
+reading_face = [27, -68]
+sleepy       = [21, -36]
+
+# ---------------------------------------------------------------------------
+[base]
+split = "neck"
+neck_box = [150, 430, 400, 540]
+# The head can rise 2 (breath) + 3 (excited hop) px: the neck band covers 6.
+overlap_px = 6
+
+[[base.paint]]
+mask   = "pupil_l"
+dilate = 2
+clip   = "face"
+colour = [254, 152, 166]           # the head pink
+[[base.paint]]
+mask   = "pupil_r"
+dilate = 2
+clip   = "face"
+colour = [254, 152, 166]
+
+# ---------------------------------------------------------------------------
+# Where each eye may travel: beside the beak, not into it.
+[masks.eyezone_l]
+source = "happy"
+box    = [186, 172, 250, 246]
+select = "A > 128"
+
+[masks.eyezone_r]
+source = "happy"
+box    = [340, 172, 406, 246]
+select = "A > 128"
+
+# ---------------------------------------------------------------------------
+[[part]]
+role   = "body"
+method = "base"
+ram    = true
+
+[[part]]
+role   = "head"
+method = "base"
+ram    = true
+
+[[part]]
+role   = "pupil_l"                 # the black eye + its white highlight
+source = "happy"
+method = "feature"
+within = "eyezone_l"
+select = "(L < 80) | (L > 225)"
+seed   = "L < 80"
+fill_holes = true
+ram    = true
+
+[[part]]
+role   = "pupil_r"
+source = "happy"
+method = "feature"
+within = "eyezone_r"
+select = "(L < 80) | (L > 225)"
+seed   = "L < 80"
+fill_holes = true
+ram    = true
+
+[[part]]
+role   = "closed_l"
+source = "blink"
+method = "feature"
+box    = [180, 165, 246, 250]
+select = "L < 70"
+ram    = true
+
+[[part]]
+role   = "closed_r"
+source = "blink"
+method = "feature"
+box    = [346, 165, 412, 250]
+select = "L < 70"
+ram    = true
+
+# The beak is the mouth: each covers the head's closed beak completely; open
+# beaks add what differs below it.
+[[part]]
+role   = "mouth_smile"
+source = "happy"
+method = "region"
+within = "face"
+box    = [225, 210, 385, 430]
+exclude = [[150, 150, 250, 246], [340, 150, 420, 246]]   # the eye zones
+ram    = true
+
+[[part]]
+role   = "mouth_open"                 # the open beak ends above the seam: no extra
+source = "excited"
+method = "region"
+within = "face"
+box    = [225, 210, 385, 430]
+exclude = [[150, 150, 250, 246], [340, 150, 420, 246]]   # the eye zones
+ram    = true
+
+# ---------------------------------------------------------------------------
+# Expression eyes (brows included), each up to the beak.
+[[part]]
+role   = "eyes_star_l"
+source = "excited"
+method = "region"
+within = "face"
+box    = [180, 150, 250, 248]
+ram    = true
+
+[[part]]
+role   = "eyes_star_r"
+source = "excited"
+method = "region"
+within = "face"
+box    = [342, 150, 412, 248]
+ram    = true
+
+[[part]]
+role   = "eyes_sad_l"
+source = "sad"
+method = "region"
+within = "face"
+box    = [180, 150, 250, 248]
+
+[[part]]
+role   = "eyes_sad_r"
+source = "sad"
+method = "region"
+within = "face"
+box    = [342, 150, 412, 248]
+
+[[part]]
+role   = "eyes_hungry_l"              # the hungry face looks down: lower, wider boxes
+source = "hungry"
+method = "region"
+within = "face"
+box    = [180, 150, 262, 300]
+
+[[part]]
+role   = "eyes_hungry_r"
+source = "hungry"
+method = "region"
+within = "face"
+box    = [318, 150, 412, 300]
+
+[[part]]
+role   = "eyes_tired_l"
+source = "thirsty"
+method = "region"
+within = "face"
+box    = [180, 150, 250, 248]
+
+[[part]]
+role   = "eyes_tired_r"
+source = "thirsty"
+method = "region"
+within = "face"
+box    = [342, 150, 412, 248]
+exclude = [[360, 100, 460, 200]]   # the sweat drop is its own part
+
+[[part]]
+role   = "eyes_bored_l"
+source = "bored"
+method = "region"
+within = "face"
+box    = [180, 150, 250, 248]
+
+[[part]]
+role   = "eyes_bored_r"
+source = "bored"
+method = "region"
+within = "face"
+box    = [342, 150, 412, 248]
+
+[[part]]
+role   = "eyes_read_l"                # just the eye ([register] moved the face up)
+source = "reading_face"
+method = "feature"
+within = "eyezone_l"
+select = "(L < 80) | (L > 225)"
+seed   = "L < 80"
+fill_holes = true
+
+[[part]]
+role   = "eyes_read_r"
+source = "reading_face"
+method = "feature"
+within = "eyezone_r"
+select = "(L < 80) | (L > 225)"
+seed   = "L < 80"
+fill_holes = true
+
+# Expression beaks.
+[[part]]
+role   = "mouth_grin"
+source = "happy3"
+method = "region"
+within = "face"
+box    = [225, 210, 385, 430]
+exclude = [[150, 150, 250, 246], [340, 150, 420, 246]]   # the eye zones
+extra  = [[225, 400, 385, 500]]
+ram    = true
+
+[[part]]
+role   = "mouth_frown"
+source = "sad"
+method = "region"
+within = "face"
+box    = [225, 210, 385, 430]
+exclude = [[150, 150, 250, 246], [340, 150, 420, 246]]   # the eye zones
+
+[[part]]
+role   = "mouth_wavy"
+source = "sick"
+method = "region"
+within = "face"
+box    = [225, 210, 385, 430]
+exclude = [[150, 150, 250, 246], [340, 150, 420, 246]]   # the eye zones
+
+[[part]]
+role   = "mouth_o"
+source = "hungry"
+method = "region"
+within = "face"
+box    = [225, 210, 385, 430]
+exclude = [[150, 150, 250, 246], [340, 150, 420, 246]]   # the eye zones
+extra  = [[225, 400, 385, 500]]
+
+[[part]]
+role   = "mouth_tongue"
+source = "thirsty"
+method = "region"
+within = "face"
+box    = [225, 210, 385, 430]
+exclude = [[150, 150, 250, 246], [340, 150, 420, 246]]   # the eye zones
+extra  = [[225, 400, 385, 500]]
+
+[[part]]
+role   = "mouth_flat"
+source = "bored"
+method = "region"
+within = "face"
+box    = [225, 210, 385, 430]
+exclude = [[150, 150, 250, 246], [340, 150, 420, 246]]   # the eye zones
+
+# ---------------------------------------------------------------------------
+# Overlays.
+[[part]]
+role   = "sweat"
+source = "thirsty"
+method = "overlay"
+box    = [360, 100, 460, 200]
+min_blob = 2
+
+[[part]]
+role   = "sick_face"               # green cheeks + belly and the sweat drop
+source = "sick"
+method = "overlay"
+box    = [100, 30, 480, 1000]
+
+[[part]]
+role   = "dirt_face"
+source = "dirty"
+method = "overlay"
+box    = [130, 50, 460, 430]
+min_blob = 2
+
+[[part]]
+role   = "dirt_body"
+source = "dirty"
+method = "overlay"
+box    = [130, 430, 570, 1000]
+attach = "body"
+min_blob = 2
+
+[[part]]
+role   = "fly"
+source = "dirty"
+method = "overlay"
+box    = [0, 280, 130, 470]
+min_blob = 1
+
+[[part]]
+role   = "book"
+source = "reading"
+method = "overlay"
+box    = [80, 480, 520, 900]
+attach = "body"
+
+[[part]]
+role   = "sleep_gear"              # nightcap + sleep mask down to the beak, and the pompom
+source = "sleepy"
+method = "overlay"
+box    = [0, 0, 570, 400]
+solid  = [[0, 0, 570, 256]]
+exclude = [[120, 256, 440, 440]]   # below the mask only the pompom (right)
+
+[[part]]
+role   = "tail"                    # the tail_left tail feather, shown by the tail tic
+source = "tail_left"
+method = "overlay"
+box    = [0, 760, 170, 920]
+attach = "body"
+
+# The head tuft perks up on the ear tic: what ears_up adds above the head.
+[[part]]
+role   = "crest"
+source = "ears_up"
+method = "appendage"
+box    = [200, 0, 400, 100]
+
+# Kick bodies (the 1254x1254 one-leg kick poses, registered).
+[[part]]
+role   = "body_kick1"
+source = "kick1"
+method = "variant_body"
+
+[[part]]
+role   = "body_kick2"
+source = "kick2"
+method = "variant_body"
+
+# ---------------------------------------------------------------------------
+[[prop]]
+role   = "food"
+size   = 40
+
+[[prop]]
+role   = "ball"
+size   = 80

@@ -51,4 +51,12 @@ add_executable(pet_sim
   ${RIG_SOURCES}
   ${PART_SETS})
 target_include_directories(pet_sim PRIVATE ${SRC})
+# SIM_HAVE_<SPECIES> per generated part set, so app.cpp lists only cut species
+# (--species NAME).
+foreach(ps ${PART_SETS})
+  get_filename_component(stem ${ps} NAME_WE)
+  string(REGEX REPLACE "_parts$" "" sp ${stem})
+  string(TOUPPER ${sp} SP)
+  target_compile_definitions(pet_sim PRIVATE SIM_HAVE_${SP})
+endforeach()
 target_link_libraries(pet_sim PRIVATE lvgl SDL2::SDL2 ZLIB::ZLIB)

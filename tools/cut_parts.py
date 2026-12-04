@@ -288,7 +288,14 @@ class Cutter:
         path = self.src_dir / f"{self.aliases.get(name, name)}.png"
         if not path.exists():
             raise CutError(f"missing source pose {path.relative_to(ROOT)}")
-        return np.array(Image.open(path).convert("RGBA")).astype(np.int32)
+        im = np.array(Image.open(path).convert("RGBA")).astype(np.int32)
+        # canvas_pad = [right, bottom]: transparent px added to every pose, so
+        # a registered kick body that reaches past the reference canvas isn't
+        # clipped. Right/bottom only: every config coordinate stays valid.
+        pr, pb = self.cfg.get("canvas_pad", [0, 0])
+        if pr or pb:
+            im = np.pad(im, ((0, int(pb)), (0, int(pr)), (0, 0)))
+        return im
 
     def _raw_img(self, name):
         if name not in self._raw:
@@ -333,6 +340,19 @@ class Cutter:
         if name == self.ref_name:
             self.reg_info[name] = (1.0, 0, 0, 1.0)
             return raw
+        fixed = self.cfg.get("register", {}).get(name)
+        if fixed is not None:
+            # [register] pose = [dx, dy] or [scale, dx, dy]: a pose whose head
+            # is DRAWN elsewhere (a slumped sleepy head under a cap) aligns on
+            # what the config says instead of the head-window search.
+            scale, dx, dy = (1.0, *fixed) if len(fixed) == 2 else fixed
+            scale, dx, dy = float(scale), int(dx), int(dy)
+            if scale != 1.0:
+                h, w = raw.shape[:2]
+                raw = np.array(Image.fromarray(raw.astype(np.uint8)).resize(
+                    (round(w * scale), round(h * scale)), Image.NEAREST)).astype(np.int32)
+            self.reg_info[name] = (scale, dx, dy, None)
+            return place(raw, self.shape, dx, dy)
         if raw.shape == self.ref.shape:
             tpl, n = self._templates()
             dx, dy, c = best_shift(tpl, channels(raw), limit=REG_MAX_SHIFT)
@@ -1202,7 +1222,7 @@ def cut_species(species_arg, cfg_path, dry_run=False, register=None):
             for n in register:
                 cut.src(n)
                 s, dx, dy, sc = cut.reg_info[n]
-                print(f"  register {n:12s} scale {s:.3f} shift ({dx:+d},{dy:+d})  score {100 * sc:.1f}%")
+                print(f"  register {n:12s} scale {s:.3f} shift ({dx:+d},{dy:+d})  " + (f"score {100 * sc:.1f}%" if sc is not None else "(fixed by [register])"))
             return 0
         for role, spec in cut.parts_cfg.items():
             if role not in roles:
@@ -1220,7 +1240,7 @@ def cut_species(species_arg, cfg_path, dry_run=False, register=None):
 
     for n in sorted(cut.reg_info):
         s, dx, dy, sc = cut.reg_info[n]
-        print(f"  register {n:12s} scale {s:.3f} shift ({dx:+d},{dy:+d})  score {100 * sc:.1f}%")
+        print(f"  register {n:12s} scale {s:.3f} shift ({dx:+d},{dy:+d})  " + (f"score {100 * sc:.1f}%" if sc is not None else "(fixed by [register])"))
     if getattr(cut, "neck_cut_y", None) is not None:
         print(f"  neck split at source row {cut.neck_cut_y}")
 

@@ -7,18 +7,63 @@
 #include <lvgl.h>
 
 #include "pet.h"                 // Emotion (pure header, no hardware)
+// CMakeLists.txt defines SIM_HAVE_<SPECIES> for every src/art/<species>_parts.c
+// it found, so a species shows up here as soon as it has been cut.
+#ifdef SIM_HAVE_PANDA
 #include "art/panda_parts.h"
+#endif
+#ifdef SIM_HAVE_DUCK
+#include "art/duck_parts.h"
+#endif
+#ifdef SIM_HAVE_GROUNDHOG
+#include "art/groundhog_parts.h"
+#endif
+#ifdef SIM_HAVE_CHEETAH
+#include "art/cheetah_parts.h"
+#endif
+#ifdef SIM_HAVE_GIRAFFE
+#include "art/giraffe_parts.h"
+#endif
+#ifdef SIM_HAVE_FLAMINGO
+#include "art/flamingo_parts.h"
+#endif
 
 namespace {
 
 const int32_t SCR_W = 320, SCR_H = 240;
 
-// The panda's scene, from src/species/panda.cpp: geom {150, 160, 85, 34,
-// horizon 165} and the grove's DAY / NIGHT sky + ground colours. The feet
-// stand where the firmware puts them (anim/pet_view.cpp): the part set's
-// boxFeet inside the geom box, or its bottom-centre.
-const int32_t GEOM_X = 85, GEOM_Y = 34, GEOM_W = 150, GEOM_H = 160, HORIZON_Y = 165;
-const uint16_t SKY_DAY = 0x861C, GROUND_DAY = 0x4469, SKY_NIGHT = 0x0845, GROUND_NIGHT = 0x0903;
+// Each species' scene, from src/species/<species>.cpp: geom {w, h, x, y,
+// horizon} and its biome's DAY / NIGHT sky + ground colours. The feet stand
+// where the firmware puts them (anim/pet_view.cpp): the part set's boxFeet
+// inside the geom box, or its bottom-centre.
+struct SimSpecies {
+  const char* name;
+  const PartSet* parts;
+  int32_t w, h, x, y, horizon;
+  uint16_t skyDay, groundDay, skyNight, groundNight;
+};
+const SimSpecies SPECIES[] = {
+#ifdef SIM_HAVE_PANDA
+  {"panda", &PANDA_PARTSET, 150, 160, 85, 34, 165, 0x861C, 0x4469, 0x0845, 0x0903},       // grove
+#endif
+#ifdef SIM_HAVE_DUCK
+  {"duck", &DUCK_PARTSET, 150, 160, 85, 34, 165, 0x8D74, 0x5348, 0x08A3, 0x0881},         // marsh
+#endif
+#ifdef SIM_HAVE_GROUNDHOG
+  {"groundhog", &GROUNDHOG_PARTSET, 150, 150, 85, 44, 165, 0x6DBC, 0x4E4C, 0x0865, 0x0A22},  // meadow
+#endif
+#ifdef SIM_HAVE_CHEETAH
+  {"cheetah", &CHEETAH_PARTSET, 150, 160, 85, 34, 165, 0x7DBB, 0xCD2A, 0x0885, 0x20E2},   // plains
+#endif
+#ifdef SIM_HAVE_GIRAFFE
+  {"giraffe", &GIRAFFE_PARTSET, 150, 160, 85, 34, 165, 0x6DBC, 0xCD4B, 0x0865, 0x2104},   // savanna
+#endif
+#ifdef SIM_HAVE_FLAMINGO
+  {"flamingo", &FLAMINGO_PARTSET, 150, 160, 85, 34, 165, 0x5DFB, 0x4657, 0x08C6, 0x0946}, // lagoon
+#endif
+};
+const int SPECIES_COUNT = sizeof(SPECIES) / sizeof(SPECIES[0]);
+const SimSpecies* s_sp = &SPECIES[0];   // the panda (the firmware's default) unless --species
 
 // The board's pose buffer (150 x 160 x RGB565A8) doubles as the parts arena.
 const size_t ARENA_BYTES = 150 * 160 * 3;
@@ -62,8 +107,8 @@ lv_obj_t* rect(lv_obj_t* parent, int32_t x, int32_t y, int32_t w, int32_t h) {
 }
 
 void paintScene() {
-  lv_obj_set_style_bg_color(s_sky, c565(s_night ? SKY_NIGHT : SKY_DAY), 0);
-  lv_obj_set_style_bg_color(s_ground, c565(s_night ? GROUND_NIGHT : GROUND_DAY), 0);
+  lv_obj_set_style_bg_color(s_sky, c565(s_night ? s_sp->skyNight : s_sp->skyDay), 0);
+  lv_obj_set_style_bg_color(s_ground, c565(s_night ? s_sp->groundNight : s_sp->groundDay), 0);
 }
 
 }  // namespace
@@ -73,27 +118,36 @@ namespace app {
 PetRig& rig() { return s_rig; }
 uint32_t arenaBytes() { return s_rig.arenaBytes(); }
 
+int speciesCount() { return SPECIES_COUNT; }
+const char* speciesName(int i) { return SPECIES[i].name; }
+bool selectSpecies(const char* name) {
+  for (int i = 0; i < SPECIES_COUNT; i++)
+    if (!strcasecmp(name, SPECIES[i].name)) { s_sp = &SPECIES[i]; return true; }
+  return false;
+}
+const char* species() { return s_sp->name; }
+
 bool begin(bool parts_in_ram) {
   lv_obj_t* scr = lv_screen_active();
   lv_obj_set_scrollable(scr, false);
-  s_sky = rect(scr, 0, 0, SCR_W, HORIZON_Y);
-  s_ground = rect(scr, 0, HORIZON_Y, SCR_W, SCR_H - HORIZON_Y);
+  s_sky = rect(scr, 0, 0, SCR_W, s_sp->horizon);
+  s_ground = rect(scr, 0, s_sp->horizon, SCR_W, SCR_H - s_sp->horizon);
   paintScene();
 
   s_rig.create(scr);
   s_prop = rect(scr, 0, 0, 12, 12);   // created after the rig: in front of the pet
   lv_obj_set_style_radius(s_prop, 6, 0);
   lv_obj_set_hidden(s_prop, true);
-  const PartSet& ps = PANDA_PARTSET;
-  s_rig.setFeet(GEOM_X + (ps.boxFeetX >= 0 ? ps.boxFeetX : GEOM_W / 2),
-                GEOM_Y + (ps.boxFeetY >= 0 ? ps.boxFeetY : GEOM_H));
-  if (!s_rig.attach(&PANDA_PARTSET, parts_in_ram ? s_arena : nullptr, ARENA_BYTES)) {
+  const PartSet& ps = *s_sp->parts;
+  s_rig.setFeet(s_sp->x + (ps.boxFeetX >= 0 ? ps.boxFeetX : s_sp->w / 2),
+                s_sp->y + (ps.boxFeetY >= 0 ? ps.boxFeetY : s_sp->h));
+  if (!s_rig.attach(&ps, parts_in_ram ? s_arena : nullptr, ARENA_BYTES)) {
     fprintf(stderr, "[sim] rig attach failed\n");
     return false;
   }
   printf("[sim] %s: %u B of parts, RAM tier %u B, %u B copied into the %u B arena\n",
-         PANDA_PARTSET.species, (unsigned)PANDA_PARTSET.totalBytes,
-         (unsigned)PANDA_PARTSET.ramBytes, (unsigned)s_rig.arenaBytes(), (unsigned)ARENA_BYTES);
+         ps.species, (unsigned)ps.totalBytes,
+         (unsigned)ps.ramBytes, (unsigned)s_rig.arenaBytes(), (unsigned)ARENA_BYTES);
   return true;
 }
 
@@ -191,6 +245,23 @@ void pickerRoundTrip() {
   s_rig.attach(s_rig.partSet(), s_rig.arenaBytes() ? s_arena : nullptr, ARENA_BYTES);
   printf("[sim] picker round-trip: arena scribbled + parts re-copied (%u B)\n",
          (unsigned)s_rig.arenaBytes());
+}
+
+void nextSpecies() {
+  const bool inRam = s_rig.arenaBytes() != 0 || !s_rig.partSet();
+  s_rig.detach();
+  s_sp = &SPECIES[((s_sp - SPECIES) + 1) % SPECIES_COUNT];
+  lv_obj_set_height(s_sky, s_sp->horizon);
+  lv_obj_set_pos(s_ground, 0, s_sp->horizon);
+  lv_obj_set_height(s_ground, SCR_H - s_sp->horizon);
+  paintScene();
+  const PartSet& ps = *s_sp->parts;
+  s_rig.setFeet(s_sp->x + (ps.boxFeetX >= 0 ? ps.boxFeetX : s_sp->w / 2),
+                s_sp->y + (ps.boxFeetY >= 0 ? ps.boxFeetY : s_sp->h));
+  s_rig.attach(&ps, inRam ? s_arena : nullptr, ARENA_BYTES);
+  s_rig.setExpression(expressionFor(EMOTIONS[s_emotion].e, s_rig.roles()));
+  printf("[sim] species %s (%u B of parts, %u B in the arena)\n", s_sp->name,
+         (unsigned)ps.totalBytes, (unsigned)s_rig.arenaBytes());
 }
 
 void swapRoundTrip() {
