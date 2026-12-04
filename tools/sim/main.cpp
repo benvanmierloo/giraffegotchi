@@ -18,6 +18,7 @@
 //                 [--in-ram 0|1] [--picker-at F] [--swap-at F] [--bench]
 //                 [--play eat|kick|dream] [--idle POSE]
 //                 [--needs H,T,F,C] [--name N] [--age A] [--badge B]      (top bar, candy-redesign)
+//                 [--date M-D] [--birthday M-D] [--child NAME] [--lang nl|en]   (seasons / special days / birthday)
 //                 [--burst heart|star|spark] [--say [TEXT]] [--banner TEXT [--banner TEXT ...]]   (fx, at frame 0)   (frame f is at (f+1)*33 ms)
 //   bun run sim -- --list-emotions | --list-species
 //   --species NAME also works interactively (default: panda).
@@ -175,7 +176,9 @@ int main(int argc, char** argv) {
   const char* idle = nullptr;
   const char *hudName = nullptr, *hudAge = nullptr, *hudBadge = nullptr, *sayText = nullptr, *banners[5];
   int nBanners = 0, burstKind = -1, nh[4] = {-1, 0, 0, 0};
-  bool say = false;
+  bool say = false, langEn = false;
+  int dateM = 0, dateD = 0, bdayM = 0, bdayD = 0;
+  const char* childName = nullptr;
   RigInput ovr;
   for (int i = 1; i < argc; i++) {
     const char* a = argv[i];
@@ -238,6 +241,10 @@ int main(int argc, char** argv) {
     }
     else if (!strcmp(a, "--say")) { say = true; if (i + 1 < argc && strncmp(argv[i + 1], "--", 2)) sayText = argv[++i]; }
     else if (!strcmp(a, "--banner")) { if (nBanners >= 5 || !(banners[nBanners] = next())) return usage(a); nBanners++; }
+    else if (!strcmp(a, "--date")) { if (!(v = next()) || sscanf(v, "%d-%d", &dateM, &dateD) != 2) return usage(a); }
+    else if (!strcmp(a, "--birthday")) { if (!(v = next()) || sscanf(v, "%d-%d", &bdayM, &bdayD) != 2) return usage(a); }
+    else if (!strcmp(a, "--child")) { if (!(childName = next())) return usage(a); }
+    else if (!strcmp(a, "--lang")) { if (!(v = next())) return usage(a); langEn = !strcmp(v, "en"); }
     else if (!strcmp(a, "--idle")) { if (!(idle = next())) return usage(a); }
     else return usage(a);
   }
@@ -279,6 +286,9 @@ int main(int argc, char** argv) {
   app::setHudText(hudName, hudAge, hudBadge);
   if (burstKind >= 0) app::fxBurst(burstKind, 4);
   if (say) app::fxSay(sayText);
+  app::setLanguageEn(langEn);
+  if (bdayM) app::setBirthday(bdayM, bdayD, childName);
+  if (dateM) app::setDate(dateM, dateD);   // after the birthday: decorFor reads it
   for (int b = 0; b < nBanners; b++) app::fxBanner(banners[b]);
 
   if (shot) {

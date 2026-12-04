@@ -12,6 +12,8 @@
 #include "ui/icons.h"
 #include "ui/hud.h"
 #include "ui/fx.h"
+#include "ui/decor.h"
+#include "core/text.h"
 // CMakeLists.txt defines SIM_HAVE_<SPECIES> for every src/art/<species>_parts.c
 // it found, so a species shows up here as soon as it has been cut.
 #ifdef SIM_HAVE_PANDA
@@ -154,6 +156,8 @@ bool begin(bool parts_in_ram) {
   paintScene();
 
   theme::init();
+  decor::build(scr);                       // after the sky + ground, before the pet (as ui::buildScene)
+  decor::setHorizon(s_sp->horizon);
   s_rig.create(scr);
   s_prop = rect(scr, 0, 0, 12, 12);   // created after the rig: in front of the pet
   lv_obj_set_style_radius(s_prop, 6, 0);
@@ -230,6 +234,7 @@ void tick(const RigInput& in0) {
   }
   lv_obj_set_hidden(s_prop, !prop);
   s_rig.update(in);
+  decor::tick(in.now_ms, true);
   fx::tick(in.now_ms);
   hud::tick(in.now_ms);
 }
@@ -247,6 +252,9 @@ void fxBurst(int kind, int n) {
   static const fx::Particle K[] = {fx::Particle::Heart, fx::Particle::Star, fx::Particle::Spark};
   fx::burst(K[((kind % 3) + 3) % 3], 160, 120, (uint8_t)n);
 }
+void setDate(int month, int day) { decor::setDate(month, day); }
+void setBirthday(int month, int day, const char* name) { decor::setBirthday(month, day, name); }
+void setLanguageEn(bool en) { setLanguage(en ? Lang::EN : Lang::NL); }
 void fxSay(const char* text) { fx::say(&icon_drop, text); }
 void fxBanner(const char* text) { fx::banner(text, fx::Burst::Hearts); }
 
@@ -302,6 +310,7 @@ void nextSpecies() {
   lv_obj_set_pos(s_ground, 0, s_sp->horizon);
   lv_obj_set_height(s_ground, SCR_H - s_sp->horizon);
   paintScene();
+  decor::setHorizon(s_sp->horizon);
   const PartSet& ps = *s_sp->parts;
   s_rig.setFeet(s_sp->x + (ps.boxFeetX >= 0 ? ps.boxFeetX : s_sp->w / 2),
                 s_sp->y + (ps.boxFeetY >= 0 ? ps.boxFeetY : s_sp->h));

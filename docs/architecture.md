@@ -290,10 +290,25 @@ layers: particles use plain image opacity, the bubble and banner use translate/p
 - The bubble's head anchor is injected: `main.cpp` installs `headForFx` (the rig's
   `petHeadAnchor`, else the descriptor's `sleepX0/sleepY0` with halfW 0); the simulator installs
   the rig's own.
+- **`src/ui/decor.{h,cpp}`** (seasons, special days, birthday; the date logic is the pure
+  `core/season.{h,cpp}`: `season::decorFor(month, day, bdayMonth, bdayDay)` -> ambient, special, greet).
+  `decor::build(sceneRoot)` runs inside `ui::buildScene` right after the trees (behind clouds, poop,
+  grass and the pet) and makes one full-screen custom-draw layer (snow drifts, bunting, Christmas
+  lights; only the lights strip is invalidated, every 600 ms) plus the cake and pumpkin `lv_image`s.
+  `decor::setDate(month, day)` applies the decor + `fx::setAmbient(on, kind, motion)` (snow, petals and
+  leaves fall, February hearts rise: at most 6 live ambient particles, free slots only, a burst evicts
+  them) and arms that day's greeting. `decor::tick(now, canGreet)` fires it once per date (RAM only: a
+  restart re-greets) as `fx::banner` + burst: `BdayNamed`/`Bday` (hearts + two stars) or `NewYear`
+  (stars). `main.cpp` calls `setDate` only when the clock is synced (so an offline boot shows no
+  seasons) and again when the date changes. The birthday and the child's name come from
+  `decor::birthdayInfo` = `settings::birthday()` / `settings::childName()` on the board (which falls
+  back to `CARE_BIRTHDAY_*`); `decor::setBirthday` overrides it (simulator, tests).
 - **`actionbar::setIcon(id, icon)` / `actionbar::setLatched(id, on)`** and the `ACTIONS[]` list
   are described above.
 - Care rewards live in `main.cpp` `rewardFor(Reward)` (FEED/DRINK hearts at the mouth, PLAY stars
   over the head, CLEAN twinkles per swept poop); the DEBUG_KEYS care keys call it too. Debug keys
-  (build with `-DDEBUG_KEYS`): `q` burst, `y` bubble, `n` four banners at once ('b' stays tuck-in).
+  (build with `-DDEBUG_KEYS`): `q` burst, `y` bubble, `n` four banners at once ('b' stays tuck-in),
+  `J` cycles a date override (10 Jan, 5 Feb, 10 Apr, 4 Jul, 30 Oct, 24 Dec, 1 Jan, her birthday, off;
+  the spec's `D` was already "force day"; needs a synced clock).
 - Sim: `--needs H,T,F,C`, `--name/--age/--badge`, `--burst heart|star|spark`, `--say [TEXT]`,
-  `--banner TEXT` (repeat to queue); interactively `b y c h`. Shots run on a 33 ms/frame fake clock.
+  `--banner TEXT` (repeat to queue), `--date M-D` (the date; shoots winter, February, spring, autumn, Halloween, Christmas, 1 Jan), `--birthday M-D --child NAME` (set before the date), `--lang nl|en`; interactively `b y c h`. Shots run on a 33 ms/frame fake clock.

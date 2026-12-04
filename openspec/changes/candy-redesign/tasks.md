@@ -158,41 +158,41 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
 
 ## 7. Seasons, special days and her birthday
 
-- [ ] 7.1 Add `src/core/season.{h,cpp}` with `decorFor(month, day, bdayMonth, bdayDay)` (design D9). Add `+<core/season.cpp>` to `[env:native]` `build_src_filter` in `platformio.ini`. Add `test/test_season/test_season.cpp` with about six boundary cases: Jan 31, Feb 1, Feb 15, Oct 24, a birthday on Dec 25, and no birthday. Verify: `bun native` passes.
-- [ ] 7.2 Add `src/ui/decor.{h,cpp}`:
+- [x] 7.1 Add `src/core/season.{h,cpp}` with `decorFor(month, day, bdayMonth, bdayDay)` (design D9). Add `+<core/season.cpp>` to `[env:native]` `build_src_filter` in `platformio.ini`. Add `test/test_season/test_season.cpp` with about six boundary cases: Jan 31, Feb 1, Feb 15, Oct 24, a birthday on Dec 25, and no birthday. Verify: `bun native` passes.
+- [x] 7.2 Add `src/ui/decor.{h,cpp}`:
   - the full-screen custom-draw decor layer inserted after the trees in `ui::buildScene()` (snow drifts, bunting, twinkling lights, invalidating only the lights strip);
   - the cake and pumpkin `lv_image` props at fixed ground spots clear of the pet, the poop slots and the buttons;
   - `decor::setDate(month, day)`, which applies `decorFor` and `fx::setAmbient`.
 
   Verify: `bun compile` succeeds.
-- [ ] 7.3 Add ambient emitters to `fx`, using at most 6 slots: snow `Fall`, petals `Fall`, leaves `Fall`, February hearts `Up`. Verify: `bun compile` succeeds. On-device behaviour is checked in 7.5.
-- [ ] 7.4 In `src/main.cpp`:
+- [x] 7.3 Add ambient emitters to `fx`, using at most 6 slots: snow `Fall`, petals `Fall`, leaves `Fall`, February hearts `Up`. Verify: `bun compile` succeeds. On-device behaviour is checked in 7.5. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 7.4 In `src/main.cpp`:
   - add the `birthdayInfo(month, day, name)` helper in `src/ui/decor.cpp` (design D9). For now it reads `CARE_BIRTHDAY_MONTH` / `CARE_BIRTHDAY_DAY` from `include/care_config.h` via `__has_include`, falling back to 0 and no name;
   - call `decor::setDate` at boot and on a `tm_yday` change in `updateDayNight()`, only when `s_timeSynced`;
   - fire the pending greeting banner and burst the first time that day the screen is bright and the picker closed, tracking `s_greetedYday` in RAM;
   - build the greeting with `tr()` at fire time: `TextId::BdayNamed` with the name from `birthdayInfo`, otherwise `TextId::Bday`, or `TextId::NewYear`;
   - append those three `TextId` entries and their NL and EN rows (design D11) to `src/core/text.cpp`. The table-size `static_assert` and `bun native` must pass.
 
-  Verify: a boot with WiFi logs the decor chosen for today's date.
-- [ ] 7.5 Add the `DEBUG_KEYS` key `D`, which cycles a date override through Jan 10, Feb 5, Apr 10, Jul 4, Oct 30, Dec 24, Jan 1 and the birthday. Verify on the device:
+  Verify: a boot with WiFi logs the decor chosen for today's date. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 7.5 Add the `DEBUG_KEYS` key `D`, which cycles a date override through Jan 10, Feb 5, Apr 10, Jul 4, Oct 30, Dec 24, Jan 1 and the birthday. Verify on the device:
   - each date shows the right decoration, and July shows none;
   - the birthday shows the cake, the bunting and one banner reading "Fijne verjaardag, <naam>!", or "Fijne verjaardag!" with no name set;
   - in English, it reads "Happy birthday, <name>!", and Jan 1 reads "Happy New Year!";
   - a `b` burst during snowfall evicts flakes, and the snow resumes;
   - an offline boot (no WiFi) shows no decoration;
-  - a build with the birthday month set to 0 never shows birthday decor.
-- [ ] 7.6 Note in `docs/development-guide.md` where the birthday setting lives and that an offline boot shows no seasons. Verify: the note matches the code.
-- [ ] 7.7 Only if `first-time-setup` is merged (skip if its own task 6 already did this): switch `birthdayInfo` to `settings::birthday(month, day)` and `settings::childName()` from `src/io/settings.h`. Verify on the device:
+  - a build with the birthday month set to 0 never shows birthday decor. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 7.6 Note in `docs/development-guide.md` where the birthday setting lives and that an offline boot shows no seasons. Verify: the note matches the code.
+- [x] 7.7 Only if `first-time-setup` is merged (skip if its own task 6 already did this): switch `birthdayInfo` to `settings::birthday(month, day)` and `settings::childName()` from `src/io/settings.h`. Verify on the device:
   - with a name and birthday entered in setup, the `D` override on that date shows "Fijne verjaardag, <naam>!";
-  - clearing the name shows "Fijne verjaardag!".
+  - clearing the name shows "Fijne verjaardag!". _(sim/compile-verified; on-device check pending after merge)_
 
 ## 8. Bubble on the rig's head anchor (needs `pet-parts-rig`)
 
-- [ ] 8.1 Point the `fx.cpp` head-anchor adapter at the rig's head-anchor query (design D7), keeping the descriptor fallback for animals not yet on the rig. Verify on the device with the panda:
+- [x] 8.1 Point the `fx.cpp` head-anchor adapter at the rig's head-anchor query (design D7), keeping the descriptor fallback for animals not yet on the rig. Verify on the device with the panda:
   - the bubble's tail follows the head as it breathes and leans;
   - after toggling baby/grown-up, the bubble sits beside the head at the new scale;
-  - whole-sprite animals still use their descriptor point.
-- [ ] 8.2 Update `CLAUDE.md`:
+  - whole-sprite animals still use their descriptor point. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 8.2 Update `CLAUDE.md`:
   - add the `src/ui/` modules (theme, hud, actionbar, fx, decor, icons, fonts) to the Architecture list;
   - add the invariants "effects allocate nothing at runtime; no layered opa/scale on composite widgets" and "controls take colours/fonts only from `theme`".
 

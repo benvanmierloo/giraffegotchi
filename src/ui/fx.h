@@ -38,6 +38,13 @@ void setHeadAnchor(HeadAnchorFn fn);
 // in px. A burst takes free slots first, then evicts ambient ones; extras are dropped.
 void burst(Particle kind, int x, int y, uint8_t n, uint8_t spread = 30, Motion m = Motion::Auto);
 
+// The season's ambient drift (candy-redesign D9): while on, `kind` particles are
+// added every ~0.7 s, at most 6 live at once, only into free slots (a burst evicts
+// them; they come back afterwards). Flake/Petal/Leaf fall by default; pass
+// Motion::Up for hearts drifting up. setAmbient(false) stops and removes them.
+// Survives clear() (a species swap): it is the date's decoration, not the pet's.
+void setAmbient(bool on, Particle kind = Particle::Flake, Motion m = Motion::Auto);
+
 // A speech bubble beside the pet's head for 2.5 s: a 16 px picture and an optional
 // short text (clipped to 18 characters). A new say() replaces the current one.
 void say(const lv_image_dsc_t* icon, const char* text = nullptr);

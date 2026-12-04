@@ -21,6 +21,8 @@ enum class TextId : uint16_t {
   SetupLater, SetupLaterAsk, SetupYes, SetupCancel, SetupBack, SetupSaved,
   // grown-ups' settings confirm + the BOOT button (D13)
   GrownupsAsk, GrownupsOpen, BootHintSettings, BootHintErase, EraseTitle, EraseInfo, EraseHold,
+  // seasons / special days (candy-redesign D11): BdayNamed takes the child's name (%s)
+  BdayNamed, Bday, NewYear,
   Count
 };
 

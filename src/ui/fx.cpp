@@ -84,7 +84,35 @@ int16_t sinAmp(uint32_t t, uint32_t period, int amp) {   // sway: amp * sin(2 pi
   return (int16_t)(((int32_t)lv_trigo_sin((int16_t)((t % period) * 360 / period)) * amp) / 32768);
 }
 
+// Ambient emitter (seasons, D9): while on, a new drifting particle is added every
+// AMB_EVERY_MS up to AMB_MAX live ones. It only ever uses FREE slots, and a burst
+// evicts ambient ones, so the cap of 8 holds and care bursts always show.
+constexpr int AMB_MAX = 6;
+constexpr uint32_t AMB_EVERY_MS = 700;
+bool s_ambOn = false;
+Particle s_ambKind = Particle::Flake;
+Motion s_ambMotion = Motion::Fall;
+uint32_t s_ambNext = 0;
+
+void spawnAmbient() {
+  int live = 0;
+  for (int i = 0; i < POOL; i++) if (s_slot[i].used && s_slot[i].ambient) live++;
+  if (live >= AMB_MAX) return;
+  Slot* s = take(true);
+  if (!s) return;
+  s->used = true; s->ambient = true;
+  s->kind = s_ambKind; s->motion = s_ambMotion;
+  s->x0 = (int16_t)rndRange(8, SCR_W - 8);
+  s->dx = (int16_t)rndRange(-14, 14);
+  if (s_ambMotion == Motion::Up) { s->y0 = (int16_t)rndRange(150, 190); s->dy = (int16_t)-rndRange(100, 140); s->life = (uint16_t)rndRange(3200, 4200); }
+  else                           { s->y0 = BAR_BOTTOM; s->dy = (int16_t)rndRange(130, 165); s->life = (uint16_t)rndRange(4200, 5400); }
+  s->t0 = s_now;
+  s->delay = 0;
+  if (s->src != iconFor(s_ambKind)) { s->src = iconFor(s_ambKind); lv_image_set_src(s->img, s->src); }
+}
+
 void tickParticles() {
+  if (s_ambOn && (int32_t)(s_now - s_ambNext) >= 0) { s_ambNext = s_now + AMB_EVERY_MS; spawnAmbient(); }
   for (int i = 0; i < POOL; i++) {
     Slot& s = s_slot[i];
     if (!s.used) continue;
@@ -318,6 +346,15 @@ void buildBanner(lv_obj_t* screen) {
   lv_obj_add_flag(s_pill, LV_OBJ_FLAG_HIDDEN);
 }
 
+void setAmbient(bool on, Particle kind, Motion m) {
+  if (on == s_ambOn && kind == s_ambKind && (m == s_ambMotion || m == Motion::Auto)) return;
+  if (s_built) for (int i = 0; i < POOL; i++) if (s_slot[i].used && s_slot[i].ambient) release(s_slot[i]);   // a new season starts clean
+  s_ambOn = on;
+  s_ambKind = kind;
+  s_ambMotion = m == Motion::Auto ? autoMotion(kind) : m;
+  s_ambNext = s_now;
+}
+
 void seed(uint32_t s) { s_rng = s ? s : 0x2545F491u; }
 void setHeadAnchor(HeadAnchorFn fn) { s_anchor = fn; }
 
@@ -407,6 +444,7 @@ void pause(bool on, uint32_t now) {
   for (int i = 0; i < POOL; i++) if (s_slot[i].used) s_slot[i].t0 += d;
   s_sayT0 += d;
   s_bT0 += d;
+  s_ambNext += d;
   s_now = now;
 }
 

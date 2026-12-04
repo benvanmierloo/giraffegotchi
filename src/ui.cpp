@@ -1,5 +1,6 @@
 #include "ui.h"
 #include "ui/theme.h"
+#include "ui/decor.h"
 #include <math.h>
 
 // RGB565 colours (the TFT_eSPI names these used to have).
@@ -229,6 +230,7 @@ void buildScene(lv_obj_t* screen) {
   int cx, cy; celBox(s_celX, s_celY, cx, cy);
   s_cel   = draw::obj(s_root, cx, cy, CEL_W, CEL_H, celDraw);
   s_trees = draw::obj(s_root, 0, 0, SCR_W, SCR_H, treesDraw);
+  decor::build(s_root);   // seasons / birthday layer + props: behind the clouds, poop, grass and the pet
   for (int i = 0; i < 2; i++) { s_cloud[i] = draw::obj(s_root, -100, CLOUD_Y[i] - 3, CLOUD_W, CLOUD_H, cloudDraw); draw::show(s_cloud[i], false); }
   for (int i = 0; i < 3; i++) {
     s_bird[i] = draw::obj(s_root, -100, BIRD_Y[i] - 3, BIRD_W, BIRD_H);
@@ -250,6 +252,7 @@ lv_obj_t* sceneRoot() { return s_root; }
 void repaint() { if (s_root) lv_obj_invalidate(s_root); }
 
 void onSpeciesChanged() {
+  decor::setHorizon(horizonY());
   const Biome* bio = biome();
   for (int i = 0; i < MAX_BLADES; i++) s_bladeDx[i] = (bio && i < bio->grassN) ? (int8_t)bladeDxLive(bio->grass[i]) : 0;
   for (int i = 0; i < MAX_FF; i++) draw::show(s_ff[i], false);   // previous biome's fireflies; re-lit next tick

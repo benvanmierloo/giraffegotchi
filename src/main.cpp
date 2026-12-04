@@ -25,6 +25,7 @@
 #include "ui/icons.h"
 #include "ui/hud.h"
 #include "ui/fx.h"
+#include "ui/decor.h"
 #include <esp_random.h>
 
 // Developer seed values, injected from .env by tools/load_env.py (SEED_*; none in env:gift)
@@ -174,6 +175,8 @@ static const char* PHASE_NAME[8] = {
 static int s_dbgNight  = -1;  // DEBUG_KEYS: -1 follow the clock, 0 force day ('D'), 1 force night
 static int s_dbgSchool = -1;  // DEBUG_KEYS: -1 follow the clock, 1 force school ('S' toggles 1/0)
 static int s_dbgMin    = -1;  // DEBUG_KEYS 'M': -1 the real minute of day, else this one (10:00)
+static int s_dbgDate   = -1;  // DEBUG_KEYS 'J': -1 the real date, else an index into DBG_DATES (the last = her birthday)
+static const int DBG_DATES[][2] = {{1, 10}, {2, 5}, {4, 10}, {7, 4}, {10, 30}, {12, 24}, {1, 1}};
 #endif
 
 // Feed the wall-clock school window to the pet (D5). Without a known clock there
@@ -209,6 +212,20 @@ static void updateDayNight(bool force) {
     solarTimes(ti.tm_year + 1900, ti.tm_mon + 1, ti.tm_mday,
                settings::lat(), settings::lon(), tzOffsetMinutes(), s_riseMin, s_setMin);
     s_lastYday = ti.tm_yday;
+  }
+  // Seasons / special days / birthday (candy-redesign D9): only with a known clock,
+  // so an offline boot shows no decoration. Applied when the date changes.
+  {
+    static int s_decorKey = -1;
+    int dm = ti.tm_mon + 1, dd = ti.tm_mday;
+#ifdef DEBUG_KEYS
+    if (s_dbgDate >= 0) {
+      const int n = (int)(sizeof(DBG_DATES) / sizeof(DBG_DATES[0]));
+      if (s_dbgDate < n) { dm = DBG_DATES[s_dbgDate][0]; dd = DBG_DATES[s_dbgDate][1]; }
+      else { const char* nm; int bm, bd; if (decor::birthdayInfo(bm, bd, nm)) { dm = bm; dd = bd; } }
+    }
+#endif
+    if (dm * 100 + dd != s_decorKey) { s_decorKey = dm * 100 + dd; decor::setDate(dm, dd); }
   }
   int nowMin = ti.tm_hour * 60 + ti.tm_min;
 #ifdef DEBUG_KEYS
@@ -1085,6 +1102,11 @@ void loop() {
       else if (c == 'c' && homeNow) { const uint8_t n = pet.poopCount(); pet.clean(); startClean(now, n); rewardFor(Reward::Clean, n); }
       else if (c == 'q') fx::burst(fx::Particle::Heart, 160, 120, 4);   // 'b' is tuck-in: bursts live on 'q'
       else if (c == 'y') fx::say(&icon_drop, tr(TextId::MsgNapped));   // picture + wrapped text path
+      else if (c == 'J' && s_timeSynced) {    // candy D9: cycle a date override (10 Jan, 5 Feb, 10 Apr, 4 Jul, 30 Oct, 24 Dec, 1 Jan, her birthday)
+        s_dbgDate = s_dbgDate >= (int)(sizeof(DBG_DATES) / sizeof(DBG_DATES[0])) ? -1 : s_dbgDate + 1;
+        decor::rearm();
+        updateDayNight(false);
+      }
       else if (c == 'n') {                                            // four at once: three show, the fourth is dropped
         fx::banner("Fijne verjaardag, Annelotte!", fx::Burst::Hearts);
         fx::banner("Eerste", fx::Burst::Stars);
@@ -1309,6 +1331,7 @@ void loop() {
 #ifdef DEBUG_KEYS
   pet_view::debugStats(now);
 #endif
+  decor::tick(now, !s_dimmed);    // the day's greeting banner: first time the screen is bright (picker is closed here)
   fx::tick(now);                  // particles, bubble, banner (loop clock; no lv_anim)
   hud::tick(now);                 // the low-need hop
   lv_timer_handler();             // input (button events) + render what changed

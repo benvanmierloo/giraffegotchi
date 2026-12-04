@@ -54,6 +54,9 @@ const Entry kText[] = {
   /* EraseTitle   */ {"Erase everything?", "Alles wissen?"},
   /* EraseInfo    */ {"All pets and settings will be gone.", "Alle dieren en instellingen gaan weg."},
   /* EraseHold    */ {"Hold to erase", "Houd vast om te wissen"},
+  /* BdayNamed    */ {"Happy birthday, %s!", "Fijne verjaardag, %s!"},
+  /* Bday         */ {"Happy birthday!", "Fijne verjaardag!"},
+  /* NewYear      */ {"Happy New Year!", "Gelukkig Nieuwjaar!"},
 };
 static_assert(sizeof(kText) / sizeof(kText[0]) == (unsigned)TextId::Count,
               "kText must have exactly one row per TextId");
