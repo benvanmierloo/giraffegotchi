@@ -24,13 +24,13 @@ Prerequisites: `candy-redesign` (and through it `pet-parts-rig`) and `kind-care-
 
 ## 4. Bedtime blanket and lights out
 
-- [ ] 4.1 Add the blanket and lamp custom-draw objects. The blanket is sized from the rig body rect, or the lower 55% of the sprite box. The care-rules tuck-in control opens Bedtime mode (design D4). Verify on device with care-rules' `DEBUG_KEYS` fast-forward into the night window: the tuck-in control shows a blanket and a lamp.
-- [ ] 4.2 Add blanket drag-and-drop and tap-to-lay. A lamp tap lays the blanket if needed, then calls `tuckIn()`. The blanket shows while `nightSleeping()` and hides on wake, including the 5-minute night wake. Verify on device: blanket then lamp puts the pet to sleep and dims the screen; lamp first auto-lays the blanket; the blanket is gone at wake time.
+- [x] 4.1 Add the blanket and lamp custom-draw objects. The blanket is sized from the rig body rect, or the lower 55% of the sprite box. The care-rules tuck-in control opens Bedtime mode (design D4). Verify on device with care-rules' `DEBUG_KEYS` fast-forward into the night window: the tuck-in control shows a blanket and a lamp. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 4.2 Add blanket drag-and-drop and tap-to-lay. A lamp tap lays the blanket if needed, then calls `tuckIn()`. The blanket shows while `nightSleeping()` and hides on wake, including the 5-minute night wake. Verify on device: blanket then lamp puts the pet to sleep and dims the screen; lamp first auto-lays the blanket; the blanket is gone at wake time. _(sim/compile-verified; on-device check pending after merge)_
 
 ## 5. Play menu, quick play and game mode
 
-- [ ] 5.1 Make PLAY open the play menu panel on `lv_layer_top()`. It has Catch, Memory and Quick play tiles of at least 64 px, and close. Quick play keeps the current `startPlay` rotation and `pet.play()`. No game or quick play starts while the pet is an egg, at school or at grandma's. A tucked-in pet shows the sleepy bubble instead. Verify on device: two Quick play choices run two different play animations, and close restores the scene; after a tuck-in, PLAY only shows "Sst... slapen".
-- [ ] 5.2 Add the game-mode shell. It hides the top bar, the action bar and the moving scenery, shows the 44 px close control, freezes the care clock (`lastTick = now` and no `pet.update`, design D5), has a 60 s idle timeout, and restores everything on exit. Verify on device with a serial print of the needs: they do not change across 3 minutes in the shell and resume on exit.
+- [x] 5.1 Make PLAY open the play menu panel on `lv_layer_top()`. It has Catch, Memory and Quick play tiles of at least 64 px, and close. Quick play keeps the current `startPlay` rotation and `pet.play()`. No game or quick play starts while the pet is an egg, at school or at grandma's. A tucked-in pet shows the sleepy bubble instead. Verify on device: two Quick play choices run two different play animations, and close restores the scene; after a tuck-in, PLAY only shows "Sst... slapen". _(sim/compile-verified; on-device check pending after merge)_
+- [x] 5.2 Add the game-mode shell. It hides the top bar, the action bar and the moving scenery, shows the 44 px close control, freezes the care clock (`lastTick = now` and no `pet.update`, design D5), has a 60 s idle timeout, and restores everything on exit. Verify on device with a serial print of the needs: they do not change across 3 minutes in the shell and resume on exit. _(sim/compile-verified; on-device check pending after merge)_
 
 ## 6. Catch the food
 

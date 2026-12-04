@@ -14,7 +14,7 @@ Tap five buttons to keep your pet happy. Its mood is driven by four care meters,
 - **10 emotions** — happy, hungry, thirsty, bored, dirty, sad, sick, sleepy, excited, reading — resolved by priority from the meters, each drawn by the pet rig (eyes that follow your finger, a mouth that opens when you touch it).
 - **Poop** spawns on a timer. CLEAN starts a **sponge bath**: a sponge follows your finger, and scrubbing over the pet (about four strokes) fills a bar; when it is full the pet is squeaky clean and all poop is gone. CLEAN again, another button, or 30 s without a touch ends the bath with no effect.
 - **Rub to cuddle, tap to hop:** rubbing the pet shows hearts and fills Fun (+3 per beat); a still finger does nothing; a short tap makes it hop. A rub of 3 or more beats earns a play point (tricks come later).
-- **Rotating PLAY mini-games:** butterfly, bubbles, and per-animal signature moves (the giraffe kicks a ball / flies a kite).
+- **PLAY opens a menu** (Catch, Memory, Quick play). Quick play rotates: butterfly, bubbles, and per-animal signature moves (the giraffe kicks a ball / flies a kite).
 
 ### Multiple animals
 - **Switch on-device:** hold **BOOK** (~0.8 s) to open a full-screen picker grid, tap an animal's tile to swap.

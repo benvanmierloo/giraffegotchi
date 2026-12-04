@@ -265,8 +265,31 @@ static void moveTo(lv_obj_t* o, int x, int y) {
   if (lv_obj_get_x(o) != x || lv_obj_get_y(o) != y) lv_obj_set_pos(o, x, y);
 }
 
+static bool s_sceneryOn = true;
+
+// Game mode (play-and-games D5): the moving scenery (clouds, birds, critters, grass, trees) is hidden; the
+// sky / ground and the sun or moon stay as the backdrop. Off = skipped in animateScenery().
+void setScenery(bool on) {
+  if (on == s_sceneryOn) return;
+  s_sceneryOn = on;
+  if (s_trees) draw::show(s_trees, on);
+  if (s_grass) draw::show(s_grass, on);
+  if (!on) {
+    for (int i = 0; i < 2; i++) draw::show(s_cloud[i], false);
+    for (int i = 0; i < 3; i++) draw::show(s_bird[i], false);
+    for (int i = 0; i < MAX_FF; i++) draw::show(s_ff[i], false);
+    draw::show(s_flutter, false);
+  }
+}
+
 void animateScenery() {
   const Biome* bio = biome();
+  if (!s_sceneryOn) {                    // only the sun / moon arc keeps moving
+    int cx, cy; celBox(s_celX, s_celY, cx, cy);
+    moveTo(s_cel, cx, cy);
+    if (s_celSun != s_celDrawnSun) { s_celDrawnSun = s_celSun; lv_obj_invalidate(s_cel); }
+    return;
+  }
 
   // Grass: invalidate only the blades whose tip moved (absolute coords; the grass
   // layer covers the screen at 0,0).
