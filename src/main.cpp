@@ -167,6 +167,7 @@ static const char* PHASE_NAME[8] = {
 #ifdef DEBUG_KEYS
 static int s_dbgNight  = -1;  // DEBUG_KEYS: -1 follow the clock, 0 force day ('D'), 1 force night
 static int s_dbgSchool = -1;  // DEBUG_KEYS: -1 follow the clock, 1 force school ('S' toggles 1/0)
+static int s_dbgMin    = -1;  // DEBUG_KEYS 'M': -1 the real minute of day, else this one (10:00)
 #endif
 
 // Feed the wall-clock school window to the pet (D5). Without a known clock there
@@ -203,17 +204,21 @@ static void updateDayNight(bool force) {
                settings::lat(), settings::lon(), tzOffsetMinutes(), s_riseMin, s_setMin);
     s_lastYday = ti.tm_yday;
   }
-  const int nowMin = ti.tm_hour * 60 + ti.tm_min;
+  int nowMin = ti.tm_hour * 60 + ti.tm_min;
+#ifdef DEBUG_KEYS
+  if (s_dbgMin >= 0) nowMin = s_dbgMin;   // school/night only; the sky keeps the real time below
+#endif
 
   // The pet's night is the configured bedtime..wake (not the sky's sunset).
   feedNight(true, nowMin);
   feedSchool(true, (uint32_t)(ti.tm_year + 1900) * 10000 + (ti.tm_mon + 1) * 100 + ti.tm_mday, ti.tm_wday, nowMin);
 
+  const int skyMin = ti.tm_hour * 60 + ti.tm_min;
   int cx, cy; bool isSun;
-  celestialPos(nowMin, s_riseMin, s_setMin, cx, cy, isSun);
+  celestialPos(skyMin, s_riseMin, s_setMin, cx, cy, isSun);
   setCelestial(cx, cy, isSun);
 
-  const SkyPhase p = skyPhaseFor(nowMin, s_riseMin, s_setMin);
+  const SkyPhase p = skyPhaseFor(skyMin, s_riseMin, s_setMin);
   if (force || p != s_dayPhase) {
     Serial.printf("[daynight] now=%02d:%02d  sunrise=%02d:%02d sunset=%02d:%02d  phase=%s\n",
                   ti.tm_hour, ti.tm_min, s_riseMin / 60, s_riseMin % 60,
@@ -878,6 +883,18 @@ void setup() {
   save::setClockKnown(s_timeSynced);   // every write stamps last-seen (0 while the clock is unknown)
   save::restore(pet);   // v2 (or a one-time v1 migration); a v1 dead=1 migrates to away
   const uint32_t lastSeenAtBoot = save::lastSeen();
+  // Holiday mode (first-time-setup D14): saved in settings mode, applied once to the
+  // active pet, before the catch-up (which then skips it: at grandma's). Persist the
+  // pet first, then clear the flag, so a power cut can't lose the trip.
+  // TODO(hatch-and-grow): skip this for an egg (the option has no effect and clears).
+  if (settings::holidayPending()) {
+    CareState c = pet.state();
+    c.away = true;
+    pet.restore(c);
+    save::writeNow(pet);
+    settings::setHolidayPending(false);
+    Serial.println("[setup] holiday mode: the pet went to grandma's");
+  }
 
   // Object tree, back to front: scene, pet, foreground, controls; picker on top.
   lv_obj_t* scr = lv_screen_active();
@@ -934,6 +951,12 @@ void setup() {
   s_lastInteract = lastTick;
   Serial.printf("[care] school days=0x%02X %u-%u  night %u-%u (min)\n", s_schedule.schoolDays,
                 s_schedule.schoolStartMin, s_schedule.schoolEndMin, s_schedule.bedtimeMin, s_schedule.wakeMin);
+  {   // D11 accessors, as other features read them (the name is shown only by the candy font)
+    uint8_t bm = 0, bd = 0;
+    const bool bday = settings::birthday(bm, bd);
+    Serial.printf("[setup] child name '%s', birthday %s %u/%u, language %s\n", settings::childName(),
+                  bday ? "set" : "none", (unsigned)bd, (unsigned)bm, settings::language() == UI_LANG_EN ? "EN" : "NL");
+  }
   logHeap("setup done");
 }
 
@@ -986,6 +1009,25 @@ void loop() {
       else if (c == 'N') { s_dbgNight = 1; pet.setNight(true);  logCare("forced night"); }
       else if (c == 'K') runCatchUp((int64_t)time(nullptr) - 8 * 3600, "K (8 h)");
       else if (c == 'b') { pet.tuckIn(); if (pet.tucked()) lightsOut(); logCare("tuck-in"); }
+      else if (c == 'M') {                    // 6.1: school/night at 10:00 instead of the real minute (toggle)
+        s_dbgMin = s_dbgMin < 0 ? 10 * 60 : -1;
+        updateDayNight(false);
+        logCare(s_dbgMin < 0 ? "clock: real minute" : "clock: 10:00");
+      }
+      else if (c == 'V' && s_timeSynced) {    // 6.1: school holiday (RAM only) covering today -> ended yesterday -> none
+        static int step = 0;
+        step = (step + 1) % 3;
+        const time_t t = time(nullptr), y = t - 86400;
+        struct tm a, b; localtime_r(&t, &a); localtime_r(&y, &b);
+        const uint32_t today = (uint32_t)(a.tm_year + 1900) * 10000 + (a.tm_mon + 1) * 100 + a.tm_mday;
+        const uint32_t yday = (uint32_t)(b.tm_year + 1900) * 10000 + (b.tm_mon + 1) * 100 + b.tm_mday;
+        s_schedule.breaks[0] = step == 1 ? care::DateRange{yday, today} : step == 2 ? care::DateRange{yday, yday}
+                                                                                  : care::DateRange{0, 0};
+        updateDayNight(false);
+        Serial.printf("[holiday] break %lu..%lu (%s)\n", (unsigned long)s_schedule.breaks[0].from,
+                      (unsigned long)s_schedule.breaks[0].to, step == 1 ? "covers today" : step == 2 ? "ended yesterday" : "none");
+        logCare("holiday test");
+      }
       else if (c == 'S') {                    // toggle forced school (weekday school time)
         s_dbgSchool = s_dbgSchool == 1 ? 0 : 1;
         feedSchool(s_timeSynced, 0, 0, 0);

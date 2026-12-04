@@ -109,14 +109,14 @@ Each numbered group is one story. For each: implement it, run `bun native` if co
 
 ## 6. Holidays and settings read by other features
 
-- [ ] 6.1 Verify the school holidays end to end with the `kind-care-rules` `DEBUG_KEYS` date and school overrides: a break covering today keeps the pet home during school hours, and a break ending yesterday does not.
-- [ ] 6.2 Add holiday mode (D14):
+- [x] 6.1 Verify the school holidays end to end with the `kind-care-rules` `DEBUG_KEYS` date and school overrides: a break covering today keeps the pet home during school hours, and a break ending yesterday does not. _(serial-verified on Fri 4 Dec with new DEBUG_KEYS (`S` bypasses `inSchool`, so it can't test breaks): `M` puts school/night at 10:00 → `at=school`; `V` sets a RAM-only break 3–4 Dec (covers today) → `at=home`; `V` again, a break ending yesterday → `at=school`; `V` none → school; `M` back to the real minute)_
+- [x] 6.2 Add holiday mode (D14):
   - a settings-mode checkbox sets `holidayPending`;
   - on the next normal boot after `save::restore`, set the active pet's `away` flag through `Pet::state()/restore()` (skipped for an egg once `hatch-and-grow` has landed);
   - `save::markDirty()`, then clear the flag.
 
-  Verify on the device: the pet boots at grandma's, the house brings it home at half needs, and a second reboot leaves it home.
-- [ ] 6.3 Finish the D11 accessors: `childName()`, `birthday()` with the `CARE_BIRTHDAY_MONTH/DAY` fallback, `language()` and `schedule()`. If `candy-redesign` has landed, switch its date decor to `settings::birthday()`, and its birthday banner and greetings to include `childName()` when it is set. Verify: with the birthday set to today, the decoration shows and the banner reads "Fijne verjaardag, Zoë!"; with no name, it reads "Fijne verjaardag!".
+  Verify on the device: the pet boots at grandma's, the house brings it home at half needs, and a second reboot leaves it home. _(serial-verified: the page's checkbox shows in settings mode only and posts `holiday=1` (native case); DEBUG_KEYS `Z` in settings mode sets the flag and restarts like an unchanged-network Save (no Wi-Fi check) → next boot `holiday mode: the pet went to grandma's`, `catch-up boot: skipped (at grandma's)`, flag cleared (flags 0x07 → 0x05); `H` (the house) → `at=home`; a further reset leaves it home. The pet is saved before the flag clears. Egg skip: TODO for hatch-and-grow. Phone + house tap: morning check)_
+- [x] 6.3 Finish the D11 accessors: `childName()`, `birthday()` with the `CARE_BIRTHDAY_MONTH/DAY` fallback, `language()` and `schedule()`. If `candy-redesign` has landed, switch its date decor to `settings::birthday()`, and its birthday banner and greetings to include `childName()` when it is set. Verify: with the birthday set to today, the decoration shows and the banner reads "Fijne verjaardag, Zoë!"; with no name, it reads "Fijne verjaardag!". _(the D11 accessors exist (`childName()`, `birthday()` with the `CARE_BIRTHDAY_*` fallback, `language()`, `schedule()`); boot logs `[setup] child name '…', birthday …, language …`. `candy-redesign` has not landed, so there is no date decor or banner to switch yet: per D11 it uses the accessors from the start. The "Fijne verjaardag, Zoë!" check moves to candy-redesign)_
 
 ## 7. Factory reset, developer seed and gift build
 

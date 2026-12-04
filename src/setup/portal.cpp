@@ -97,7 +97,7 @@ void handleCfg() {
 
 // Form fields read once per request, so the pointers the parser gets stay valid.
 const char* const KEYS[] = {"lang", "name", "birth", "ssid", "pass", "tz", "tzIana", "days", "start", "end", "bed", "wake",
-                            "b0f", "b0t", "b1f", "b1t", "b2f", "b2t", "b3f", "b3t", "b4f", "b4t", "b5f", "b5t"};
+                            "b0f", "b0t", "b1f", "b1t", "b2f", "b2t", "b3f", "b3t", "b4f", "b4t", "b5f", "b5t", "holiday"};
 const int NKEYS = sizeof(KEYS) / sizeof(KEYS[0]);
 struct Args { String val[NKEYS]; bool has[NKEYS]; };
 
@@ -126,10 +126,10 @@ String errorsJson(const setup_rules::FormResult& r) {
 }
 
 void logSaved(const char* tag, const setup_rules::FormResult& r) {
-  Serial.printf("[setup] %s name=%s birth=%04u-%02u-%02u lang=%s network=%s tz=%s zone=%s schedule=%s\n", tag,
+  Serial.printf("[setup] %s name=%s birth=%04u-%02u-%02u lang=%s network=%s tz=%s zone=%s schedule=%s holiday=%d\n", tag,
                 r.v.childName, (unsigned)r.v.birthYear, (unsigned)r.v.birthMonth, (unsigned)r.v.birthDay,
                 r.v.lang ? "EN" : "NL", r.netChanged ? "changed" : "unchanged", r.v.tzPosix,
-                r.v.tzIana[0] ? r.v.tzIana : "-", r.v.bedMin == setup_rules::UNSET_MIN ? "default" : "set");
+                r.v.tzIana[0] ? r.v.tzIana : "-", r.v.bedMin == setup_rules::UNSET_MIN ? "default" : "set", (int)(r.holiday && !s_ctx.firstTime));
 }
 
 void handleSave() {
@@ -153,6 +153,8 @@ void handleSave() {
     s_srv->send(200, "application/json", "{\"errors\":{\"save\":\"nvs\"}}");
     return;
   }
+  // D14: holiday mode is offered in settings mode only; a first-time Save never sets it.
+  settings::setHolidayPending(!s_ctx.firstTime && r.holiday);
   logSaved("saved", r);
   // D6: a first-time Save, or one that changes the network or password, is checked
   // on the device; any other Save restarts into the pet at once.

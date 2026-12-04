@@ -462,6 +462,13 @@ void serialKeys() {
     else if (grownups::debugKey(c)) {}        // T virtual BOOT, C cancel the erase screen
     else if (c == 'b' && !s_firstTime) { Serial.println("[setup] DEBUG_KEYS b: back to my pet"); restartInto(Intent::None); }
     else if (c == 'i') { s_idleLimit = 60000; Serial.println("[setup] DEBUG_KEYS i: settings timeout 60 s"); }
+    // D14 without a phone: as a settings-mode Save of the unchanged values with holiday
+    // mode ticked (flag set, no Wi-Fi check, restart into the pet).
+    else if (c == 'Z' && !s_firstTime && s_phase == Phase::Portal && s_server) {
+      settings::setHolidayPending(true);
+      Serial.println("[setup] DEBUG_KEYS Z: saved with holiday mode");
+      onSaved(false);
+    }
     else if (c == 'u') { settings::setComplete(false); Serial.println("[setup] DEBUG_KEYS u: complete cleared"); Serial.flush(); esp_restart(); }
     else if (c == 'X') { settings::forget(); Serial.flush(); esp_restart(); }
     else if (c == 'q') { Serial.println("[setup] DEBUG_KEYS q: restart"); Serial.flush(); esp_restart(); }
