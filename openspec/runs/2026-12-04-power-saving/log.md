@@ -60,6 +60,11 @@ listed under "Morning checks".
 - [power-saving/6] An LVGL assert restarts with `esp_restart()` (ESP_RST_SW, no panic) — decided: `lvAssertHook` marks the RTC record (`POWER_REC_CRASH`), so inside the night it boots dark like a panic (incl. an assert during the quiet boot itself). Built and release-booted; the assert path was NOT forced on the board.
 - [power-saving/6] The tuck-in grace timer (`nightElapsed_`) and the decay/poop accumulators are not saved: a quiet restart within 60 min of an untucked bedtime restarts the grace. With the check at 03:00 that cannot happen with the default schedule; no change.
 
+## User decisions (2026-12-04, after the run)
+
+- Kept clock: when the sync fails, keep the previous clock after any restart (nightly check, settings, crash), not only the nightly check. Device-setup delta and design D8 updated.
+- `Pet::sleepNow()` on every boot inside the night (power-on included): OK.
+
 ## Morning checks (need eyes, fingers or the USB power meter)
 - [6.2] Dark room, a build with the check shifted a few minutes ahead (`-DSCHEDULE_FROM_BUILD -DCARE_BEDTIME_MIN=<past> -DTIME_CHECK_MIN=<now+4>` + short `DOZE/DIM/DARK_AFTER_*`): watch the quiet restart: no light at all, including the bootloader's ~0.3 s (GPIO21 floats there; a glow = hardware gate pull-down, design D8). Then a real tap: no "I napped" bubble, needs unchanged.
 - [6.2] Real router off during a shifted check: `[daynight] WiFi connect FAILED` then `time sync failed: keeping the clock`; the next day school and night still work (serial-verified only with `-DPOWER_TEST_NTP_FAIL`).

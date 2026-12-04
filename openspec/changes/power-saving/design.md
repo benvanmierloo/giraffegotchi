@@ -194,6 +194,8 @@ The loop starts in `Dark`, with the timer armed for the next edge.
 - ESP-IDF keeps the system time across a software reset: the RTC counter and its boot-time offset live in RTC registers.
 - If `time(nullptr)` is still plausible (> `CATCHUP_MIN_VALID_UTC` and ≥ `utcBefore`), the boot treats the clock as known (`s_timeSynced = true`) instead of the clock-unknown rules (spec: device-setup "nightly check without network").
 - Task 6 verifies on the board that time survives `esp_restart()`. If it doesn't, restore it from `utcBefore` plus the time the restart took.
+- As built (user decision, 2026-12-04): this applies after ANY software or panic restart, not only the nightly check, as long as this chip synced that clock before (the RTC record's `lastSyncUtc`) and the clock is not older than that sync or the restart. A power-up has no kept clock.
+- Any boot inside the night window calls `Pet::sleepNow()`: the pet is asleep at once, with no fresh 5-minute wake window, so a quiet or dark boot changes no need, and a power-on at night shows the sleeping pet (user decision, 2026-12-04).
 
 **Drift is logged** on every nightly sync as `[power] clock drift ±N s over H h`, so we learn whether once a night is even needed.
 
