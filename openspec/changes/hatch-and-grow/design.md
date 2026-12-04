@@ -257,7 +257,7 @@ The core table:
 | Grown | 1.0 | 1.0 | 1.0 |
 
 `pet-parts-rig` promises a proportions API and live anchors (head top, mouth, feet) in
-`src/rig/`. This change uses them as `setProfile(body, head, eye, now, tweenMs)` and the
+`src/rig/`. This change uses them as `PetRig::setProportions(RigProportions{body, head, eye}, tweenMs, nowMs)` and the
 head-top anchor; rename these to match what lands. The profile setter generalises the
 spike's
 `setBaby` by tweening from the current profile to the target. The rig also needs a
@@ -442,7 +442,7 @@ grown-up).
 
 The core counts awake daytime ms. It does not count at night, at school, at grandma's,
 or in `kind-care-rules`' clock-unknown sleep. When the awake period is reached it sets
-`pet.setNapping(true)`. Napping pauses the world clock exactly like night sleep, so
+a new `Pet::setStageNap(true)` (the existing `setNap`/`napping` is the clock-unknown nap and stays separate). Napping pauses the world clock exactly like night sleep, so
 needs and sick timers hold, and it shows as Sleepy. Any touch or care action ends the
 nap and resets the awake count.
 

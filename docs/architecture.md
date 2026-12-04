@@ -241,3 +241,18 @@ Debug (`-DDEBUG_KEYS`): a `[rig]` line every 3 s (whole-refresh ms, the pet's ow
 `[rig] head anchor` once a second (10×/s while tweening), `[rig] idle <pose>`; keys `e` (emotion
 override), `a` (away), `g` (baby), `w` (a 10 s synthetic finger sweep). Measurements:
 `openspec/changes/archive/2026-12-04-pet-parts-rig/measurements.md`.
+
+## 10. Life stages (hatch-and-grow)
+
+- **Core:** `src/core/life.{h,cpp}` is hardware-free and native-tested (`test/test_life`): stage from
+  real calendar days (baby 1-2, kid 3-4, teen 5-6, grown 7+), egg warmth, the mash-capped style
+  counters and `decideStyle`, `needRateQ8` (baby x1.5, kid x1.25), `napPolicy`, `schoolExempt`, and
+  `stageProfile` (rig proportions per stage). `main` passes plain inputs (UTC epoch, tz offset, ms).
+- **Save:** NVS key `"life"` (same namespace as `"pet"`), `LifeSaveV1 { magic 0x4C, ver 1, pad, LifeRec[8] }`
+  by registry slot (324 B), own dirty flag written by `save::tick`. Care (`"pet"`, v2) and life never read
+  or write each other. A future `"life"` version migrates its records forward; unknown data = fresh
+  records (panda `Egg` and made active, others `Unstarted`).
+- **Boot order:** `syncTime` -> `save::restore` (care) -> `save::restoreLife` -> `lifeRefreshAll`
+  (clock adopt + stage recompute for every hatched slot; a raised stage leaves a party pending) ->
+  UI -> `updateDayNight` -> `runCatchUp`. `awakeMin` (no-clock fallback) ticks once a minute.
+- Serial: `[life]` lines (`fresh`, `load v1`, per-slot dump, `stage ...`).

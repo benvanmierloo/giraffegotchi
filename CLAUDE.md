@@ -69,6 +69,7 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 - **Custom draw callbacks must cull every primitive against the clip area** — LVGL calls them once per invalidated area per 24-row chunk; the `draw::` helpers (`render/draw.h`) cull for you. (Spike: unculled 185 ms → culled 45 ms busy frame.) Keep procedural art cheap.
 - **Heap is tight (no PSRAM): no per-frame or per-animation big mallocs.** The daydream borrows the kick-ball buffer (`anim::setDreamScratch`) because a 12 KB malloc per daydream fragmented the heap until LVGL's draw-time malloc asserted. An LVGL assert logs `[lv-assert]` and restarts (`lvAssertHook`).
 - **Pose buffer is RGB565A8 (3 B/px)**, allocated FIRST at boot at max species size (`sprite::alloc`), never realloc'd. **WiFi/NTP (`syncTime`) runs BEFORE LVGL init** — the WiFi driver needs the heap; built after LVGL's objects it failed to init.
+- **One versioned NVS slot per feature.** Care is `"pet"` (v2), life is `"life"` (v1). Life versions migrate records forward, never reset them; neither blob touches the other. Registry slots are **append-only** (both blobs index by slot). A pet's **stage is monotonic**: `life::refresh` only ever raises it, so a wrong clock can't shrink her pet.
 - **Display on HSPI, touch on VSPI** (separate buses); upright only (`setRotation(1)`).
 - Species swap is **latched, applied only at the top of `loop()`** (atomic; no frame straddles two species). Pose buffer is allocated once at the max species size — never realloc on swap.
 

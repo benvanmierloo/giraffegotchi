@@ -285,6 +285,34 @@ static void runCatchUp(int64_t lastSeenUtc, const char* tag) {
   save::writeNow(pet);
 }
 
+// Life (hatch-and-grow D3/D5): recompute every hatched animal's stage from the clock
+// (UTC epoch 0 = clock unknown -> the powered-on-minutes fallback). Raising a stage
+// leaves a party pending (stage > celebrated); stages never go backwards.
+static void lifeRefreshAll(const char* tag) {
+  const int64_t nowUtc = s_timeSynced ? (int64_t)time(nullptr) : 0;
+  const int tz = s_timeSynced ? tzOffsetMinutes() : 0;
+  for (int i = 0; i < speciesCount(); i++) {
+    life::LifeRec& r = save::lifeRec(i);
+    if (r.kind != (uint8_t)life::Kind::Hatched) continue;
+    const uint8_t was = r.stage;
+    const uint32_t epoch = r.hatchEpoch;
+    life::refresh(r, nowUtc, tz);
+    if (r.stage != was || r.hatchEpoch != epoch) save::markLifeDirty();   // a stage rose, or the clock was adopted
+    if (r.stage != was)
+      Serial.printf("[life] stage %s %s: %u -> %u (day %lu, party %s)\n", tag, speciesAt(i).name, was, r.stage,
+                    (unsigned long)life::currentDay(r, nowUtc, tz), life::partyPending(r) ? "pending" : "no");
+  }
+}
+
+// Once a minute: every hatched animal's powered-on minutes (the no-clock fallback), then the stage.
+static void lifeMinuteTick() {
+  for (int i = 0; i < speciesCount(); i++) {
+    life::LifeRec& r = save::lifeRec(i);
+    if (r.kind == (uint8_t)life::Kind::Hatched) { life::tickAwake(r); save::markLifeDirty(); }
+  }
+  lifeRefreshAll("minute");
+}
+
 static void startEat(uint32_t now, int kind) {
   eat.kind = kind;
   const Emotion e = shownEmotion();     // Excited after feed/drink
@@ -893,6 +921,15 @@ void setup() {
   save::setClockKnown(s_timeSynced);   // every write stamps last-seen (0 while the clock is unknown)
   save::restore(pet);   // v2 (or a one-time v1 migration); a v1 dead=1 migrates to away
   const uint32_t lastSeenAtBoot = save::lastSeen();
+  // Life records (own NVS key "life"): load, then reconcile the clock and recompute stages
+  // BEFORE the catch-up below. TODO(hatch-and-grow 7.1): set the active stage's rate
+  // (life::needRateQ8) on the pet here, once Pet::setStageRateQ8 exists. TODO(2.3): skip
+  // the catch-up while the active record is an Egg.
+  save::restoreLife(pet);
+  lifeRefreshAll("boot");
+  Serial.printf("[life] active %s kind%u stage%u rate%u\n", activeSpecies().name,
+                save::lifeRec(activeSpeciesIndex()).kind, save::lifeRec(activeSpeciesIndex()).stage,
+                life::needRateQ8((life::Stage)save::lifeRec(activeSpeciesIndex()).stage));
   // Holiday mode (first-time-setup D14): saved in settings mode, applied once to the
   // active pet, before the catch-up (which then skips it: at grandma's). Persist the
   // pet first, then clear the flag, so a power cut can't lose the trip.
@@ -1089,6 +1126,8 @@ void loop() {
   static uint32_t nextDayNight = 0;
   if (now >= nextDayNight) { nextDayNight = now + 60000; updateDayNight(false); }
 #endif
+  static uint32_t nextLifeMin = 60000;
+  if (now >= nextLifeMin) { nextLifeMin = now + 60000; lifeMinuteTick(); }
 
   // Heap trace once a minute (soak evidence).
   static uint32_t nextHeap = 60000;
