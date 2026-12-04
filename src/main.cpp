@@ -110,8 +110,8 @@ static bool     s_timeSynced = false;
 static int      s_lastYday   = -1;
 static int      s_riseMin    = 6 * 60, s_setMin = 18 * 60;
 static SkyPhase s_dayPhase   = PHASE_DAY;
-// The ONE care schedule (school/bedtime/birthday). Compiled defaults from
-// include/care_config.h; first-time-setup overrides this value at runtime.
+// The ONE care schedule (school/bedtime/birthday/holidays). Compiled defaults from
+// include/care_config.h; setup() replaces it with settings::schedule() at boot.
 static care::Schedule s_schedule = care::defaultSchedule();
 
 // One-shot clock set: join WiFi (~10s cap), NTP-sync with the POSIX TZ, then
@@ -163,8 +163,8 @@ static int s_dbgSchool = -1;  // DEBUG_KEYS: -1 follow the clock, 1 force school
 
 // Feed the wall-clock school window to the pet (D5). Without a known clock there
 // is no school (D7). DEBUG_KEYS overrides win either way.
-static void feedSchool(bool synced, int wday, int nowMin) {
-  bool school = synced && care::inSchool(s_schedule, wday, nowMin);
+static void feedSchool(bool synced, uint32_t ymd, int wday, int nowMin) {
+  bool school = synced && care::inSchool(s_schedule, ymd, wday, nowMin);
 #ifdef DEBUG_KEYS
   if (s_dbgSchool >= 0) school = s_dbgSchool == 1;
 #endif
@@ -183,7 +183,7 @@ static void feedNight(bool synced, int nowMin) {
 // Recompute the phase from the clock; on a change restyle + repaint the scene.
 static void updateDayNight(bool force) {
   if (!s_timeSynced) {
-    feedSchool(false, 0, 0);
+    feedSchool(false, 0, 0, 0);
     feedNight(false, 0);
     if (force) { setSkyPhase(PHASE_DAY); setCelestial(288, 52, true); }
     return;
@@ -199,7 +199,7 @@ static void updateDayNight(bool force) {
 
   // The pet's night is the configured bedtime..wake (not the sky's sunset).
   feedNight(true, nowMin);
-  feedSchool(true, ti.tm_wday, nowMin);
+  feedSchool(true, (uint32_t)(ti.tm_year + 1900) * 10000 + (ti.tm_mon + 1) * 100 + ti.tm_mday, ti.tm_wday, nowMin);
 
   int cx, cy; bool isSun;
   celestialPos(nowMin, s_riseMin, s_setMin, cx, cy, isSun);
@@ -815,6 +815,7 @@ void setup() {
   // always leaves by restart.
   settings::begin();
   devSeed();
+  s_schedule = settings::schedule();   // stored school/bed/holiday values over the compiled defaults
   const setupmode::Intent intent = setupmode::takeBootIntent();
   if (!settings::complete() || intent != setupmode::Intent::None) {
     static const setupmode::Hooks hw = {displayBegin, touchBegin, touchPoint};
@@ -953,7 +954,7 @@ void loop() {
       else if (c == 'b') { pet.tuckIn(); if (pet.tucked()) lightsOut(); logCare("tuck-in"); }
       else if (c == 'S') {                    // toggle forced school (weekday school time)
         s_dbgSchool = s_dbgSchool == 1 ? 0 : 1;
-        feedSchool(s_timeSynced, 0, 0);
+        feedSchool(s_timeSynced, 0, 0, 0);
         logCare(s_dbgSchool == 1 ? "forced school" : "forced no school");
       }
       else if (c == 'f' && homeNow) { pet.meal();  startEat(now, (int)Consume::Apple); }

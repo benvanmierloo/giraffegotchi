@@ -16,6 +16,9 @@ static constexpr uint32_t CATCHUP_MSG_SHOW_MS  = 5000;      // how long that mes
 static constexpr uint32_t HEARTBEAT_SAVE_MS    = 300000;    // keep last-seen <= 5 min stale while the clock is known
 static constexpr uint32_t NO_CLOCK_NAP_MS      = 7200000;   // clock unknown: nap after 2 h untouched
 
+static constexpr int MAX_BREAKS = 6;            // school-holiday ranges (first-time-setup D10)
+struct DateRange { uint32_t from, to; };        // local dates yyyymmdd, inclusive; 0 = unused
+
 struct Schedule {
   uint8_t  schoolDays;          // weekday bitmask, Sun = bit 0
   uint16_t schoolStartMin;      // minutes after local midnight
@@ -23,12 +26,18 @@ struct Schedule {
   uint16_t bedtimeMin;          // night starts
   uint16_t wakeMin;             // night ends (exclusive); may wrap past midnight
   uint8_t  birthdayMonth, birthdayDay;
+  DateRange breaks[MAX_BREAKS];  // school holidays: no school all day (all 0 in defaultSchedule())
 };
 
 Schedule defaultSchedule();     // built from include/care_config.h
 
-// wday 0 = Sunday (struct tm convention), minuteOfDay 0..1439, local time.
-bool inSchool(const Schedule& s, int wday, int minuteOfDay);
+// ymd = local date yyyymmdd (0 = unknown: no break applies), wday 0 = Sunday
+// (struct tm convention), minuteOfDay 0..1439, local time. False inside a break.
+bool inSchool(const Schedule& s, uint32_t ymd, int wday, int minuteOfDay);
+bool inBreak(const Schedule& s, uint32_t ymd);
+
+// Days since 1970-01-01 -> yyyymmdd (proleptic Gregorian).
+uint32_t ymdFromDays(int64_t days);
 bool inNight(const Schedule& s, int minuteOfDay);   // bedtime..wake, wraps midnight
 
 // World time the pet would have lived through between lastSeenUtc and nowUtc:

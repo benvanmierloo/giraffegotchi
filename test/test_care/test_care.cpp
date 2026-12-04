@@ -9,9 +9,9 @@ static const int64_t SAT_0730_UTC = 1796455800;   // 2026-12-05 07:30 UTC
 
 void test_school_window_edges(void) {
   const care::Schedule s = care::defaultSchedule();
-  TEST_ASSERT_TRUE(care::inSchool(s, 5, 15 * 60 + 29));    // Fri 15:29 in
-  TEST_ASSERT_FALSE(care::inSchool(s, 5, 15 * 60 + 30));   // Fri 15:30 out (end exclusive)
-  TEST_ASSERT_FALSE(care::inSchool(s, 6, 10 * 60));        // Sat 10:00 out
+  TEST_ASSERT_TRUE(care::inSchool(s, 20261204, 5, 15 * 60 + 29));    // Fri 15:29 in
+  TEST_ASSERT_FALSE(care::inSchool(s, 20261204, 5, 15 * 60 + 30));   // Fri 15:30 out (end exclusive)
+  TEST_ASSERT_FALSE(care::inSchool(s, 20261205, 6, 10 * 60));        // Sat 10:00 out
   TEST_ASSERT_TRUE(care::inNight(s, 23 * 60));             // night wraps midnight
   TEST_ASSERT_FALSE(care::inNight(s, 12 * 60));
 }

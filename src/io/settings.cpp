@@ -101,6 +101,6 @@ const char* posixTz() { return s_present ? s_blob.v.tzPosix : ""; }
 float lat() { return s_blob.v.lat100 / 100.0f; }
 float lon() { return s_blob.v.lon100 / 100.0f; }
 
-care::Schedule schedule() { return care::defaultSchedule(); }   // group 2 applies the stored values
+care::Schedule schedule() { return setup_rules::schedule(s_blob.v); }   // emptyValues() -> the defaults
 
 }  // namespace settings

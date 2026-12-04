@@ -12,11 +12,33 @@ Schedule defaultSchedule() {
   s.wakeMin        = CARE_WAKE_MIN;
   s.birthdayMonth  = CARE_BIRTHDAY_MONTH;
   s.birthdayDay    = CARE_BIRTHDAY_DAY;
+  for (int i = 0; i < MAX_BREAKS; i++) s.breaks[i] = {0, 0};
   return s;
 }
 
-bool inSchool(const Schedule& s, int wday, int minuteOfDay) {
+bool inBreak(const Schedule& s, uint32_t ymd) {
+  if (ymd == 0) return false;
+  for (int i = 0; i < MAX_BREAKS; i++)
+    if (s.breaks[i].from && ymd >= s.breaks[i].from && ymd <= s.breaks[i].to) return true;
+  return false;
+}
+
+uint32_t ymdFromDays(int64_t z) {   // H. Hinnant's civil_from_days
+  z += 719468;
+  const int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+  const unsigned doe = (unsigned)(z - era * 146097);
+  const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  const unsigned mp = (5 * doy + 2) / 153;
+  const unsigned d = doy - (153 * mp + 2) / 5 + 1;
+  const unsigned m = mp < 10 ? mp + 3 : mp - 9;
+  const int64_t y = (int64_t)yoe + era * 400 + (m <= 2);
+  return (uint32_t)(y * 10000 + m * 100 + d);
+}
+
+bool inSchool(const Schedule& s, uint32_t ymd, int wday, int minuteOfDay) {
   if (wday < 0 || wday > 6) return false;
+  if (inBreak(s, ymd)) return false;
   if (!(s.schoolDays & (1u << wday))) return false;
   return minuteOfDay >= s.schoolStartMin && minuteOfDay < s.schoolEndMin;
 }
@@ -34,6 +56,8 @@ uint32_t catchUpWorldMs(const Schedule& s, int64_t lastSeenUtc, int64_t nowUtc, 
   const int64_t maxEnd = lastSeenUtc + (int64_t)CATCHUP_MAX_DAYS * 86400;
   const int64_t end    = nowUtc < maxEnd ? nowUtc : maxEnd;
   uint64_t worldMs = 0;
+  int64_t  ymdDay = INT64_MIN;
+  uint32_t ymd = 0;
   // Walk the gap one minute at a time in local time (<= 20 160 steps).
   for (int64_t t = lastSeenUtc; t < end; t += 60) {
     const int64_t chunkS = (end - t) < 60 ? (end - t) : 60;
@@ -43,8 +67,9 @@ uint32_t catchUpWorldMs(const Schedule& s, int64_t lastSeenUtc, int64_t nowUtc, 
     const int minute = (int)(secOfDay / 60);
     const int wday   = (int)(((days + 4) % 7 + 7) % 7);       // 1970-01-01 was a Thursday
     if (inNight(s, minute)) continue;                         // asleep: the world is paused
+    if (days != ymdDay) { ymdDay = days; ymd = ymdFromDays(days); }   // a gap across a holiday counts right
     const uint64_t ms = (uint64_t)chunkS * 1000;
-    worldMs += inSchool(s, wday, minute) ? ms / SCHOOL_SLOWDOWN : ms;
+    worldMs += inSchool(s, ymd, wday, minute) ? ms / SCHOOL_SLOWDOWN : ms;
     if (worldMs >= CATCHUP_CAP_MS) return CATCHUP_CAP_MS;
   }
   return (uint32_t)worldMs;

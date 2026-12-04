@@ -36,13 +36,13 @@ Each numbered group is one story. For each: implement it, run `bun native` if co
 
 ## 2. Setup rules in core, and the runtime schedule
 
-- [ ] 2.1 Add hardware-free `src/core/setup_rules.{h,cpp}` (D9):
+- [x] 2.1 Add hardware-free `src/core/setup_rules.{h,cpp}` (D9):
   - `SetupValues`;
   - `validName` (UTF-8; A–Z, a–z, U+00C0–U+00FF except × and ÷, space, hyphen, apostrophe; 1–12 code points);
   - `validDate`, `schedule(values)` with per-field fallback to `care::defaultSchedule()` plus the holiday ranges, and `greetingName`.
 
   Add `+<core/setup_rules.cpp>` to `[env:native]` `build_src_filter` in `platformio.ini`. Verify `bun native` builds.
-- [ ] 2.2 Add `test/test_setup/test_setup.cpp` with 5 cases:
+- [x] 2.2 Add `test/test_setup/test_setup.cpp` with 5 cases:
   - "Zoë" accepted;
   - an emoji name and a 13-letter name refused;
   - 31 February refused;
@@ -50,7 +50,7 @@ Each numbered group is one story. For each: implement it, run `bun native` if co
   - with a 20 Dec – 4 Jan break, `care::inSchool` is false on Thu 1 Jan at 10:00 and true on Mon 5 Jan at 10:00.
 
   Verify `bun native` passes.
-- [ ] 2.3 In `src/core/care.{h,cpp}` (D10), extend `care::Schedule` with `breaks[6]` (all 0 in `defaultSchedule()`), and give `inSchool` the local date (false inside a break); `catchUpWorldMs` passes each walked minute's date. Make no other signature changes, and update `inSchool`'s callers in `src/main.cpp` and `kind-care-rules`' tests to pass the date. Then fill `s_schedule` in `src/main.cpp` with `setup_rules::schedule(settings)` at boot, right after `settings::begin()`. Verify that `bun native` passes, and that on the device with no settings, school mode and bedtime behave exactly as before.
+- [x] 2.3 In `src/core/care.{h,cpp}` (D10), extend `care::Schedule` with `breaks[6]` (all 0 in `defaultSchedule()`), and give `inSchool` the local date (false inside a break); `catchUpWorldMs` passes each walked minute's date. Make no other signature changes, and update `inSchool`'s callers in `src/main.cpp` and `kind-care-rules`' tests to pass the date. Then fill `s_schedule` in `src/main.cpp` with `setup_rules::schedule(settings)` at boot, right after `settings::begin()`. Verify that `bun native` passes, and that on the device with no settings, school mode and bedtime behave exactly as before. _(serial-verified: `[care] school days=0x3E 510-930 night 1200-420` as before; the seeded dev settings leave the schedule unset; `settings::schedule()` = `setup_rules::schedule(values())`; the break test uses real 2026 dates)_
 
 ## 3. The setup page
 
