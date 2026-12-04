@@ -4,6 +4,7 @@
 #include <WebServer.h>
 #include <DNSServer.h>
 #include <lvgl.h>
+#include "src/libs/qrcode/qrcodegen.h"   // LVGL's bundled encoder (LV_USE_QRCODE)
 #include <esp_attr.h>
 #include <esp_heap_caps.h>
 #include <esp_mac.h>
@@ -225,15 +226,42 @@ void buildWaitScreen() {
   lv_obj_center(label(r, tr(TextId::SetupWait)));
 }
 
+// The QR is drawn, not an image: lv_qrcode makes a 1-bit (I1) canvas, and this build draws
+// neither I1 nor the 32-bit image it would decode to (lv_conf.h; 140x140x4 = 78 KB anyway),
+// so the widget showed nothing. LVGL's encoder fills one small static buffer (one QR on
+// screen at a time) and a custom draw paints white + black runs of whole-pixel modules.
+constexpr int QR_BOX = 140, QR_MAXVER = 6;   // 41 modules: the Wi-Fi join text needs version 3-4
+uint8_t s_qr[qrcodegen_BUFFER_LEN_FOR_VERSION(QR_MAXVER)];
+uint8_t s_qrTmp[qrcodegen_BUFFER_LEN_FOR_VERSION(QR_MAXVER)];
+bool s_qrOk = false;
+
+void drawQr(lv_event_t* e) {
+  DrawCtx dc = draw::ctx(e);
+  lv_area_t a;
+  lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_target(e)), &a);
+  draw::fillRect(dc, a.x1, a.y1, QR_BOX, QR_BOX, 0xFFFF);
+  if (!s_qrOk) return;
+  const int n = qrcodegen_getSize(s_qr);
+  const int px = QR_BOX / (n + 4);                       // whole pixels per module; the white box leaves >= 2 modules round it
+  const int x0 = a.x1 + (QR_BOX - n * px) / 2, y0 = a.y1 + (QR_BOX - n * px) / 2;
+  for (int y = 0; y < n; y++) {
+    if (!draw::visible(dc, x0, y0 + y * px, n * px, px)) continue;
+    for (int x = 0; x < n;) {
+      if (!qrcodegen_getModule(s_qr, x, y)) { x++; continue; }
+      int run = 1;
+      while (x + run < n && qrcodegen_getModule(s_qr, x + run, y)) run++;
+      draw::fillRect(dc, x0 + x * px, y0 + y * px, run * px, px, 0x0000);
+      x += run;
+    }
+  }
+}
+
 lv_obj_t* qr(lv_obj_t* parent, const char* data) {
-  lv_obj_t* q = lv_qrcode_create(parent);
-  lv_qrcode_set_size(q, 140);
-  lv_qrcode_set_dark_color(q, draw::col(0x0000));
-  lv_qrcode_set_light_color(q, draw::col(0xFFFF));
-  lv_qrcode_set_quiet_zone(q, true);
-  if (lv_qrcode_update(q, data, strlen(data)) != LV_RESULT_OK) Serial.println("[setup] QR encode FAILED");
-  lv_obj_set_pos(q, 10, 40);
-  return q;
+  s_qrOk = qrcodegen_encodeText(data, s_qrTmp, s_qr, qrcodegen_Ecc_MEDIUM, 1, QR_MAXVER,
+                                qrcodegen_Mask_AUTO, true);
+  if (!s_qrOk) Serial.println("[setup] QR encode FAILED");
+  else Serial.printf("[setup] QR %d modules\n", qrcodegen_getSize(s_qr));
+  return draw::obj(parent, 10, 40, QR_BOX, QR_BOX, drawQr);
 }
 
 lv_obj_t* column(lv_obj_t* parent) {
