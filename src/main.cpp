@@ -13,6 +13,7 @@
 #include "anim/engine.h"
 #include "anim/pet_view.h"
 #include "render/display.h"
+#include "render/frame_prof.h"
 #include "ui/namepad.h"
 #include "rig/face_icon.h"   // picker tiles: each species' face from its parts
 #include "core/care.h"
@@ -1546,6 +1547,13 @@ void loop() {
     const bool homeNow = pet.presence() == Presence::Home;
     if (grownups::debugKey(c)) {}         // T virtual BOOT, Y open, C cancel
     else if (c == 'O') grownups::openSettingsConfirm();   // as after a 3 s gear hold
+    else if (c == '0') frame_prof::toggle();   // frame profiler: where the refresh time goes (every 3 s)
+    else if (c == '9') frame_prof::dump();     // the object tree, for mapping the profiler's #indices
+    else if (c == '8' && namepad::isOpen()) onNamed(activeSpecies().displayName);   // accept the keypad's default name
+    else if (c == '1') { decor::setDate(0, 0); Serial.println("[prof] A/B: decor off (until reboot)"); }
+    else if (c == '2') { static bool on = true; on = !on; ui::setScenery(on); Serial.printf("[prof] A/B: scenery %d\n", on); }
+    else if (c == '3') { static bool on = true; on = !on; hud::setVisible(on); Serial.printf("[prof] A/B: hud %d\n", on); }
+    else if (c == '4') { static bool on = true; on = !on; actionbar::setVisible(on); Serial.printf("[prof] A/B: actionbar %d\n", on); }
     else if (c == 'E') {                  // reset life to fresh: panda = egg, the others unstarted
       for (int i = 0; i < speciesCount(); i++)
         life::clear(save::lifeRec(i), i == findSpecies("panda") ? life::Kind::Egg : life::Kind::Unstarted);
@@ -1923,6 +1931,7 @@ void loop() {
   gift::tick(now);                // the worn accessory follows the head (after the rig moved it)
 #ifdef DEBUG_KEYS
   pet_view::debugStats(now);
+  frame_prof::tick(now);
 #endif
   decor::tick(now, !s_dimmed);    // the day's greeting banner: first time the screen is bright (picker is closed here)
   fx::tick(now);                  // particles, bubble, banner (loop clock; no lv_anim)
