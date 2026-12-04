@@ -1549,6 +1549,8 @@ void loop() {
     else if (c == 'O') grownups::openSettingsConfirm();   // as after a 3 s gear hold
     else if (c == '0') frame_prof::toggle();   // frame profiler: where the refresh time goes (every 3 s)
     else if (c == '9') frame_prof::dump();     // the object tree, for mapping the profiler's #indices
+    else if (c == '6') frame_prof::probe();    // calibration: extra invalidated areas every loop
+    else if (c == '7' && life::partyPending(activeLife()) && !s_party.active) startParty(now);   // the growing-up party without a touch
     else if (c == '8' && namepad::isOpen()) onNamed(activeSpecies().displayName);   // accept the keypad's default name
     else if (c == '1') { decor::setDate(0, 0); Serial.println("[prof] A/B: decor off (until reboot)"); }
     else if (c == '2') { static bool on = true; on = !on; ui::setScenery(on); Serial.printf("[prof] A/B: scenery %d\n", on); }

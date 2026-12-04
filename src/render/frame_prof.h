@@ -11,10 +11,12 @@ namespace frame_prof {
 
 #ifdef DEBUG_KEYS
 void toggle();
+void probe();    // '6': cycle the calibration probe (off / 4 x 1x1 / 4 x 40x40 areas a loop)
 void dump();     // '9': every hooked object (index, kind, coords, hidden, layer type)
 void tick(uint32_t now);
 #else
 inline void toggle() {}
+inline void probe() {}
 inline void dump() {}
 inline void tick(uint32_t) {}
 #endif

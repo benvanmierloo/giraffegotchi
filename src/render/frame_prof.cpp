@@ -224,7 +224,25 @@ void dump() {
   }
 }
 
+// Calibration probe ('6'): 0 off, 1 = four 1x1 areas a loop, 2 = four 40x40 areas a loop
+// (far apart, so LVGL never joins them). The [rig] average with and without gives the
+// cost of a scene pass and of its pixels.
+int s_probe = 0;
+
+void probe() {
+  s_probe = (s_probe + 1) % 3;
+  Serial.printf("[prof] probe %s\n", s_probe == 0 ? "off" : s_probe == 1 ? "4 x 1x1" : "4 x 40x40");
+}
+
 void tick(uint32_t now) {
+  if (s_probe) {
+    const int sz = s_probe == 1 ? 1 : 40;
+    const int xs[4] = {2, 60, 240, 278};
+    for (int i = 0; i < 4; i++) {
+      lv_area_t a = {xs[i], 60 + (i & 1) * 50, xs[i] + sz - 1, 60 + (i & 1) * 50 + sz - 1};
+      lv_obj_invalidate_area(lv_screen_active(), &a);
+    }
+  }
   if (!s_on || now - s_winT0 < WINDOW_MS) return;
   report();
   resetWindow(now);
