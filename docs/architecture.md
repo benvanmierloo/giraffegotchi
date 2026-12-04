@@ -327,3 +327,14 @@ layers: particles use plain image opacity, the bubble and banner use translate/p
   (clock adopt + stage recompute for every hatched slot; a raised stage leaves a party pending) ->
   UI -> `updateDayNight` -> `runCatchUp`. `awakeMin` (no-clock fallback) ticks once a minute.
 - Serial: `[life]` lines (`fresh`, `load v1`, per-slot dump, `stage ...`).
+- **Egg and hatching (group 2):** `Species::egg` is an `EggLook` (RGB565 base + mark colour + `EggPattern`; the
+  six looks live in `src/species/egg_looks.h`). `src/ui/egg.{h,cpp}` is one culled custom-draw object (shell,
+  shadow, pattern, shine, cracks) plus the hint label under a full-screen transparent overlay that owns the press;
+  built once, hidden until needed, wobble from the loop clock (no `lv_anim`). `main.cpp`: `syncEggScreen` makes
+  the screen match the active record (`Unstarted` -> `Egg`, egg screen, or the pet at its stage's proportions),
+  `eggTick` runs `life::eggStep` every 250 ms (cracks at 33/66/90, progress saved on each crack and every 5
+  points), `hatchNow` bursts, shows the baby at `stageProfile(Baby)` instantly and sets the needs full. While the
+  egg screen is up `pet.update` and the boot catch-up are skipped, the action bar / context button / top bar are
+  hidden (`actionbar::setVisible`, `hud::setVisible`), BOOK-hold and the picker are off, and school never applies
+  (`life::schoolExempt`). `pet_view::setProportions` applies `life::stageProfile(celebrated)` at boot, on swap
+  and at hatch. Sim: `bun run sim -- --shot X.png --species duck --egg 70`.
