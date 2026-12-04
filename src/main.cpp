@@ -142,6 +142,9 @@ enum class Mode : uint8_t { Normal, Bath, Bedtime, Menu, Catch, Memory };
 static Mode s_mode = Mode::Normal;
 static bool inGameMode() { return s_mode == Mode::Catch || s_mode == Mode::Memory; }
 static Rect petBox() { return Rect{(int16_t)spriteX(), (int16_t)spriteY(), (int16_t)spriteW(), (int16_t)spriteH()}; }
+#ifdef DEBUG_KEYS
+static bool s_dbgMemSolve = false;   // DEBUG_KEYS 'j': solve the memory board (all pairs) on the next loop
+#endif
 static uint32_t s_modeIdleAt = 0;    // last touch in Bedtime / Menu / a game: the idle timeouts count from here
 static bool     s_cdDown = false;       // a touch that started on the pet is down
 static bool     s_cdSession = false;    // a rub session is open (down, or lifted inside the bridge)
@@ -946,8 +949,9 @@ static void hatchNow(uint32_t now) {
 static void eggTick(uint32_t now) {
   egg::tick(now);
   egg::setGround(GROUND_COLOR);
-  if (now - s_eggLast < EGG_STEP_MS) return;
-  const uint32_t el = now - s_eggLast;
+  const int32_t sinceStep = (int32_t)(now - s_eggLast);   // signed: a swap sets s_eggLast from a millis() a few ms AFTER this frame's `now`
+  if (sinceStep < (int32_t)EGG_STEP_MS) return;           // (unsigned, that wrapped to ~4e9 ms and hatched a fresh egg at once)
+  const uint32_t el = (uint32_t)sinceStep;
   s_eggLast = now;
   const uint8_t taps = s_eggTaps;
   s_eggTaps = 0;
@@ -1784,6 +1788,8 @@ void loop() {
     else if (c == '6') frame_prof::probe();    // calibration: extra invalidated areas every loop
     else if (c == '7' && life::partyPending(activeLife()) && !s_party.active) startParty(now);   // the growing-up party without a touch
     else if (c == '8' && namepad::isOpen()) onNamed(activeSpecies().displayName);   // accept the keypad's default name
+    else if (c == 'v' && homeNow && !s_eggOn && !pet.nightSleeping() && s_mode == Mode::Normal && !s_pickerOpen && !namepad::isOpen()) setMode(Mode::Catch);   // catch round; a synthetic finger sweeps it
+    else if (c == 'j' && homeNow && !s_eggOn && !pet.nightSleeping() && s_mode == Mode::Normal && !s_pickerOpen && !namepad::isOpen()) { setMode(Mode::Memory); s_dbgMemSolve = true; }   // memory game, auto-solved
     else if (c == '1') { decor::setDate(0, 0); Serial.println("[prof] A/B: decor off (until reboot)"); }
     else if (c == '2') { static bool on = true; on = !on; ui::setScenery(on); Serial.printf("[prof] A/B: scenery %d\n", on); }
     else if (c == '3') { static bool on = true; on = !on; hud::setVisible(on); Serial.printf("[prof] A/B: hud %d\n", on); }
@@ -2133,7 +2139,15 @@ void loop() {
   bedtime::showSleeping(home && pet.tucked() && pet.nightSleeping(), petBox());   // the blanket stays on a tucked-in sleeper
 
   // The games run on their own tick (the care clock is frozen): they end on their own when the round is over.
+#ifdef DEBUG_KEYS
+  if (s_mode == Mode::Catch) {   // synthetic finger: sweeps the width so a debug round catches something
+    const int sx = 160 + (int)(130.f * sinf((float)now / 600.f));
+    if (catch_game::tick(now, true, sx, 200)) setMode(Mode::Normal);
+  }
+  else if (s_mode == Mode::Memory && s_dbgMemSolve) { memory_game::debugSolve(6); s_dbgMemSolve = false; }
+#else
   if (s_mode == Mode::Catch && catch_game::tick(now, s_touchDown, s_tx, s_ty)) setMode(Mode::Normal);
+#endif
   if (s_mode == Mode::Memory && memory_game::tick(now)) setMode(Mode::Normal);
 
   cuddleTick(now);

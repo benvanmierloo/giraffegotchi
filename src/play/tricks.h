@@ -18,7 +18,7 @@ struct TrickPose {
 // Flip spins the whole pet (needs per-image rotation). When false the flip is the cheap
 // variant: a squash/stretch hop with a coin-turn (width pinch), no rotation. Set false if the
 // board's frame time during the rotating flip averages over 40 ms (play-and-games 8.1).
-constexpr bool FLIP_ROTATES = true;
+constexpr bool FLIP_ROTATES = false;   // measured on the board: rotating flip avg 108-157 ms/frame (> 40 ms), play-and-games 8.1
 
 uint32_t trickDurationMs(Trick t);
 // Pose at `t_ms` after the start. Returns false once the trick is over (out = identity).

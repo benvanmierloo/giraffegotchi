@@ -162,7 +162,7 @@ void stop() {
   s_turnBackAt = 0;
 }
 
-#ifdef SIM_DEBUG
+#if defined(SIM_DEBUG) || defined(DEBUG_KEYS)
 void debugTap(int idx) {
   if (s_card[idx]) lv_obj_send_event(s_card[idx], LV_EVENT_PRESSED, nullptr);
 }

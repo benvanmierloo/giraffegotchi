@@ -213,12 +213,12 @@ week uses `-DLIFE_DEMO`.
 
 ## 8. Integration check
 
-- [ ] 8.1 Demo week on the device: erase NVS and flash a `-DLIFE_DEMO` build. Then
+- [x] 8.1 _(device-verified 2026-12-04 on a `-DDEBUG_KEYS -DLIFE_DEMO` build: egg -> cracks 1/2/3 -> hatch -> naming keypad -> baby (rate x384) -> kid at day 3 with party -> power-cycle mid-week, resumed as kid with celebrated 2 -> teen day 5 with party -> grown-up day 7 with party, gifts 0x01/0x03/0x07; a second and third animal hatched and named by swap; `[heap] minute` flat at ~102.8-103.2 KB free across the walk; see `_bmad-output/implementation-artifacts/integration-measurements.md`. Touch-only parts (egg tapping, real keypad typing) stay pending for Elliot.)_ Demo week on the device: erase NVS and flash a `-DLIFE_DEMO` build. Then
   hatch, name, and run the week to grown-up with mixed care, power-cut once mid-week,
   and pick, hatch and name a second animal. Verify: every step behaves as in
   `specs/life-stages/spec.md`, with no heap drift over the run (`[heap] minute` lines
   stable).
-- [ ] 8.2 Real-time sanity check: erase NVS, flash the normal (non-demo) build, then
+- [ ] 8.2 _(pending: needs a real-time night and an NVS erase; not done so the board keeps the gifted state. Related finding fixed today: swapping to an unstarted animal hatched its egg at once, an unsigned time underflow in `eggTick`.)_ Real-time sanity check: erase NVS, flash the normal (non-demo) build, then
   hatch and name the egg. If it is a school day during school hours, also confirm the
   baby stays home. Verify: `[life]` shows day 1 baby, and the next morning it is still
   a baby on day 2.

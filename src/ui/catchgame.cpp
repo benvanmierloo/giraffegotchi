@@ -114,6 +114,7 @@ void start(uint32_t now, const PetHooks& hooks, const lv_image_dsc_t* food, int 
 bool tick(uint32_t now, bool touchDown, int tx, int ty) {
   (void)ty;
   if (!s_on) return false;
+  if ((int32_t)(now - s_t0) < 0) now = s_t0;   // the caller's frame clock can lag the start by a few ms (debug-key start)
   const uint32_t dt = now - s_last;
   s_last = now;
   const uint32_t el = now - s_t0;
