@@ -57,6 +57,8 @@ const Entry kText[] = {
   /* BdayNamed    */ {"Happy birthday, %s!", "Fijne verjaardag, %s!"},
   /* Bday         */ {"Happy birthday!", "Fijne verjaardag!"},
   /* NewYear      */ {"Happy New Year!", "Gelukkig Nieuwjaar!"},
+  /* EggHint      */ {"Tap me to keep me warm!", "Tik op mij, dan word ik warm!"},
+  /* Hatched      */ {"Hooray, I'm here!", "Hoera, ik ben er!"},
 };
 static_assert(sizeof(kText) / sizeof(kText[0]) == (unsigned)TextId::Count,
               "kText must have exactly one row per TextId");

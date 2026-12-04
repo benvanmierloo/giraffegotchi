@@ -161,6 +161,11 @@ void setAge(const char* age) {
   relayout();
 }
 
+void setVisible(bool visible) {
+  if (!s_bar) return;
+  if (visible) lv_obj_remove_flag(s_bar, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(s_bar, LV_OBJ_FLAG_HIDDEN);
+}
+
 void setBadge(const char* badge) {
   if (!s_bar) return;
   setText(s_badgeLbl, badge);

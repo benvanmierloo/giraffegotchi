@@ -92,6 +92,11 @@ struct Biome {
   const Firefly* fireflies; uint8_t ffN;
 };
 
+// The animal's egg (hatch-and-grow D16): pure data, drawn by one function in
+// src/ui/egg.cpp (RGB565). base = shell colour, mark = the pattern colour.
+enum class EggPattern : uint8_t { Plain, Spots, Patches, Speckles };
+struct EggLook { uint16_t base, mark; EggPattern pattern; };
+
 struct Species {
   const char* name;         // internal id + registry key (findSpecies); lowercase ("giraffe")
   const char* displayName;  // the pet's given name, shown in the picker ("george")
@@ -107,4 +112,5 @@ struct Species {
   const void*     ball;     // kick ball, 80x80 (null => the kick plays without a ball)
   const void* const* dreams; uint8_t dreamN;   // daydream wish objects, 64x64 (0 => no daydreams)
   const PartSet*  parts;    // the generated part set: every species is drawn by the pet rig (src/rig/)
+  EggLook         egg;      // its own egg (colours + pattern); every animal starts as an egg
 };

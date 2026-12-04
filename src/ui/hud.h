@@ -18,6 +18,7 @@ void build(lv_obj_t* screen);
 
 void setName(const char* name);    // LONG_DOT: shrinks first, never pushes the meters
 void setAge(const char* age);      // null / empty hides it (hatch-and-grow fills it)
+void setVisible(bool visible);     // the whole bar (the egg screen hides it)
 void setBadge(const char* badge);  // null / empty hides it; a sun-coloured pill ("school")
 
 // Hunger, thirst, fun, hygiene (0-100). Hearts = ceil(v / 25) (core/hearts.h);

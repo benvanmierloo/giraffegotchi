@@ -49,6 +49,10 @@ void tick(uint32_t now, bool touchDown, int tx, int ty);
 
 bool onRig();   // is a part set attached? (always, for a shipped species)
 
+// The life-stage proportions (hatch-and-grow D8, life::stageProfile): body / head /
+// eye scales, tweened over tweenMs (0 = instantly, e.g. the hatch and boot).
+void setProportions(float body, float head, float eye, uint32_t tweenMs, uint32_t now);
+
 #ifdef DEBUG_KEYS
 // Dev preset (design D10): toggle the spike's baby proportions (600 ms tween).
 void toggleBaby(uint32_t now);

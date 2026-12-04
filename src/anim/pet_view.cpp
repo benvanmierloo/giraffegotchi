@@ -157,6 +157,12 @@ void tick(uint32_t now, bool touchDown, int tx, int ty) {
 
 bool onRig() { return s_rigOn; }
 
+void setProportions(float body, float head, float eye, uint32_t tweenMs, uint32_t now) {
+  RigProportions p;
+  p.body = body; p.head = head; p.eye = eye;
+  s_rig.setProportions(p, tweenMs, now);
+}
+
 #ifdef DEBUG_KEYS
 void toggleBaby(uint32_t now) {
   s_baby = !s_baby;

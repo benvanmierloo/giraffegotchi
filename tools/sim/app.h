@@ -32,6 +32,7 @@ bool baby();
 void setAway(bool away);               // away = the pet is not drawn
 bool away();
 void setNight(bool night);             // scene stub colours + the theme variant (candy chrome)
+void showEgg(int warmth);                // the egg screen (0..100 warmth: cracks at 33 / 66 / 90)
 void setLatched(int id, bool latched); // action-bar latched ring (ids 0..4: feed drink play clean book)
 bool night();
 // The firmware's animations on the rig (design D7), with a stand-in prop (a

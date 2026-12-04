@@ -95,6 +95,14 @@ void setLatched(uint8_t id, bool latched) {
   else lv_obj_remove_state(s->circle, LV_STATE_CHECKED);
 }
 
+void setVisible(bool visible) {
+  for (int i = 0; i < s_n; i++) {
+    lv_obj_t* hit = lv_obj_get_parent(s_slot[i].circle);
+    if (visible) lv_obj_remove_flag(hit, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(hit, LV_OBJ_FLAG_HIDDEN);
+  }
+}
+
 Rect hitRect(uint8_t id) {
   const Slot* s = find(id);
   return s ? s->hit : Rect{0, 0, 0, 0};

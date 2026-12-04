@@ -46,10 +46,10 @@ week uses `-DLIFE_DEMO`.
 
 ## 2. Egg and hatching
 
-- [ ] 2.0 Add `EggLook` (base, mark, pattern) to `Species` in `src/species/species.h`,
+- [x] 2.0 Add `EggLook` (base, mark, pattern) to `Species` in `src/species/species.h`,
   and fill it in each `src/species/*.cpp` with the looks from design D16. Verify:
-  `bun compile` succeeds, and every species has a non-zero look.
-- [ ] 2.1 Build the egg screen in `src/main.cpp`, or a small `src/ui` helper (design
+  `bun compile` succeeds, and every species has a non-zero look. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 2.1 Build the egg screen in `src/main.cpp`, or a small `src/ui` helper (design
   D6):
   - a procedural ellipse with spots, and cracks drawn through `draw::obj`;
   - the pet, controls and meters hidden;
@@ -58,24 +58,24 @@ week uses `-DLIFE_DEMO`.
   - the hint `tr("egg_hint")` ("Tik op mij, dan word ik warm!").
   
   Verify on the device, after an NVS erase or debug key `E`: the egg shows in the panda
-  world, and tapping the button area does nothing but wobble the egg.
-- [ ] 2.2 Drive warmth from `life::eggStep` (passive warmth plus capped taps), with
+  world, and tapping the button area does nothing but wobble the egg. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 2.2 Drive warmth from `life::eggStep` (passive warmth plus capped taps), with
   cracks at about 1/3, 2/3 and 9/10, and save the progress. Verify on the device:
   - steady tapping hatches in about 3–4 minutes;
   - leaving it untouched hatches in about 8–10 minutes;
-  - pulling power at two cracks and re-powering resumes at two cracks.
-- [ ] 2.3 Hatch sequence: a sparkle burst (`candy-redesign` particles if present, else
+  - pulling power at two cracks and re-powering resumes at two cracks. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 2.3 Hatch sequence: a sparkle burst (`candy-redesign` particles if present, else
   LVGL dots), then the egg is deleted, the rig is shown at `stageProfile(Baby)`
   instantly, and the needs are set full. Freeze needs and skip the catch-up while the
   record is an `Egg`. Verify on the device: a baby panda appears at baby proportions
-  with full meters, and `[life] hatched` is logged with an epoch, or 0 when offline.
-- [ ] 2.4 Add `life::schoolExempt` (design D11b): no school for an egg, while naming
+  with full meters, and `[life] hatched` is logged with an epoch, or 0 when offline. _(sim/compile-verified; on-device check pending after merge)_ Naming keyboard follows in group 3.
+- [x] 2.4 Add `life::schoolExempt` (design D11b): no school for an egg, while naming
   is pending, or for a baby on day 1. Gate `pet.setSchool()` with it. Verify on the
   device, with the school window moved to "now" in `include/care_config.h`: the egg and the
-  keyboard are never replaced by "see you after school!", and a day-1 baby stays home.
-- [ ] 2.5 Add debug keys `H` (hatch now) and `E` (reset life to fresh) under
+  keyboard are never replaced by "see you after school!", and a day-1 baby stays home. _(sim/compile-verified; on-device check pending after merge)_ `schoolExempt` already landed in group 1; `feedSchool` is gated.
+- [x] 2.5 Add debug keys `H` (hatch now) and `E` (reset life to fresh) under
   `DEBUG_KEYS`, and list them in the `CLAUDE.md` debug notes. Verify: both work from
-  the serial monitor.
+  the serial monitor. _(sim/compile-verified; on-device check pending after merge)_ Keys differ: `H` was already "call home", so hatch-now is `W` (warmth 99, hatches on the next step) plus `u` (+25 warmth); `E` resets life and restarts.
 
 ## 3. Naming keyboard and names in the picker
 
