@@ -41,6 +41,10 @@ SetupValues emptyValues();
 bool cleanName(const char* utf8, char* out, size_t outSize);
 bool validName(const char* utf8);
 
+// Why a name is refused: nullptr = fine, else "required" / "length" / "letters"
+// (error codes the page translates).
+const char* nameError(const char* utf8);
+
 bool validDate(int y, int m, int d);         // a real calendar date, years 1900..2100
 bool validYmd(uint32_t ymd);                 // yyyymmdd form of validDate
 
@@ -49,5 +53,37 @@ bool validYmd(uint32_t ymd);                 // yyyymmdd form of validDate
 care::Schedule schedule(const SetupValues& v);
 
 const char* greetingName(const SetupValues& v);   // the child's name, or "" when unset/invalid
+
+// Light POSIX TZ syntax check (D7/D9): std name + offset, optional DST name
+// (+ offset) with two Mm.w.d[/time] rules. Names are letters or <...>.
+bool validPosixTz(const char* rule);
+static constexpr const char* BRUSSELS_TZ = "CET-1CEST,M3.5.0,M10.5.0/3";
+
+// IANA zone -> sky city (degrees x100). False (and Brussels) when not listed.
+bool skyCity(const char* iana, int16_t& lat100, int16_t& lon100);
+
+// --- the setup page's POST /save (D5/D6), parsed + validated off-device ---
+enum Field : uint8_t { F_NAME, F_BIRTH, F_SSID, F_PASS, F_TZ, FIELD_COUNT };
+extern const char* const FIELD_KEYS[FIELD_COUNT];     // "name", "birth", "ssid", "pass", "tz"
+
+struct Form {                                          // form-field lookup; nullptr = field absent
+  const char* (*get)(void* ctx, const char* key);
+  void* ctx;
+};
+
+struct FormResult {
+  SetupValues v;                                       // the values to store (valid only when ok)
+  const char* err[FIELD_COUNT];                        // error code per field, nullptr = fine
+  bool ok;
+  bool netChanged;                                     // network or password differ from `current`
+};
+
+// Fields: lang (nl|en), name, birth (YYYY-MM-DD), ssid, pass, tz (POSIX), tzIana,
+// and the optional schedule: days (bitmask 0..127), start, end, bed, wake (HH:MM),
+// b0f/b0t .. b5f/b5t (YYYY-MM-DD). Without `days` the schedule of `current` is
+// kept. An empty pass keeps current's password for the same network; for another
+// network it means an open one, refused when netSecured (the scan says it has a
+// password). Invalid optional values fall back to the defaults (UNSET).
+FormResult parseForm(const Form& f, const SetupValues& current, bool netSecured);
 
 }  // namespace setup_rules

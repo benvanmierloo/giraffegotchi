@@ -54,15 +54,15 @@ Each numbered group is one story. For each: implement it, run `bun native` if co
 
 ## 3. The setup page
 
-- [ ] 3.1 Write `src/setup/portal.html`: one self-contained page (inline CSS and JS, no outside resources), with the NL/EN string table and switch (D5) and these fields:
+- [x] 3.1 Write `src/setup/portal.html`: one self-contained page (inline CSS and JS, no outside resources), with the NL/EN string table and switch (D5) and these fields:
   - name, birthdate (`type=date`) and language;
   - network list plus a typed name, and the password (`unchanged` hint when stored);
   - no timezone list: the D7 POSIX-rule derivation from the browser's offsets with its self-check and Brussels fallback, plus a collapsed advanced field showing the rule; the page title is "ImagiGotchi";
   - a collapsible optional section with school days, start and end, bedtime, wake, and up to 6 holiday ranges.
 
-  Add a `tools/` pre-build step (hooked in `platformio.ini` `extra_scripts`) that gzips it into a generated `src/setup/portal_html.h`. Verify `bun compile` builds and the page opens from a file in a desktop browser in both languages.
-- [ ] 3.2 Add the sky city table `src/setup/sky_cities.{h,cpp}` (D7), about 25 common European IANA zones to coordinates, with the Brussels fallback, and `validPosixTz` and `skyCity` in `src/core/setup_rules` with one native case each. Verify: `bun native` passes; a phone set to Europe/Brussels derives `…,M3.5.0/2,M10.5.0/3`; a desktop browser with its timezone overridden to America/Chicago derives a rule that passes the self-check; and forcing a failure in the browser console falls back to Brussels.
-- [ ] 3.3 Implement the endpoints in `src/setup/portal.{h,cpp}`:
+  Add a `tools/` pre-build step (hooked in `platformio.ini` `extra_scripts`) that gzips it into a generated `src/setup/portal_html.h`. Verify `bun compile` builds and the page opens from a file in a desktop browser in both languages. _(verified with headless Chrome screenshots at 390 px: NL (file default, `#en` for English), EN, typed name kept across the switch, translated field errors; 17.0 KB raw → 6.6 KB gzip; `src/setup/portal_html.h` is generated and gitignored)_
+- [x] 3.2 Add the sky city table `src/setup/sky_cities.{h,cpp}` (D7), about 25 common European IANA zones to coordinates, with the Brussels fallback, and `validPosixTz` and `skyCity` in `src/core/setup_rules` with one native case each. Verify: `bun native` passes; a phone set to Europe/Brussels derives `…,M3.5.0/2,M10.5.0/3`; a desktop browser with its timezone overridden to America/Chicago derives a rule that passes the self-check; and forcing a failure in the browser console falls back to Brussels. _(verified off-device: the page's TZ code run under `TZ=… bun` and headless Chrome — Brussels → `XST-1XDT,M3.5.0/2,M10.5.0/3`, Chicago `XST6XDT,M3.2.0/2,M11.1.0/2`, also Sydney, Kolkata, London, St Johns, Chatham, Tehran, UTC, all passing the self-check and the device's `validPosixTz`; `detectTz(true)` → Brussels. On a real phone: morning check)_
+- [x] 3.3 Implement the endpoints in `src/setup/portal.{h,cpp}`:
   - `GET /` (gzipped, from flash);
   - `GET /cfg.json`, which never includes the password;
   - `POST /save`, validated with `setup_rules`, returning field error codes;
@@ -75,6 +75,8 @@ Each numbered group is one story. For each: implement it, run `bun native` if co
   - "Zoë" saves and shows as `Zoë` in the serial `[setup] saved` line;
   - viewing the page source with a stored password shows no password;
   - switching the language keeps what is typed.
+
+  _(serial/native-verified: parsing + validation in `setup_rules::parseForm` (native case: emoji name → `letters`, 31 Feb → `date`, empty password on the same network = unchanged); DEBUG_KEYS `z` in setup mode runs the same /save path dry (no write) and logged `{"errors":{"name":"letters","birth":"date"}}` and `name=Zoë`; /cfg.json has `hasPassword` only. On-device phone check pending. In this group a valid Save writes the blob and stays in setup mode; group 4 adds the Wi-Fi check + restart)_
 
 ## 4. Wi-Fi check, completion and the normal boot from settings
 

@@ -12,6 +12,7 @@
 #include "../core/text.h"
 #include "../io/settings.h"
 #include "../render/draw.h"
+#include "portal.h"
 
 // Setup mode has the whole heap to itself (no pose/ball buffers, no scene), so
 // its screens are rebuilt on each step (like the picker), not created once.
@@ -26,7 +27,7 @@ const uint16_t BG = 0x10A2, BTN = 0x3186, BTN_ON = 0x2B5F, ACCENT = 0xFFE0;
 const IPAddress AP_IP(192, 168, 4, 1);
 const char* PAGE_URL = "http://192.168.4.1/";
 
-struct Net { char ssid[33]; int8_t rssi; bool open; };
+using Net = portal::Net;
 const int MAX_NETS = 16;
 Net* s_nets = nullptr;          // MAX_NETS, allocated in run(): no static RAM on a normal boot
 int s_netCount = 0;
@@ -37,6 +38,7 @@ char s_apName[20];
 char s_apPass[9];
 WebServer* s_server = nullptr;   // built only in setup mode: a normal boot pays nothing
 DNSServer* s_dns = nullptr;
+uint32_t   s_rescanAt = 0;           // POST /scan: re-scan once the reply has left (0 = none)
 
 enum class Screen : uint8_t { Language, Wait, Join, OpenPage };
 Screen   s_screen = Screen::Wait;
@@ -111,15 +113,13 @@ void startServer() {
   s_dns->setErrorReplyCode(DNSReplyCode::NoError);
   s_dns->start(53, "*", AP_IP);                           // every name -> the device (captive)
   s_server = new WebServer(80);
-  s_server->on("/", HTTP_GET, [] {
-    s_server->send(200, "text/html",
-                   "<!doctype html><meta name=viewport content='width=device-width'><title>ImagiGotchi</title>"
-                   "<h1>ImagiGotchi</h1><p>setup page (stub)</p>");
-  });
-  s_server->onNotFound([] {                               // captive: any URL -> the page
-    s_server->sendHeader("Location", PAGE_URL, true);
-    s_server->send(302, "text/plain", "");
-  });
+  portal::Context ctx;
+  ctx.nets = s_nets;
+  ctx.netCount = &s_netCount;
+  ctx.firstTime = s_firstTime;
+  ctx.requestRescan = [] { s_rescanAt = millis() + 300; if (!s_rescanAt) s_rescanAt = 1; };
+  ctx.onSaved = nullptr;                                  // group 4: the Wi-Fi check
+  portal::begin(*s_server, ctx);
   s_server->begin();
   logHeap("server");
 }
@@ -277,6 +277,7 @@ void serialKeys() {
     else if (c == 'N' && s_screen == Screen::Language) chooseLang(Lang::NL);
     else if (c == 'n' && s_screen == Screen::Language) s_nextTapped = true;
     else if (c == 'r' && s_server) rescan();
+    else if (c == 'z' && s_server) portal::debugDryRun();
     else if (c == 'q') { Serial.println("[setup] DEBUG_KEYS q: restart"); Serial.flush(); esp_restart(); }
   }
 #endif
@@ -351,6 +352,7 @@ void run(const Hooks& hw, bool firstTime) {
     s_dns->processNextRequest();
     s_server->handleClient();
     pollStations();
+    if (s_rescanAt && (int32_t)(millis() - s_rescanAt) >= 0) { s_rescanAt = 0; rescan(); }
     serialKeys();
     lv_timer_handler();
     delay(5);

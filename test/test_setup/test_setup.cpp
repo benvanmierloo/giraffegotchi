@@ -1,4 +1,5 @@
 #include <unity.h>
+#include <string.h>
 #include "core/setup_rules.h"
 
 void setUp(void) {}
@@ -38,6 +39,47 @@ void test_christmas_break_across_new_year(void) {
   TEST_ASSERT_TRUE(care::inSchool(s, 20260105, 1, 10 * 60));    // Mon 5 Jan 2026 10:00: school
 }
 
+void test_posix_tz_syntax(void) {
+  TEST_ASSERT_TRUE(setup_rules::validPosixTz("XST-1XDT,M3.5.0/2,M10.5.0/3"));   // derived Brussels
+  TEST_ASSERT_TRUE(setup_rules::validPosixTz(setup_rules::BRUSSELS_TZ));
+  TEST_ASSERT_TRUE(setup_rules::validPosixTz("XST-5:30"));                      // fixed offset
+  TEST_ASSERT_FALSE(setup_rules::validPosixTz("CET-1CEST"));                    // DST name without rules
+  TEST_ASSERT_FALSE(setup_rules::validPosixTz("Europe/Brussels"));
+}
+
+void test_sky_city_lookup(void) {
+  int16_t lat, lon;
+  TEST_ASSERT_TRUE(setup_rules::skyCity("Europe/Amsterdam", lat, lon));
+  TEST_ASSERT_EQUAL_INT16(5237, lat);
+  TEST_ASSERT_FALSE(setup_rules::skyCity("America/Chicago", lat, lon));         // -> Brussels
+  TEST_ASSERT_EQUAL_INT16(setup_rules::BRUSSELS_LAT100, lat);
+  TEST_ASSERT_EQUAL_INT16(setup_rules::BRUSSELS_LON100, lon);
+}
+
+struct Kv { const char* k; const char* v; };
+static const char* kvGet(void* ctx, const char* key) {
+  for (const Kv* p = (const Kv*)ctx; p->k; p++) if (strcmp(p->k, key) == 0) return p->v;
+  return nullptr;
+}
+
+void test_save_form_errors_and_unchanged_password(void) {
+  setup_rules::SetupValues cur = setup_rules::emptyValues();
+  strcpy(cur.ssid, "home");
+  strcpy(cur.pass, "secret123");
+  const Kv bad[] = {{"name", "Zo\xF0\x9F\x98\x80"}, {"birth", "2017-02-31"}, {"ssid", "home"}, {"tz", "XST-1XDT,M3.5.0/2,M10.5.0/3"}, {nullptr, nullptr}};
+  setup_rules::FormResult r = setup_rules::parseForm({kvGet, (void*)bad}, cur, true);
+  TEST_ASSERT_FALSE(r.ok);
+  TEST_ASSERT_EQUAL_STRING("letters", r.err[setup_rules::F_NAME]);
+  TEST_ASSERT_EQUAL_STRING("date", r.err[setup_rules::F_BIRTH]);
+  const Kv good[] = {{"name", "Zo\xC3\xAB"}, {"birth", "2017-03-14"}, {"ssid", "home"}, {"pass", ""}, {"tz", "XST-1XDT,M3.5.0/2,M10.5.0/3"}, {"tzIana", "Europe/Brussels"}, {nullptr, nullptr}};
+  r = setup_rules::parseForm({kvGet, (void*)good}, cur, true);
+  TEST_ASSERT_TRUE(r.ok);
+  TEST_ASSERT_EQUAL_STRING("secret123", r.v.pass);                               // empty = unchanged
+  TEST_ASSERT_FALSE(r.netChanged);
+  TEST_ASSERT_EQUAL_UINT8(3, r.v.birthMonth);
+  TEST_ASSERT_EQUAL_UINT16(setup_rules::UNSET_MIN, r.v.bedMin);                 // no schedule sent: kept unset
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_dutch_name_accepted);
@@ -45,5 +87,8 @@ int main(int, char**) {
   RUN_TEST(test_impossible_date_refused);
   RUN_TEST(test_school_end_before_start_uses_defaults);
   RUN_TEST(test_christmas_break_across_new_year);
+  RUN_TEST(test_posix_tz_syntax);
+  RUN_TEST(test_sky_city_lookup);
+  RUN_TEST(test_save_form_errors_and_unchanged_password);
   return UNITY_END();
 }

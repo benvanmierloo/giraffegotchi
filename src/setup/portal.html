@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ImagiGotchi</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f4f1fb;color:#222}
+main{max-width:30em;margin:0 auto;padding:1em}
+header{display:flex;align-items:center;justify-content:space-between;gap:.5em;flex-wrap:wrap}
+h1{margin:.2em 0;font-size:1.6em;color:#6a3fc1}
+h2{font-size:1.05em;margin:0 0 .4em}
+#langsw button{border:1px solid #6a3fc1;background:#fff;color:#6a3fc1;padding:.3em .6em;border-radius:1em;font-size:.9em}
+#langsw button.on{background:#6a3fc1;color:#fff}
+section,details{background:#fff;border-radius:.8em;padding:.8em 1em;margin:.8em 0;box-shadow:0 1px 3px #0001}
+summary{font-weight:600;cursor:pointer}
+label{display:block;margin:.6em 0 .2em;font-weight:600}
+input,select{width:100%;min-width:0;font:inherit;padding:.5em;border:1px solid #bbb;border-radius:.5em;background:#fff}
+input.bad,select.bad{border-color:#d22;background:#fff5f5}
+small{display:block;color:#666;font-size:.85em}
+.err{color:#d22;font-size:.9em;min-height:0}
+.row{display:flex;gap:.8em}.row>label{flex:1;min-width:0}
+.pw{display:flex;gap:.4em}.pw input{flex:1}.pw button{flex:none}
+#days{display:flex;flex-wrap:wrap;gap:.3em}
+#days label{display:flex;align-items:center;gap:.2em;font-weight:400;margin:0;border:1px solid #ccc;border-radius:.5em;padding:.2em .5em}
+#days input{width:auto}
+.hol{display:flex;gap:.4em;align-items:center;margin:.3em 0}.hol input{flex:1;min-width:0;padding:.4em .3em}.hol span{flex:none;font-size:.85em;color:#666}
+button{font:inherit}
+.link{background:none;border:none;color:#6a3fc1;text-decoration:underline;padding:.3em 0}
+#save{width:100%;padding:.8em;border:none;border-radius:.8em;background:#6a3fc1;color:#fff;font-weight:700;font-size:1.1em;margin-top:.4em}
+#save:disabled{opacity:.6}
+#msg{margin:.8em 0;font-weight:600;text-align:center}
+#msg.ok{color:#197a2c}#msg.bad{color:#d22}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>ImagiGotchi</h1>
+<div id="langsw"><button type="button" data-l="nl">Nederlands</button> <button type="button" data-l="en">English</button></div>
+</header>
+<p data-t="intro"></p>
+<form id="f" novalidate>
+<section>
+<label for="name" data-t="name"></label>
+<input id="name" name="name" maxlength="40" autocomplete="off">
+<small data-t="nameHint"></small>
+<div class="err" id="e_name"></div>
+<label for="birth" data-t="birth"></label>
+<input id="birth" name="birth" type="date" min="1990-01-01" max="2100-12-31">
+<div class="err" id="e_birth"></div>
+</section>
+<section>
+<h2 data-t="wifi"></h2>
+<select id="net" aria-label="wifi"></select>
+<input id="ssid" maxlength="32" data-ph="ssidPh" hidden autocapitalize="off" autocorrect="off" spellcheck="false">
+<div class="err" id="e_ssid"></div>
+<button type="button" id="rescan" class="link" data-t="rescan"></button>
+<small data-t="only24"></small>
+<small id="scannote" hidden data-t="rescanNote"></small>
+<label for="pass" data-t="pass"></label>
+<div class="pw"><input id="pass" name="pass" type="password" maxlength="63" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button type="button" id="show" class="link" data-t="show"></button></div>
+<div class="err" id="e_pass"></div>
+</section>
+<section>
+<h2 data-t="tz"></h2>
+<p><span id="tzmsg"></span> <b id="tzname"></b></p>
+<details id="adv"><summary data-t="adv"></summary>
+<label for="tz" data-t="tzRule"></label>
+<input id="tz" maxlength="47" autocapitalize="off" autocorrect="off" spellcheck="false">
+</details>
+<div class="err" id="e_tz"></div>
+</section>
+<details id="opt"><summary data-t="opt"></summary>
+<label data-t="days"></label>
+<div id="days"></div>
+<div class="row"><label><span data-t="start"></span><input type="time" id="start"></label><label><span data-t="end"></span><input type="time" id="end"></label></div>
+<div class="row"><label><span data-t="bed"></span><input type="time" id="bed"></label><label><span data-t="wake"></span><input type="time" id="wake"></label></div>
+<label data-t="hol"></label>
+<small data-t="holHint"></small>
+<div id="hols"></div>
+</details>
+<button id="save" type="submit" data-t="save"></button>
+<div id="msg"></div>
+</form>
+</main>
+<script>
+"use strict";
+const T={
+nl:{intro:"Stel het huisdier in voor je kind. Alles blijft op het toestel.",name:"Naam van het kind",nameHint:"Letters, spaties, - en ' (hoogstens 12)",
+birth:"Geboortedatum",wifi:"Wifi thuis",pick:"Kies een netwerk",other:"Ander netwerk (naam typen)...",ssidPh:"Naam van het netwerk",
+pass:"Wachtwoord",unchanged:"ongewijzigd",show:"toon",hide:"verberg",rescan:"Opnieuw zoeken",
+rescanNote:"Je gsm kan even de verbinding verliezen. Blijf verbonden met ImagiGotchi.",
+only24:"Staat je netwerk er niet bij? Het toestel ziet alleen 2,4 GHz-wifi.",tz:"Tijdzone",tzAuto:"Overgenomen van je gsm:",
+tzSaved:"Opgeslagen:",tzFallback:"Niet herkend, Brussel wordt gebruikt:",adv:"Geavanceerd",tzRule:"Tijdzoneregel (POSIX)",
+opt:"School en bedtijd (niet verplicht)",days:"Schooldagen",dayNames:["ma","di","wo","do","vr","za","zo"],start:"School begint",
+end:"School eindigt",bed:"Bedtijd",wake:"Opstaan",hol:"Schoolvakanties",holHint:"Van de eerste tot en met de laatste vakantiedag.",
+save:"Opslaan",saving:"Bezig...",saved:"Opgeslagen! Kijk nu naar het scherm van het huisdier.",fix:"Kijk de rode velden na.",
+e_letters:"Alleen letters graag (en spaties, - of ').",e_length:"Hoogstens 12 tekens.",e_required:"Vul dit in.",
+e_date:"Geef een geldige datum.",e_pass:"Dit netwerk heeft een wachtwoord nodig.",e_passlen:"Een wifi-wachtwoord heeft 8 tot 63 tekens.",
+e_rule:"Deze regel klopt niet.",e_net:"Geen verbinding met het toestel. Probeer opnieuw."},
+en:{intro:"Set up the pet for your child. Everything stays on the device.",name:"Child's name",nameHint:"Letters, spaces, - and ' (12 at most)",
+birth:"Date of birth",wifi:"Home Wi-Fi",pick:"Pick a network",other:"Other network (type the name)...",ssidPh:"Network name",
+pass:"Password",unchanged:"unchanged",show:"show",hide:"hide",rescan:"Scan again",
+rescanNote:"Your phone may lose the connection for a moment. Stay connected to ImagiGotchi.",
+only24:"Network missing? The device only sees 2.4 GHz Wi-Fi.",tz:"Time zone",tzAuto:"Taken from your phone:",
+tzSaved:"Saved:",tzFallback:"Not detected, Brussels is used:",adv:"Advanced",tzRule:"Time zone rule (POSIX)",
+opt:"School and bedtime (optional)",days:"School days",dayNames:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],start:"School starts",
+end:"School ends",bed:"Bedtime",wake:"Wake-up",hol:"School holidays",holHint:"From the first to the last day off.",
+save:"Save",saving:"Saving...",saved:"Saved! Now look at the pet's screen.",fix:"Please check the fields in red.",
+e_letters:"Letters only, please (and spaces, - or ').",e_length:"12 characters at most.",e_required:"Please fill this in.",
+e_date:"Please enter a valid date.",e_pass:"This network needs a password.",e_passlen:"A Wi-Fi password has 8 to 63 characters.",
+e_rule:"This rule is not valid.",e_net:"No connection to the device. Please try again."}};
+
+/*TZ-BEGIN*/
+// D7: derive a POSIX TZ rule from the browser's own offsets (any zone, no list),
+// self-check it for a year, else fall back to Brussels.
+const BXL_RULE="CET-1CEST,M3.5.0,M10.5.0/3";
+function tzOff(ms){return -new Date(ms).getTimezoneOffset();}          // minutes east of UTC
+function fmtOff(east){let w=-east,s="";if(w<0){s="-";w=-w;}const h=Math.floor(w/60),m=w%60;return s+h+(m?":"+String(m).padStart(2,"0"):"");}
+function fmtTime(min){const h=Math.floor(min/60),m=min%60;return h+(m?":"+String(m).padStart(2,"0"):"");}
+function findChange(lo,hi){const a=tzOff(lo);while(hi-lo>60000){const mid=lo+Math.floor((hi-lo)/120000)*60000;if(tzOff(mid)===a)lo=mid;else hi=mid;}return hi;}
+function ruleAt(t,before){                                               // t: first UTC ms on the new offset
+  const d=new Date(t+before*60000);                                     // local wall clock just before, read as UTC
+  const y=d.getUTCFullYear(),mo=d.getUTCMonth(),day=d.getUTCDate();
+  const dim=new Date(Date.UTC(y,mo+1,0)).getUTCDate();
+  const w=day+7>dim?5:Math.ceil(day/7);
+  return "M"+(mo+1)+"."+w+"."+d.getUTCDay()+"/"+fmtTime(d.getUTCHours()*60+d.getUTCMinutes());
+}
+function deriveTz(){
+  const y=new Date().getFullYear(),DAY=86400000;
+  const jan=tzOff(Date.UTC(y,0,1)),jul=tzOff(Date.UTC(y,6,1));
+  if(jan===jul)return "XST"+fmtOff(jan);
+  const std=Math.min(jan,jul),dst=Math.max(jan,jul);
+  let start=null,end=null;
+  for(let t=Date.UTC(y,0,1);t<Date.UTC(y+1,0,1);t+=DAY){
+    const a=tzOff(t),b=tzOff(t+DAY);
+    if(a!==b){const r=ruleAt(findChange(t,t+DAY),a);if(b===dst)start=r;else end=r;}
+  }
+  if(!start||!end)return null;
+  return "XST"+fmtOff(std)+"XDT"+(dst-std===60?"":fmtOff(dst))+","+start+","+end;
+}
+function parseTz(rule){
+  const N="([A-Za-z]{3,}|<[A-Za-z0-9+-]{3,}>)",O="([+-]?\\d{1,2}(?::\\d{2}){0,2})",R=",M(\\d{1,2})\\.(\\d)\\.(\\d)(?:/([+-]?\\d{1,3}(?::\\d{2}){0,2}))?";
+  const m=new RegExp("^"+N+O+"(?:"+N+O+"?"+R+R+")?$").exec(rule||"");
+  if(!m)return null;
+  const hm=s=>{let g=1;if(s[0]==="-"){g=-1;s=s.slice(1);}else if(s[0]==="+")s=s.slice(1);const p=s.split(":").map(Number);return g*(p[0]*60+(p[1]||0)+(p[2]||0)/60);};
+  const std=-hm(m[2]);
+  if(!m[3])return {std:std,dst:null};
+  const dst=m[4]!=null?-hm(m[4]):std+60;
+  return {std:std,dst:dst,s:[+m[5],+m[6],+m[7],m[8]!=null?hm(m[8]):120],e:[+m[9],+m[10],+m[11],m[12]!=null?hm(m[12]):120]};
+}
+function nthDay(y,mo,w,wd){                                              // the date as UTC midnight ms
+  const DAY=86400000;
+  if(w===5){let t=Date.UTC(y,mo,0);while(new Date(t).getUTCDay()!==wd)t-=DAY;return t;}
+  let t=Date.UTC(y,mo-1,1);while(new Date(t).getUTCDay()!==wd)t+=DAY;return t+(w-1)*7*DAY;
+}
+function evalTz(z,ms){
+  if(z.dst==null)return z.std;
+  const y=new Date(ms+z.std*60000).getUTCFullYear();
+  const st=nthDay(y,z.s[0],z.s[1],z.s[2])+(z.s[3]-z.std)*60000;          // local standard time -> UTC
+  const en=nthDay(y,z.e[0],z.e[1],z.e[2])+(z.e[3]-z.dst)*60000;          // local summer time -> UTC
+  const inDst=st<en?(ms>=st&&ms<en):(ms>=st||ms<en);
+  return inDst?z.dst:z.std;
+}
+function checkTz(rule){                                                  // every hour of the next year
+  const z=parseTz(rule);if(!z)return false;
+  const H=3600000;let t=Math.floor(Date.now()/H)*H;
+  for(let n=0;n<366*24;n++,t+=H)if(evalTz(z,t)!==tzOff(t))return false;
+  return true;
+}
+function detectTz(forceFail){
+  let iana="",rule=null;
+  try{iana=Intl.DateTimeFormat().resolvedOptions().timeZone||"";rule=deriveTz();}catch(e){rule=null;}
+  if(forceFail||!rule||!checkTz(rule))return {ok:false,iana:"Europe/Brussels",rule:BXL_RULE};
+  return {ok:true,iana:iana,rule:rule};
+}
+/*TZ-END*/
+
+const $=id=>document.getElementById(id);
+let L="nl",errs={},hasPw=false,storedSsid="",schedDirty=false,tzInfo=null,tzKind="tzAuto",okMsg="";
+const DEF={days:62,start:"08:30",end:"15:30",bed:"20:00",wake:"07:00"};
+const DAYBIT=[1,2,3,4,5,6,0];                                             // Mon..Sun -> bit (Sun = 0)
+function tr(k){const v=T[L][k];return v!==undefined?v:(T.en[k]!==undefined?T.en[k]:k);}
+
+function buildDays(){
+  const d=$("days");d.innerHTML="";
+  DAYBIT.forEach((bit,i)=>{const l=document.createElement("label");const c=document.createElement("input");
+    c.type="checkbox";c.dataset.bit=bit;l.appendChild(c);const s=document.createElement("span");s.dataset.day=i;l.appendChild(s);d.appendChild(l);});
+}
+function buildHols(){
+  const h=$("hols");h.innerHTML="";
+  for(let i=0;i<6;i++){const r=document.createElement("div");r.className="hol";
+    r.innerHTML='<input type="date" id="b'+i+'f"><span>-</span><input type="date" id="b'+i+'t">';h.appendChild(r);}
+}
+function curSsid(){return $("net").value==="__other"?$("ssid").value:$("net").value;}
+function passHint(){$("pass").placeholder=(hasPw&&curSsid()===storedSsid&&storedSsid)?tr("unchanged"):"";}
+
+function relabel(){
+  document.documentElement.lang=L;
+  document.querySelectorAll("[data-t]").forEach(e=>{e.textContent=tr(e.dataset.t);});
+  document.querySelectorAll("[data-ph]").forEach(e=>{e.placeholder=tr(e.dataset.ph);});
+  document.querySelectorAll("[data-day]").forEach(e=>{e.textContent=tr("dayNames")[+e.dataset.day];});
+  document.querySelectorAll("#langsw button").forEach(b=>b.classList.toggle("on",b.dataset.l===L));
+  const net=$("net");
+  if(net.options.length){net.options[0].textContent=tr("pick");net.options[net.options.length-1].textContent=tr("other");}
+  $("show").textContent=tr($("pass").type==="password"?"show":"hide");
+  $("tzmsg").textContent=tr(tzKind);
+  passHint();
+  showErrors();
+  if(okMsg)$("msg").textContent=tr(okMsg);
+}
+function setLang(l){L=(l==="en")?"en":"nl";relabel();}
+
+function fillNets(nets,keep){
+  const net=$("net"),cur=keep;net.innerHTML="";
+  const add=(v,t)=>{const o=document.createElement("option");o.value=v;o.textContent=t;net.appendChild(o);return o;};
+  const p=add("",tr("pick"));p.disabled=true;
+  (nets||[]).forEach(n=>{const o=add(n.s,n.s+(n.o?"":" \u{1F512}"));o.dataset.secured=n.o?"0":"1";});
+  add("__other",tr("other"));
+  if(cur&&[...net.options].some(o=>o.value===cur&&o.value!=="__other"))net.value=cur;
+  else if(cur){net.value="__other";$("ssid").value=cur;}
+  else net.value="";
+  $("ssid").hidden=net.value!=="__other";
+  passHint();
+}
+
+function showTz(){
+  $("tzname").textContent=tzInfo.iana||"";
+  $("tz").value=tzInfo.rule;
+  $("tzmsg").textContent=tr(tzKind);
+}
+
+function apply(c){
+  setLang(c.lang);
+  $("name").value=c.name||"";
+  $("birth").value=c.birth||"";
+  hasPw=!!c.hasPassword;storedSsid=c.ssid||"";
+  fillNets(c.nets,storedSsid);
+  if(c.tz){tzInfo={iana:c.tzIana||"",rule:c.tz};tzKind="tzSaved";}
+  else{tzInfo=detectTz(false);tzKind=tzInfo.ok?"tzAuto":"tzFallback";}
+  showTz();
+  const days=c.days!=null?c.days:DEF.days;
+  document.querySelectorAll("#days input").forEach(x=>{x.checked=!!(days&(1<<+x.dataset.bit));});
+  ["start","end","bed","wake"].forEach(k=>{$(k).value=c[k]||DEF[k];});
+  (c.breaks||[]).forEach((b,i)=>{if(i<6){$("b"+i+"f").value=b[0]||"";$("b"+i+"t").value=b[1]||"";}});
+  schedDirty=false;
+  relabel();
+}
+
+function showErrors(){
+  ["name","birth","ssid","pass","tz"].forEach(k=>{
+    const e=$("e_"+k);e.textContent=errs[k]?tr("e_"+errs[k]):"";
+    const inp=k==="ssid"?($("net").value==="__other"?$("ssid"):$("net")):$(k);
+    if(inp)inp.classList.toggle("bad",!!errs[k]);
+  });
+  if(errs.tz)$("adv").open=true;
+}
+
+function formBody(){
+  const b=new URLSearchParams();
+  b.set("lang",L);b.set("name",$("name").value);b.set("birth",$("birth").value);
+  b.set("ssid",curSsid());b.set("pass",$("pass").value);
+  b.set("tz",$("tz").value.trim());b.set("tzIana",tzInfo?tzInfo.iana:"");
+  if(schedDirty){
+    let days=0;document.querySelectorAll("#days input").forEach(x=>{if(x.checked)days|=1<<+x.dataset.bit;});
+    b.set("days",String(days));
+    ["start","end","bed","wake"].forEach(k=>b.set(k,$(k).value));
+    for(let i=0;i<6;i++){b.set("b"+i+"f",$("b"+i+"f").value);b.set("b"+i+"t",$("b"+i+"t").value);}
+  }
+  return b;
+}
+
+async function save(ev){
+  ev.preventDefault();
+  errs={};okMsg="";showErrors();
+  const msg=$("msg"),btn=$("save");msg.className="";msg.textContent=tr("saving");btn.disabled=true;
+  try{
+    const r=await fetch("/save",{method:"POST",body:formBody()});
+    const j=await r.json();
+    if(j.ok){okMsg="saved";msg.className="ok";msg.textContent=tr("saved");}
+    else{errs=j.errors||{};showErrors();msg.className="bad";msg.textContent=tr("fix");btn.disabled=false;}
+  }catch(e){msg.className="bad";msg.textContent=tr("e_net");btn.disabled=false;}
+}
+
+async function loadCfg(){
+  const r=await fetch("/cfg.json",{cache:"no-store"});
+  if(!r.ok)throw new Error("cfg");
+  return r.json();
+}
+
+async function rescan(){
+  $("scannote").hidden=false;
+  const keep=curSsid();
+  try{await fetch("/scan",{method:"POST"});}catch(e){}
+  for(let i=0;i<8;i++){
+    await new Promise(res=>setTimeout(res,2500));
+    try{const c=await loadCfg();fillNets(c.nets,keep);relabel();$("scannote").hidden=true;return;}catch(e){}
+  }
+}
+
+buildDays();buildHols();
+document.querySelectorAll("#langsw button").forEach(b=>b.addEventListener("click",()=>setLang(b.dataset.l)));
+$("net").addEventListener("change",()=>{$("ssid").hidden=$("net").value!=="__other";if(!$("ssid").hidden)$("ssid").focus();passHint();});
+$("ssid").addEventListener("input",passHint);
+$("show").addEventListener("click",()=>{const p=$("pass");p.type=p.type==="password"?"text":"password";relabel();});
+$("rescan").addEventListener("click",rescan);
+$("opt").addEventListener("input",()=>{schedDirty=true;});
+$("opt").addEventListener("change",()=>{schedDirty=true;});
+$("f").addEventListener("submit",save);
+setInterval(()=>{if(!document.hidden)fetch("/ping").catch(()=>{});},60000);   // keeps settings mode open
+
+loadCfg().then(apply).catch(()=>apply({lang:location.hash==="#en"?"en":"nl"}));   // opened from a file (no device): NL, or #en
+</script>
+</body>
+</html>
