@@ -132,6 +132,7 @@ for external linkage. Fill every field:
 | `ball` | `&<X>_PROP_BALL`, or `nullptr` | the kick ball from `src/art/<name>_props.h`; `nullptr` = the kick plays without a ball |
 | `dreams`, `dreamN` | `<X>_PROP_DREAMS`, `<X>_PROP_DREAM_N` | from `src/art/<name>_props.h`; `nullptr, 0` = no daydreams |
 | `parts` | `&<X>_PARTSET` | `extern "C" const PartSet <X>_PARTSET;` — REQUIRED (non-null) |
+| `egg` | `EGG_<X>` | an `EggLook` (base colour, mark colour, `EggPattern`) added to `src/species/egg_looks.h`; the animal starts as this egg (hatch-and-grow) |
 
 ### Food (required)
 
@@ -184,7 +185,7 @@ static const Biome <X>_BIOME = {
 
 ```cpp
 extern const Species FLAMINGO;                                   // add the extern
-static const Species* const SPECIES[] = { &GIRAFFE, &GROUNDHOG, &FLAMINGO };  // add the pointer
+static const Species* const SPECIES[] = { /* ...existing... */, &FLAMINGO };  // append the pointer (slots are append-only: saves index by slot)
 ```
 
 That's it — the picker, save system, and swap logic read the array. The picker tile is drawn from

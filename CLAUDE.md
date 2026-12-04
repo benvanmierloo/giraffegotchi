@@ -37,7 +37,7 @@ gotchas: `docs/STATUS.md`. Plan of record: `_bmad-output/planning-artifacts/` (s
 
 Data + art, **no engine changes**. Generate art (`docs/PET_PROMPT.md`; part-friendly rules in `docs/part-friendly-art.md`) into `img/<name>/` →
 `bun run cleanart <name>` (clean+align) → copy the nearest `tools/parts/<sp>.toml` → `bun run cutparts <name>` → `bun run sim:shots <name>` (look at the PNGs) →
-add `src/species/<name>.cpp` (copy `panda.cpp`) → register in `registry.cpp` → `bun upload`. Full steps: README "Adding an animal".
+add `src/species/<name>.cpp` (copy `panda.cpp`; incl. an `EGG_<NAME>` look in `src/species/egg_looks.h`) → register in `registry.cpp` → `bun upload`. Full steps: README "Adding an animal".
 **AI-agent playbook: `docs/adding-an-animal-agent.md`** (every animal defines its own food + biome).
 
 ## Care rules (kind-care-rules; full spec `openspec/specs/care-rules/`)
@@ -91,28 +91,11 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 - `bun native` — Unity tests over the pure core and the rig's expression table (hardware-free; the automated safety net; 106 test cases at last count). Keep core hardware-free.
 - render/anim/main are hardware-bound → look-check the rig on the Mac (`bun run sim:shots`), then verify on-device (Elliot flashes + watches; serial traces `[daynight]`/`[care]`/`[save]`/`[swap]`/`[heap]`). Behavior-neutral A/B baseline: `_bmad-output/implementation-artifacts/epic1-baseline.md`.
 
-## State (2026-12-03)
+## State (2026-12-04)
 
-Swappable-animals refactor **complete**, all 5 epics on `main`. Four species shipping:
-giraffe, groundhog, **flamingo** ("frances", lagoon), **cheetah** ("spot", plains) — both added
-this session (descriptor + own biome + own food), committed + pushed (`ff006ee`). Also this
-session: `cleanart` re-run crash fixed (pads
-frames to a common size), picker relaid-out (4-across, small title, adaptive back-bar + vertical
-centering), and **`docs/adding-an-animal-agent.md`** added — the AI-agent playbook for adding
-animals (ask the human for the name; every animal defines its own food + biome). `sleepy` is the
-night-sleep pose (draw eyes-closed; prompt now specs a sleep mask + hat). All in the working tree
-is committed.
+Six species (giraffe, groundhog, flamingo "frances", cheetah "spot", duck "waddles", panda "oreo" = default), each with its own biome, food, egg look and part set. The glow-up run (a gift for a 9-year-old) implemented and archived, on branch **`glow-up`** (NOT yet merged to `main`; local commits, never pushed): kind-care-rules, pet-parts-rig, first-time-setup, parts-all-animals, candy-redesign, hatch-and-grow, play-and-games (`openspec/changes/archive/2026-12-04-*`), plus the frame-time fix (`_bmad-output/implementation-artifacts/frame-time-regression.md`). `bun native` = 106 tests. Main specs: `openspec/specs/` (12). **`grove-and-rooms` is ON HOLD** (the user's call): proposed, not started.
 
-Since then: **duck** ("waddles", marsh, `440a954`) and **panda** (bamboo grove, `6608a34`) added —
-six species now. The panda is the **default species** (`registry.cpp` `s_active = &PANDA`) and
-was renamed "mochi" → **"oreo"** (`0dca156`, flashed). `displayName`s stay lowercase per the
-playbook.
-
-**LVGL migration** done: merged to `main` (`2790dfe`) and the OpenSpec change archived
-(`openspec/changes/archive/2026-12-03-migrate-render-to-lvgl/`). The custom compositor + direct
-TFT_eSPI drawing are replaced by LVGL 9.6 (scene = object tree, RGB565A8 images, LVGL touch
-indev, flipped build + OTA slot removed). Its specs are now the main specs:
-`openspec/specs/scene-rendering/` and `openspec/specs/touch-controls/`.
+Open questions and the on-device "morning checks" (touch and visuals nobody has seen yet): `_bmad-output/implementation-artifacts/glow-up-overnight.md`. The earlier LVGL migration (`2790dfe`) is on `main`.
 
 ## Working style
 
