@@ -228,7 +228,7 @@ function fillNets(nets,keep){
 }
 
 function showTz(){
-  $("tzname").textContent=tzInfo.iana||"";
+  $("tzname").textContent=tzInfo.iana||tzInfo.rule;
   $("tz").value=tzInfo.rule;
   $("tzmsg").textContent=tr(tzKind);
 }

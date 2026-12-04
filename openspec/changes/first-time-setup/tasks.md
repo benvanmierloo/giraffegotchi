@@ -76,7 +76,7 @@ Each numbered group is one story. For each: implement it, run `bun native` if co
   - viewing the page source with a stored password shows no password;
   - switching the language keeps what is typed.
 
-  _(serial/native-verified: parsing + validation in `setup_rules::parseForm` (native case: emoji name → `letters`, 31 Feb → `date`, empty password on the same network = unchanged); DEBUG_KEYS `z` in setup mode runs the same /save path dry (no write) and logged `{"errors":{"name":"letters","birth":"date"}}` and `name=Zoë`; /cfg.json has `hasPassword` only. On-device phone check pending. In this group a valid Save writes the blob and stays in setup mode; group 4 adds the Wi-Fi check + restart)_
+  _(serial/native-verified: parsing + validation in `setup_rules::parseForm` (native case: emoji name → `letters`, 31 Feb → `date`, empty password on the same network = unchanged); DEBUG_KEYS `z` in setup mode runs the same /save path dry (no write) and logged `{"errors":{"name":"letters","birth":"date"}}` and `name=Zoë`; /cfg.json has `hasPassword` only. Live page path checked against a local mock serving the device's real `/cfg.json` (from `z`): it pre-fills (stored network selected, password "ongewijzigd"), and Save posts `name=Zo%C3%AB` with field names matching the parser and no `days` when the optional section is untouched. On-device phone check pending. In this group a valid Save writes the blob and stays in setup mode; group 4 adds the Wi-Fi check + restart)_
 
 ## 4. Wi-Fi check, completion and the normal boot from settings
 

@@ -301,6 +301,7 @@ The chosen set is the picker's gear button plus the physical BOOT button. The 5 
 - The gate (≥ 40 KB free, ≥ 16 KB largest) passes with a wide margin at every point measured: about 100 KB of headroom left for the phones' TCP connections.
 - Normal boot after the gate (release build): `[heap] setup done` free 76,192 / largest 17,396 (before: 76,808 / 18,420). The settings blob (288 B) is the only new static RAM; the scan cache, servers and screens exist only in setup mode.
 - Flash: 1,606,261 B (76.6 % of the 2 MB slot), +64 KB over 1,542,197 B (WebServer, DNSServer, QR, canvas).
+- After story 3 (page 17.0 KB raw → 6.6 KB gzip + endpoints): 1,624,605 B (77.5 %), +82.4 KB in all. After FEED + a picker round-trip the pet's largest block is 9,716 B (pet-parts-rig measured ~9.2 KB), so setup adds nothing to that worst case.
 
 ## Risks / Trade-offs
 

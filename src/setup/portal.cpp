@@ -45,10 +45,9 @@ void handlePage() {
 }
 
 // Current values for the page. The stored Wi-Fi password is never included.
-void handleCfg() {
+void buildCfg(String& j) {
   const setup_rules::SetupValues& v = settings::values();
   const care::Schedule s = settings::schedule();          // the effective schedule: stored or compiled defaults
-  String j;
   j.reserve(1024);
   j += "{\"mode\":"; j += s_ctx.firstTime ? "\"first\"" : "\"settings\"";
   j += ",\"lang\":"; j += language() == Lang::EN ? "\"en\"" : "\"nl\"";
@@ -81,6 +80,11 @@ void handleCfg() {
     j += '}';
   }
   j += "]}";
+}
+
+void handleCfg() {
+  String j;
+  buildCfg(j);
   s_srv->sendHeader("Cache-Control", "no-store");
   s_srv->send(200, "application/json", j);
 }
@@ -173,6 +177,9 @@ const char* kvGet(void* ctx, const char* key) {
 }  // namespace
 
 void debugDryRun() {
+  String cfg;
+  buildCfg(cfg);
+  Serial.printf("[setup] cfg.json %s\n", cfg.c_str());
   const setup_rules::SetupValues& cur = settings::values();
   const Kv bad[] = {{"name", "Zo\xF0\x9F\x98\x80"}, {"birth", "2017-02-31"}, {"ssid", cur.ssid}, {"tz", setup_rules::BRUSSELS_TZ}, {nullptr, nullptr}};
   const setup_rules::FormResult rb = setup_rules::parseForm({kvGet, (void*)bad}, cur, netSecured(cur.ssid));
