@@ -22,7 +22,7 @@ pio run -e esp32dev                                  # compile firmware
 pio run -e esp32dev -t upload   --upload-port <PORT> # flash firmware + all art (auto-resets board)
 ```
 (`bun compile` / `bun upload` / `bun native` wrap these.)
-- **`upload` is the only flash step** — there is no `uploadfs`. Partition table `max_app_4MB.csv` (3.875 MB app, no filesystem); NVS keeps its offset, so saves survive a table change.
+- **`upload` is the only flash step**. Partition table `max_app_4MB.csv` (3.875 MB app, no filesystem); NVS keeps its offset, so saves survive a table change.
 - Port "busy or doesn't exist" almost always = board unplugged or a serial monitor holding it.
 
 ### Art conversion (needs Python + Pillow: `bun setup` once)

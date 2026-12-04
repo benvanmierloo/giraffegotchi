@@ -44,7 +44,7 @@ add `src/species/<name>.cpp` (copy `panda.cpp`; incl. an `EGG_<NAME>` look in `s
 
 The pet **never dies and never punishes**. All rules live in `Pet` (core, native-tested); `main` only feeds wall-clock facts.
 - **World clock**: needs/poop/sick timers run on world time — paused at night (bedtime..wake from `care_config.h`, 20:00–07:00) and at grandma's, **1/4 speed at school** (Mon–Fri 08:30–15:30). Needs empty in ~8 h awake; poop every 70 min costs 15 Hygiene, also at the 4-poop cap.
-- **Sick** after 2 h world at Hunger/Hygiene 0, and it *stays* sick until medicine or 2 care actions. **Grandma** after 24 h sick (world paused, pet hidden); HOME brings it back with every need ≥ 50, nothing lost. No prank death (fast-mash gag removed).
+- **Sick** after 2 h world at Hunger/Hygiene 0, and it *stays* sick until medicine or 2 care actions. **Grandma** after 24 h sick (world paused, pet hidden); HOME brings it back with every need ≥ 50, nothing lost. No death of any kind.
 - **Meal** fills Hunger; **snack** +Fun/+Hunger/+2 weight; play −1 weight (weight 10..40, no penalty). Context button: HOME (away/school) > MEDS (sick) > BED (night, untucked) > SNACK.
 - **Bedtime**: BED tucks in + dims the screen; untucked for 60 min → Grumpy (mood only, sad pose) for 30 min after wake.
 - **Boot catch-up** (NTP only): night 0, school 1/4, cap 4 h world, never below 25; "I napped" if off ≥ 15 min. Heartbeat save keeps last-seen ≤ 5 min stale. **No NTP**: no school/night/catch-up, last-seen 0, nap after 2 h untouched.
