@@ -20,6 +20,7 @@
 #include "io/settings.h"
 #include "setup/setup_mode.h"
 #include "setup/grownups.h"
+#include "ui/theme.h"
 
 // Developer seed values, injected from .env by tools/load_env.py (SEED_*; none in env:gift)
 // and read only by devSeed() (first-time-setup D16). The running firmware reads settings::.
@@ -701,7 +702,7 @@ static void buildPicker() {
   lv_obj_add_event_cb(gear, onPickerGear, LV_EVENT_PRESSED, nullptr);
   lv_obj_add_event_cb(gear, onPickerGear, LV_EVENT_RELEASED, nullptr);
   lv_obj_add_event_cb(gear, onPickerGear, LV_EVENT_PRESS_LOST, nullptr);
-  lv_obj_center(label(gear, LV_SYMBOL_SETTINGS));
+  lv_obj_center(label(gear, "..."));   // Fredoka has no LV_SYMBOL glyphs: a plain "..." until the picker restyle (candy-redesign 1.4)
 
   s_pkSwapping = label(s_pk, tr(TextId::PickSwapping));
   lv_obj_center(s_pkSwapping);
@@ -908,6 +909,7 @@ void setup() {
 
   // Object tree, back to front: scene, pet, foreground, controls; picker on top.
   lv_obj_t* scr = lv_screen_active();
+  theme::init();                        // shared styles + fonts, before any control is built
   ui::buildScene(scr);
   logHeap("scene objects");
   s_petImg = lv_image_create(ui::sceneRoot());

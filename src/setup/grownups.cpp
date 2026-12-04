@@ -44,7 +44,7 @@ lv_obj_t* panel(uint16_t bg) {             // full-screen, absorbs taps on whate
   return p;
 }
 
-lv_obj_t* text(lv_obj_t* parent, const char* t, int w, const lv_font_t* f = &lv_font_montserrat_14) {
+lv_obj_t* text(lv_obj_t* parent, const char* t, int w, const lv_font_t* f = &fredoka_14) {
   lv_obj_t* l = lv_label_create(parent);
   lv_label_set_text(l, t);
   lv_obj_set_style_text_font(l, f, 0);
@@ -86,7 +86,7 @@ void openHint() {
   lv_obj_set_style_bg_color(s_hint, draw::col(PANEL), 0);
   lv_obj_t* a = text(s_hint, tr(TextId::BootHintSettings), SCR_W - 50);
   lv_obj_align(a, LV_ALIGN_TOP_MID, 0, 6);
-  s_hintCount = text(s_hint, "", SCR_W - 50, &lv_font_montserrat_12);
+  s_hintCount = text(s_hint, "", SCR_W - 50, &fredoka_12);
   lv_obj_align(s_hintCount, LV_ALIGN_TOP_MID, 0, 30);
   Serial.println("[boot] hint shown");
 }
@@ -142,7 +142,7 @@ void openErase(uint32_t now) {
   s_erase = panel(PANEL);
   lv_obj_t* t = text(s_erase, tr(TextId::EraseTitle), SCR_W - 40);
   lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 18);
-  lv_obj_t* i = text(s_erase, tr(TextId::EraseInfo), SCR_W - 40, &lv_font_montserrat_12);
+  lv_obj_t* i = text(s_erase, tr(TextId::EraseInfo), SCR_W - 40, &fredoka_12);
   lv_obj_align(i, LV_ALIGN_TOP_MID, 0, 44);
   lv_obj_t* hold = button(s_erase, 40, 76, SCR_W - 80, 70, RED, tr(TextId::EraseHold));
   lv_obj_add_event_cb(hold, onEraseHold, LV_EVENT_PRESSED, nullptr);

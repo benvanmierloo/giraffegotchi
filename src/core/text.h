@@ -3,8 +3,8 @@
 
 // Compiled NL/EN string table (ui-text, kind-care-rules D13). Hardware-free,
 // native-tested. Every user-visible string goes through tr(id); animal display
-// names are proper names and stay out of the table. Table text is ASCII-only
-// until a font with the Latin-1 range ships (today's Montserrat drops é/ë/ï).
+// names stay out of the table. Table text is UTF-8 and may use any glyph in the
+// Fredoka range (core/font_range.h: ASCII, Latin-1 letters, curly quotes); test_text guards it.
 
 enum class Lang : uint8_t { NL, EN };
 

@@ -64,10 +64,12 @@
 #define LV_USE_OBJ_PROPERTY_NAME 0
 #define LV_USE_OBSERVER 0
 
-// Fonts: Montserrat 12 + 14 only.
-#define LV_FONT_MONTSERRAT_12 1
-#define LV_FONT_MONTSERRAT_14 1
-#define LV_FONT_DEFAULT &lv_font_montserrat_14
+// Fonts: Fredoka SemiBold 12/14/20 (src/ui/fonts, tools/fonts.sh; glyph range in
+// src/core/font_range.h). No Montserrat.
+#define LV_FONT_CUSTOM_DECLARE LV_FONT_DECLARE(fredoka_12) LV_FONT_DECLARE(fredoka_14) LV_FONT_DECLARE(fredoka_20)
+#define LV_FONT_DEFAULT &fredoka_14
+// Explicit: no missing-glyph placeholder box. test_text is the guard instead - every
+// tr() string must stay inside the converted font range (candy-redesign D11).
 #define LV_USE_FONT_PLACEHOLDER 0
 
 // Themes / layouts.

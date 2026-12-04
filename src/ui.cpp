@@ -1,4 +1,5 @@
 #include "ui.h"
+#include "ui/theme.h"
 #include <math.h>
 
 // RGB565 colours (the TFT_eSPI names these used to have).
@@ -327,6 +328,7 @@ void setSkyPhase(SkyPhase p) {
   s_phaseId = p;
   const Biome* b = biome();   // palette table travels with the species (AD-15)
   if (b) { SKY_COLOR = b->palette[p].sky; GROUND_COLOR = b->palette[p].ground; }
+  theme::setNight(p == PHASE_DUSK || p == PHASE_NIGHT);   // chrome flips in the same frame as the sky
   ui::repaint();
 }
 
@@ -354,12 +356,12 @@ static lv_obj_t* s_bar[4];
 static int s_meterVal[4] = {-1, -1, -1, -1};
 
 // Set a button label's text and keep every letter inside the button: a word too
-// wide for Montserrat 14 (WASSEN is 63 px in a 60 px button) drops to 12.
+// wide for Fredoka 14 (WASSEN is 63 px in a 60 px button) drops to 12.
 static void setFittedLabel(lv_obj_t* l, const char* text, int maxW) {
   lv_label_set_text(l, text);
-  lv_obj_set_style_text_font(l, &lv_font_montserrat_14, 0);
+  lv_obj_set_style_text_font(l, &fredoka_14, 0);
   lv_obj_update_layout(l);
-  if (lv_obj_get_width(l) > maxW) lv_obj_set_style_text_font(l, &lv_font_montserrat_12, 0);
+  if (lv_obj_get_width(l) > maxW) lv_obj_set_style_text_font(l, &fredoka_12, 0);
 }
 static const int BTN_TEXT_MAX_W = 54;   // 60 px button - 1 px border each side - 2 px air each side
 

@@ -1,5 +1,6 @@
 #include <unity.h>
 #include "core/text.h"
+#include "core/font_range.h"
 
 static Lang s_bootLang;   // language() before any test touched it = the compiled default
 
@@ -19,7 +20,27 @@ void test_empty_dutch_falls_back_to_english(void) {
   TEST_ASSERT_EQUAL_STRING("terug", pickText(Lang::NL, "back", "terug"));
 }
 
-void test_every_text_is_printable_ascii(void) {
+// Decode one UTF-8 code point; returns its byte length, or 0 when malformed.
+static unsigned utf8Next(const unsigned char* p, uint32_t& cp) {
+  if (p[0] < 0x80) { cp = p[0]; return 1; }
+  if ((p[0] & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80) {
+    cp = ((p[0] & 0x1F) << 6) | (p[1] & 0x3F);
+    return cp >= 0x80 ? 2 : 0;
+  }
+  if ((p[0] & 0xF0) == 0xE0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) {
+    cp = ((p[0] & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F);
+    return cp >= 0x800 ? 3 : 0;
+  }
+  return 0;   // 4-byte sequences are never in the font range
+}
+static bool inFontRange(uint32_t cp) {
+  for (const FontRange& r : FONT_RANGE_LIST) if (cp >= r.lo && cp <= r.hi) return true;
+  return false;
+}
+
+// Every string is valid UTF-8 whose code points all sit in the converted Fredoka
+// range (core/font_range.h): the guard that replaces LVGL's missing-glyph box.
+void test_every_text_is_valid_utf8_in_font_range(void) {
   const Lang langs[] = {Lang::EN, Lang::NL};
   for (Lang l : langs) {
     setLanguage(l);
@@ -27,7 +48,13 @@ void test_every_text_is_printable_ascii(void) {
       const char* t = tr((TextId)i);
       TEST_ASSERT_NOT_NULL(t);
       TEST_ASSERT_TRUE(t[0] != '\0');
-      for (const char* c = t; *c; c++) TEST_ASSERT_TRUE((unsigned char)*c >= 0x20 && (unsigned char)*c < 0x80);
+      for (const unsigned char* c = (const unsigned char*)t; *c;) {
+        uint32_t cp = 0;
+        const unsigned n = utf8Next(c, cp);
+        TEST_ASSERT_TRUE_MESSAGE(n != 0, t);
+        TEST_ASSERT_TRUE_MESSAGE(inFontRange(cp), t);
+        c += n;
+      }
     }
   }
 }
@@ -37,6 +64,6 @@ int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_default_language_is_dutch);
   RUN_TEST(test_empty_dutch_falls_back_to_english);
-  RUN_TEST(test_every_text_is_printable_ascii);
+  RUN_TEST(test_every_text_is_valid_utf8_in_font_range);
   return UNITY_END();
 }

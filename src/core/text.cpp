@@ -4,7 +4,7 @@
 namespace {
 struct Entry { const char* en; const char* nl; };
 
-// Indexed by TextId. ASCII only (see text.h).
+// Indexed by TextId. UTF-8 inside the Fredoka range (core/font_range.h; test_text guards it).
 const Entry kText[] = {
   /* BtnFeed      */ {"FEED",  "ETEN"},
   /* BtnDrink     */ {"DRINK", "DRINK"},
