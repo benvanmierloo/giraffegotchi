@@ -69,4 +69,26 @@ bool updateBest(uint8_t& best, int count) {
 
 uint8_t addPoint(uint8_t points) { return points == 255 ? points : points + 1; }
 
+int catchScore(bool star) { return star ? CATCH_STAR_SCORE : 1; }
+
+uint32_t catchSpawnDelay(uint32_t r) { return CATCH_SPAWN_MIN_MS + r % (CATCH_SPAWN_MAX_MS - CATCH_SPAWN_MIN_MS + 1); }
+int catchFallSpeed(uint32_t r) { return CATCH_FALL_MIN + (int)(r % (uint32_t)(CATCH_FALL_MAX - CATCH_FALL_MIN + 1)); }
+
+int steerStep(int cur, int target, uint32_t dtMs, int maxPxPerS) {
+  const int step = (int)((uint32_t)maxPxPerS * (dtMs > 100 ? 100 : dtMs) / 1000);   // a long frame never teleports
+  const int d = target - cur;
+  if (d > step) return cur + step;
+  if (d < -step) return cur - step;
+  return target;
+}
+
+void shuffle(uint8_t* a, int n, uint32_t seed) {
+  uint32_t s = seed ? seed : 1;
+  for (int i = n - 1; i > 0; i--) {
+    s = s * 1664525u + 1013904223u;
+    const int j = (int)((s >> 8) % (uint32_t)(i + 1));
+    const uint8_t t = a[i]; a[i] = a[j]; a[j] = t;
+  }
+}
+
 }  // namespace play

@@ -48,7 +48,7 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 - **Meal** fills Hunger; **snack** +Fun/+Hunger/+2 weight; play −1 weight (weight 10..40, no penalty). Context button: HOME (away/school) > MEDS (sick) > BED (night, untucked) > SNACK.
 - **Bedtime**: BED tucks in + dims the screen; untucked for 60 min → Grumpy (mood only, sad pose) for 30 min after wake.
 - **Boot catch-up** (NTP only): night 0, school 1/4, cap 4 h world, never below 25; "I napped" if off ≥ 15 min. Heartbeat save keeps last-seen ≤ 5 min stale. **No NTP**: no school/night/catch-up, last-seen 0, nap after 2 h untouched.
-- `DEBUG_KEYS` (`PLATFORMIO_BUILD_FLAGS=-DDEBUG_KEYS bun upload`): `F` +1 h, `D`/`N` force day/night, `S` force school, `b` tuck in, `K` 8 h catch-up, `x` snack, `m` medicine, `H` call home, `i` state, `L` language, `e` cycle a forced emotion (rig expressions), `a` hide/show the pet (away), `g` +1 life day (stages and parties; `[life] DEBUG: +1 day`), `E` reset life (panda = egg, others unstarted) and restart, `W` egg warmth 99 (hatches next step), `u` egg +25 warmth (cracks at 33/66/90), `w` 10 s synthetic finger sweep, `[rig]` frame-time line every 3 s (+ the pet's own draw ms, `[rig] head anchor` 1/s, `[rig] idle <pose>`). `-DDEBUG_OFFLINE` skips WiFi (nap after 20 s). `-DLIFE_DEMO` makes a life day last 3 minutes (the calendar is ignored; baby -> grown-up in about 20 minutes).
+- `DEBUG_KEYS` (`PLATFORMIO_BUILD_FLAGS=-DDEBUG_KEYS bun upload`): `F` +1 h, `D`/`N` force day/night, `S` force school, `b` tuck in, `K` 8 h catch-up, `x` snack, `m` medicine, `H` call home, `i` state, `L` language, `e` cycle a forced emotion (rig expressions), `a` hide/show the pet (away), `g` +1 life day (stages and parties; `[life] DEBUG: +1 day`), `l` print life counters/style/rate/nap, `r` cycle a forced style flourish (off/sparkly/sporty/sleepyhead/foodie), `E` reset life (panda = egg, others unstarted) and restart, `W` egg warmth 99 (hatches next step), `u` egg +25 warmth (cracks at 33/66/90), `w` 10 s synthetic finger sweep, `[rig]` frame-time line every 3 s (+ the pet's own draw ms, `[rig] head anchor` 1/s, `[rig] idle <pose>`). `-DDEBUG_OFFLINE` skips WiFi (nap after 20 s). `-DLIFE_DEMO` makes a life day last 3 minutes (the calendar is ignored; baby -> grown-up in about 20 minutes).
 
 ## Invariants / gotchas (these bite — don't relearn them)
 
@@ -74,6 +74,8 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 - **Display on HSPI, touch on VSPI** (separate buses); upright only (`setRotation(1)`).
 - Species swap is **latched, applied only at the top of `loop()`** (atomic; no frame straddles two species). The arena is never realloc'd on swap; the rig re-attaches.
 
+- **Play (play-and-games)**: ONE pet hit object (`ui/pethit`) classifies every touch on the pet (cuddle rub / tap / bath), never per-feature hit tests. ONE interaction mode at a time (`s_mode`: Normal, Bath, Bedtime, Menu, Catch, Memory; `setMode` exits the old before entering the new). Games freeze the care clock in orchestration (`loop()` skips decay; `lastTick` resets on exit), not in `Pet`. Play points, learned tricks and bests live in their own NVS key `"play"` (`io/play_save`, versioned, per species slot), never in the care blob. **Tricks are a rig overlay, not a pose write**: `play/tricks.cpp` keyframes -> `pet_view::trick` -> `PetRig::setMotion` (offset / rotation / squash about a shared pivot; each slot turns about its own centre, so no layer buffer; identity restores the top-left placement). Refused while sick, asleep, eating, hidden, in a game or while the feet are steered; `FLIP_ROTATES` in `play/tricks.h` switches the flip to the no-rotation variant if the rotating one costs too much on the board. Debug key `t` grants both tricks and performs them.
+
 ## Setup mode (first-time-setup)
 
 - Boot gate in `main.cpp` `setup()`: no completed settings (NVS namespace `"setup"`, key `"cfg"`, `src/io/settings.*`) or a settings request -> `src/setup/setup_mode.cpp` (AP + captive portal + gzipped bilingual page `src/setup/portal.html`, Wi-Fi check, Later), which never builds the pet and always leaves by restart.
@@ -86,7 +88,7 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 
 ## Testing
 
-- `bun native` — Unity tests over the pure core and the rig's expression table (hardware-free; the automated safety net). Keep core hardware-free.
+- `bun native` — Unity tests over the pure core and the rig's expression table (hardware-free; the automated safety net; 106 test cases at last count). Keep core hardware-free.
 - render/anim/main are hardware-bound → look-check the rig on the Mac (`bun run sim:shots`), then verify on-device (Elliot flashes + watches; serial traces `[daynight]`/`[care]`/`[save]`/`[swap]`/`[heap]`). Behavior-neutral A/B baseline: `_bmad-output/implementation-artifacts/epic1-baseline.md`.
 
 ## State (2026-12-03)

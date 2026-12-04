@@ -1,6 +1,47 @@
 #include <unity.h>
 #include "pet.h"
 
+// hatch-and-grow D13: the stage rate shortens the decay/poop intervals (x1.5 baby, x1.25 kid)
+static void test_stage_rate_speeds_decay() {
+  Pet a, b, c;
+  b.setStageRateQ8(384);   // baby
+  c.setStageRateQ8(320);   // kid
+  const uint32_t span = 3 * Pet::DECAY_INTERVAL_MS * 4;   // 12 grown-up decay steps
+  a.update(span); b.update(span); c.update(span);
+  TEST_ASSERT_EQUAL_UINT8(100 - 12, a.hunger());
+  TEST_ASSERT_EQUAL_UINT8(100 - 18, b.hunger());   // x1.5
+  TEST_ASSERT_EQUAL_UINT8(100 - 15, c.hunger());   // x1.25
+  // the catch-up uses the same intervals
+  Pet d; d.setStageRateQ8(384);
+  d.catchUp(span);
+  TEST_ASSERT_EQUAL_UINT8(100 - 18, d.hunger());
+}
+
+// The rate touches the needs only: the sick onset still counts plain world time.
+static void test_stage_rate_leaves_sick_timer() {
+  Pet p; p.setStageRateQ8(384);
+  p.load(0, 100, 100, 100, 0);
+  p.update(Pet::SICK_MS - 1000);
+  TEST_ASSERT_FALSE(p.sick());
+  p.update(1000);
+  TEST_ASSERT_TRUE(p.sick());
+}
+
+// A stage nap pauses the world like night sleep, shows Sleepy, and a care action ends it.
+static void test_stage_nap_pauses_and_wakes() {
+  Pet p;
+  p.update(Pet::EXCITED_MS);                         // settle past the Excited window
+  p.setStageNap(true);
+  TEST_ASSERT_TRUE(p.nightSleeping());
+  TEST_ASSERT_FALSE(p.napping());                    // not the clock-unknown nap
+  TEST_ASSERT_EQUAL(Emotion::Sleepy, p.emotion());
+  p.update(Pet::DECAY_INTERVAL_MS * 5);
+  TEST_ASSERT_EQUAL_UINT8(100, p.hunger());          // meters hold
+  p.meal();
+  TEST_ASSERT_FALSE(p.stageNapping());
+  TEST_ASSERT_FALSE(p.nightSleeping());
+}
+
 void setUp(void) {}
 void tearDown(void) {}
 
@@ -498,5 +539,8 @@ int main(int, char**) {
   RUN_TEST(test_load_restores_state);
   RUN_TEST(test_load_clamps_corrupt);
   RUN_TEST(test_state_round_trip_and_clamp);
+  RUN_TEST(test_stage_rate_speeds_decay);
+  RUN_TEST(test_stage_rate_leaves_sick_timer);
+  RUN_TEST(test_stage_nap_pauses_and_wakes);
   return UNITY_END();
 }

@@ -179,7 +179,7 @@ week uses `-DLIFE_DEMO`.
 
 ## 6. Style from care
 
-- [ ] 6.1 Call `life::noteCare` at the care action sites in `src/main.cpp`:
+- [x] 6.1 Call `life::noteCare` at the care action sites in `src/main.cpp`: _(compile-verified; on-device check pending after merge)_ Sites: bath complete (only if poop or Hygiene < 100), Quick play, BOOK read, context snack, tuck-in (lamp and context button, only if `!missedBedtime`). Games: `careNote(life::CareKind::Play)` hook documented at `onGameClose`. Debug key is `l` (`y` was taken).
   - clean, only when there was something to clean;
   - play;
   - BOOK/read;
@@ -187,24 +187,24 @@ week uses `-DLIFE_DEMO`.
   
   Count only for an active baby, kid or teen. Verify: debug key `y` prints counters
   that rise with each kind of care, and mashing PLAY adds no more than 4 an hour.
-- [ ] 6.2 At grown-up, decide and save the style (frozen), and choose the grown-up gift
+- [x] 6.2 At grown-up, decide and save the style (frozen), and choose the grown-up gift _(compile-verified; on-device check pending after merge)_ Already frozen by `life::refresh`; gift via `giftsEarned`; nothing new needed.
   to match: tiara, sweatband, nightcap or chef hat. Verify on the device: play-heavy
   care on a `LIFE_DEMO` week ends sporty with a sweatband, and a no-care run ends
   sparkly with a tiara.
-- [ ] 6.3 Add the favourite idle flourish (design D10), at most once every ~4 minutes,
+- [x] 6.3 Add the favourite idle flourish (design D10), at most once every ~4 minutes, _(compile-verified; on-device check pending after merge)_ Sparkly burst at the head, sporty rig hop, sleepyhead moon bubble, foodie treat bubble (no body art); every 4 min (30 s in LIFE_DEMO); debug key `r` cycles a forced style.
   while home, Happy and awake. Verify on the device: each of the four styles, set via a debug
   override, shows its flourish within a few minutes.
 
 ## 7. Babies need more
 
-- [ ] 7.1 Add `Pet::setStageRateQ8()`, which divides the decay and poop intervals,
+- [x] 7.1 Add `Pet::setStageRateQ8()`, which divides the decay and poop intervals, _(compile-verified; on-device check pending after merge)_ `Pet::setStageRateQ8` scales the decay/poop intervals; 3 native cases; `applyNeedRate()` at boot, swap, stage rise and hatch.
   both measured in world time, by the factor. Do not speed up the world clock itself,
   so the sick and grandma timers stay untouched, school mode composes by itself, and
   `Pet::catchUp` uses the same intervals. Set the rate from `life::needRateQ8(stage)`
   at boot, on a stage change, and on a swap. Add one native case for the composed rate, if the hook lives in
   `pet.cpp`. Verify: `bun native` passes, and on the device a baby's meters fall
   visibly faster than a grown-up's in the same demo window.
-- [ ] 7.2 Add naps: a core awake counter, plus `Pet::setStageNap()` (not the clock-unknown `setNap`), which pauses the
+- [x] 7.2 Add naps: a core awake counter, plus `Pet::setStageNap()` (not the clock-unknown `setNap`), which pauses the _(compile-verified; on-device check pending after merge)_ `Pet::setStageNap` (pauses the world, Sleepy, ended by careHook); main counts awake time (home, day, no school, clock known), baby 90/20 min, kid 180/20, 30x shorter in LIFE_DEMO; a touch ends it.
   world clock like night sleep and shows as Sleepy. Never nap at night, at school, at
   grandma's, or in the clock-unknown sleep. Any
   touch or care action wakes the pet and resets the counter. Verify on the device, in a

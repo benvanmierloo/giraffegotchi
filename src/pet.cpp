@@ -59,6 +59,7 @@ void Pet::add(StatId s, uint8_t amount) {
 void Pet::careHook() {
   sinceFeed_ = 0;   // any care action triggers the Excited reaction (and the night wake window)
   grumpyMs_  = 0;   // any care action cheers up a grumpy morning
+  stageNap_  = false;   // and ends a baby's daytime nap
   if (sick_ && ++sickCares_ >= CURE_CARE_ACTIONS) recover();   // 2 care actions cure
 }
 
@@ -189,8 +190,8 @@ void Pet::update(uint32_t elapsedMs) {
 
   // Poop spawns on its own timer; each appearance knocks Hygiene down once.
   poopAccum_ += worldMs;
-  while (poopAccum_ >= POOP_INTERVAL_MS) {
-    poopAccum_ -= POOP_INTERVAL_MS;
+  while (poopAccum_ >= poopInterval()) {
+    poopAccum_ -= poopInterval();
     if (poop_ < MAX_POOP) poop_++;
     // The tick costs Hygiene even at the cap (no fifth poop), so it can reach 0.
     uint8_t& hy = stats_[int(StatId::Hygiene)];
@@ -200,8 +201,8 @@ void Pet::update(uint32_t elapsedMs) {
   // Hunger/Thirst/Fun decay on a shared accumulator. Hygiene is NOT timed —
   // it only drops from poop, so its meter moves at a similar pace to the rest.
   accum_ += worldMs;
-  while (accum_ >= DECAY_INTERVAL_MS) {
-    accum_ -= DECAY_INTERVAL_MS;
+  while (accum_ >= decayInterval()) {
+    accum_ -= decayInterval();
     for (uint8_t i = 0; i < STAT_COUNT; i++) {
       if (i == int(StatId::Hygiene)) continue;
       stats_[i] = stats_[i] > DECAY_STEP ? (uint8_t)(stats_[i] - DECAY_STEP) : 0;
@@ -239,16 +240,16 @@ static uint8_t floorSub(uint8_t v, uint32_t d) {
 void Pet::catchUp(uint32_t worldMs) {
   if (away_ || worldMs == 0) return;      // at grandma's nothing is caught up
   const uint64_t p = (uint64_t)poopAccum_ + worldMs;
-  const uint32_t ticks = (uint32_t)(p / POOP_INTERVAL_MS);
-  poopAccum_ = (uint32_t)(p % POOP_INTERVAL_MS);
+  const uint32_t ticks = (uint32_t)(p / poopInterval());
+  poopAccum_ = (uint32_t)(p % poopInterval());
   uint8_t& hy = stats_[int(StatId::Hygiene)];
   for (uint32_t i = 0; i < ticks; i++) {
     if (poop_ < MAX_POOP) poop_++;
     hy = floorSub(hy, POOP_SPAWN_PENALTY);
   }
   const uint64_t a = (uint64_t)accum_ + worldMs;
-  const uint32_t steps = (uint32_t)(a / DECAY_INTERVAL_MS);
-  accum_ = (uint32_t)(a % DECAY_INTERVAL_MS);
+  const uint32_t steps = (uint32_t)(a / decayInterval());
+  accum_ = (uint32_t)(a % decayInterval());
   for (uint8_t i = 0; i < STAT_COUNT; i++)
     if (i != int(StatId::Hygiene)) stats_[i] = floorSub(stats_[i], steps * DECAY_STEP);
 }
@@ -256,7 +257,7 @@ void Pet::catchUp(uint32_t worldMs) {
 // Asleep = the offline nap, or the night window with no care action recently
 // (a feed/drink/play/clean wakes it for NIGHT_WAKE_MS, then it sleeps again).
 bool Pet::nightSleeping() const {
-  return napMode_ || (nightMode_ && sinceFeed_ >= NIGHT_WAKE_MS);
+  return napMode_ || stageNap_ || (nightMode_ && sinceFeed_ >= NIGHT_WAKE_MS);
 }
 
 Emotion Pet::emotion() const {

@@ -1,3 +1,4 @@
+#include "../../src/play/tricks.h"
 #include "app.h"
 
 #include <stdio.h>
@@ -23,6 +24,13 @@
 #include "ui/bedtime.h"
 #include "ui/playmenu.h"
 #include "ui/gameshell.h"
+#include "ui/catchgame.h"
+#include "ui/memorygame.h"
+#include "art/panda_props.h"
+#include "art/cheetah_props.h"
+#include "art/duck_props.h"
+#include "art/groundhog_props.h"
+#include "art/flamingo_props.h"
 #include "species/egg_looks.h"
 // CMakeLists.txt defines SIM_HAVE_<SPECIES> for every src/art/<species>_parts.c
 // it found, so a species shows up here as soon as it has been cut.
@@ -90,6 +98,9 @@ uint8_t s_arena[ARENA_BYTES] __attribute__((aligned(4)));
 const uint32_t BABY_TWEEN_MS = 600;
 
 PetRig s_rig;
+bool s_trickOn = false;
+play::Trick s_trick = play::Trick::Flip;
+uint32_t s_trickT0 = 0;
 lv_obj_t* s_prop = nullptr;   // stand-in for the food / ball / bubble
 enum Anim { A_NONE, A_EAT, A_KICK, A_DREAM };
 Anim s_anim = A_NONE;
@@ -190,6 +201,7 @@ bool begin(bool parts_in_ram) {
   actionbar::build(scr, SIM_ACTIONS, sizeof(SIM_ACTIONS) / sizeof(SIM_ACTIONS[0]), onAction);
   bath::build(scr);                        // sponge + bar + bubbles (hidden), under the egg screen
   bedtime::build(scr, nullptr);            // blanket + lamp (hidden)
+  catch_game::build(scr);                  // the falling items (hidden)
   gameshell::build(scr, nullptr);          // game close control (hidden)
   egg::build(scr);                         // the egg screen overlay (hidden)
   fx::buildBanner(scr);                    // after the action bar: draws over the buttons
@@ -204,8 +216,18 @@ const uint32_t EAT_DROP_MS = 450, EAT_BITE_MS = 200, EAT_TOTAL_MS = EAT_DROP_MS 
 const uint32_t KICK_MS = 2400, KICK_ROLL_END = 600, KICK_LAUNCH = 1150, DREAM_MS = 3800;
 const int32_t KICK_CONTACT_X = 195, KICK_REST_Y = 150;
 
+bool s_catchOn = false, s_mouthOpenCue = false;
+void catchFeet(bool on, int x, int y) { if (on) s_rig.setFeet(x, y); else s_rig.setFeet(s_sp->x + (s_sp->parts->boxFeetX >= 0 ? s_sp->parts->boxFeetX : s_sp->w / 2), s_sp->y + (s_sp->parts->boxFeetY >= 0 ? s_sp->parts->boxFeetY : s_sp->h)); }
+bool catchMouth(int& mx, int& my, int& hw) { RigAnchors a; if (!s_rig.anchors(a)) return false; mx = a.mouthX; my = a.mouthY; hw = a.headHalfW; return true; }
+void catchMouthOpen() { s_mouthOpenCue = true; }
+
 void tick(const RigInput& in0) {
   RigInput in = in0;
+  if (s_catchOn) {
+    if (catch_game::tick(in.now_ms, in.pointer, in.px, in.py)) { s_catchOn = false; printf("[sim] catch over: %d\n", catch_game::count()); catch_game::stop(); }
+    if (s_mouthOpenCue) { in.force_mouth = 1; s_mouthOpenCue = false; }
+  }
+  if (memory_game::active()) memory_game::tick(in.now_ms);
   bool prop = false;
   int32_t px = 0, py = 0;
   lv_color_t pc = lv_color_hex(0x3A9A3A);
@@ -250,6 +272,14 @@ void tick(const RigInput& in0) {
     lv_obj_set_pos(s_prop, px - 6, py - 6);
   }
   lv_obj_set_hidden(s_prop, !prop);
+  if (s_trickOn) {
+    play::TrickPose tp;
+    if (play::trickPose(s_trick, in.now_ms - s_trickT0, tp)) {
+      PetRig::Motion m;
+      m.dx = tp.dx; m.dy = tp.dy; m.angle10 = tp.angle10; m.sx256 = tp.sx256; m.sy256 = tp.sy256; m.pivotUp = tp.pivotUp;
+      s_rig.setMotion(m);
+    } else { s_trickOn = false; s_rig.clearMotion(); }
+  }
   s_rig.update(in);
   gift::tick(in.now_ms);
   decor::tick(in.now_ms, true);
@@ -278,6 +308,28 @@ void showBath(int pct, int sx, int sy, uint32_t now_ms) { bath::debugShow(pct, s
 void showBedtime(bool lay) { bedtime::debugShow(Rect{(int16_t)s_sp->x, (int16_t)s_sp->y, (int16_t)s_sp->w, (int16_t)s_sp->h}, lay); }
 void showSleepBlanket() { bedtime::showSleeping(true, Rect{(int16_t)s_sp->x, (int16_t)s_sp->y, (int16_t)s_sp->w, (int16_t)s_sp->h}); }
 void showPlayMenu() { playmenu::open(nullptr); }
+void startCatch(uint32_t now_ms) {
+  actionbar::setVisible(false); hud::setVisible(false); gameshell::show(true);
+  const lv_image_dsc_t* food = nullptr;
+  if (!strcmp(s_sp->name, "panda")) food = &PANDA_PROP_FOOD;
+  else if (!strcmp(s_sp->name, "cheetah")) food = &CHEETAH_PROP_FOOD;
+  else if (!strcmp(s_sp->name, "duck")) food = &DUCK_PROP_FOOD;
+  else if (!strcmp(s_sp->name, "groundhog")) food = &GROUNDHOG_PROP_FOOD;
+  else if (!strcmp(s_sp->name, "flamingo")) food = &FLAMINGO_PROP_FOOD;   // giraffe: no food art, stars only
+  static const catch_game::PetHooks hooks = {catchFeet, catchMouth, catchMouthOpen};
+  catch_game::start(now_ms, hooks, food, food ? 40 : 0, food ? 40 : 0, 256, 12345);
+  s_catchOn = true;
+  gameshell::raise();
+}
+void startMemory(uint32_t now_ms, int solvePairs, int flipTo) {
+  actionbar::setVisible(false); hud::setVisible(false); gameshell::show(true);
+  const PartSet* sets[8]; int n = 0;
+  for (int i = 0; i < SPECIES_COUNT && n < 8; i++) sets[n++] = SPECIES[i].parts;
+  memory_game::start(lv_screen_active(), sets, n, now_ms, 777);
+  if (solvePairs > 0) memory_game::debugSolve(solvePairs);
+  if (flipTo >= 0) memory_game::debugTap(flipTo);
+  gameshell::raise();
+}
 void showGame(const char* title) { actionbar::setVisible(false); hud::setVisible(false); gameshell::show(true); gameshell::setTitle(title); }
 void setDate(int month, int day) { decor::setDate(month, day); }
 void setBirthday(int month, int day, const char* name) { decor::setBirthday(month, day, name); }
@@ -439,6 +491,7 @@ void swapRoundTrip() {
 void playEat(uint32_t now_ms) { s_anim = A_EAT; s_animT0 = now_ms; printf("[sim] eat\n"); }
 void playKick(uint32_t now_ms) { s_anim = A_KICK; s_animT0 = now_ms; printf("[sim] kick\n"); }
 void playDaydream(uint32_t now_ms) { s_anim = A_DREAM; s_animT0 = now_ms; printf("[sim] daydream\n"); }
+void playTrick(int kind, uint32_t now) { s_trickOn = true; s_trick = (play::Trick)kind; s_trickT0 = now; }
 void playIdle(const char* name) { s_rig.playIdle(name); printf("[sim] idle %s\n", name); }
 
 }  // namespace app

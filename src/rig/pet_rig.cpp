@@ -61,7 +61,10 @@ void PetRig::create(lv_obj_t* parent) {
 }
 
 void PetRig::resetCache() {
-  for (int s = 0; s < S_COUNT; s++) last_[s] = {INT32_MIN, INT32_MIN, INT32_MIN, INT32_MIN, false};
+  for (int s = 0; s < S_COUNT; s++) {
+    last_[s] = {INT32_MIN, INT32_MIN, INT32_MIN, INT32_MIN, false, false, 0, 0, 0};
+    if (slot_[s]) { lv_image_set_pivot(slot_[s], 0, 0); lv_image_set_rotation(slot_[s], 0); }
+  }
 }
 
 // ---- part sets + the arena ---------------------------------------------------------
@@ -233,12 +236,38 @@ void PetRig::show(Slot s, int role, float ox, float oy, float scale, float sy_mu
     cx = body_x_ + (d.x + d.w * 0.5f - set_->feetX + ox) * sb_;
     cy = body_y_ + (d.y + d.h * 0.5f - set_->feetY + oy) * sb_;
   }
-  const float sx = scale, sy = scale * sy_mul;
-  const int32_t zx = (int32_t)lroundf(sx * 256.f), zy = (int32_t)lroundf(sy * 256.f);
-  const int32_t x = (int32_t)floorf(cx - d.w * sx * 0.5f + 0.5f);
-  const int32_t y = (int32_t)floorf(cy - d.h * sy * 0.5f + 0.5f);
+  float sx = scale, sy = scale * sy_mul;
   lv_obj_t* o = slot_[s];
   Placed& l = last_[s];
+  int32_t rot = 0;
+  if (motion_on_) {
+    // Overlay about the shared pivot: squash/stretch the offset from it, then rotate it, then move.
+    const Motion& m = motion_;
+    const float px = (float)feet_x_, py = (float)feet_y_ - m.pivotUp;
+    const float msx = m.sx256 / 256.f, msy = m.sy256 / 256.f;
+    const float rx = (cx - px) * msx, ry = (cy - py) * msy;
+    const float a = m.angle10 * (3.1415927f / 1800.f), ca = cosf(a), sa = sinf(a);
+    cx = px + rx * ca - ry * sa + m.dx;
+    cy = py + rx * sa + ry * ca + m.dy;
+    sx *= msx;
+    sy *= msy;
+    rot = ((m.angle10 % 3600) + 3600) % 3600;
+  }
+  const int32_t zx = (int32_t)lroundf(sx * 256.f), zy = (int32_t)lroundf(sy * 256.f);
+  int32_t x, y;
+  if (motion_on_) {   // turn / scale about the image's own centre; the box stays unscaled
+    x = (int32_t)floorf(cx - d.w * 0.5f + 0.5f);
+    y = (int32_t)floorf(cy - d.h * 0.5f + 0.5f);
+    if (!l.centre || l.pw != d.w || l.ph != d.h) {
+      lv_image_set_pivot(o, d.w / 2, d.h / 2);
+      l.centre = true; l.pw = d.w; l.ph = d.h;
+    }
+  } else {
+    x = (int32_t)floorf(cx - d.w * sx * 0.5f + 0.5f);
+    y = (int32_t)floorf(cy - d.h * sy * 0.5f + 0.5f);
+    if (l.centre) { lv_image_set_pivot(o, 0, 0); l.centre = false; l.pw = l.ph = 0; }
+  }
+  if (rot != l.rot) { lv_image_set_rotation(o, rot); l.rot = rot; }
   if (zx != l.sx) { lv_image_set_scale_x(o, (uint32_t)zx); l.sx = zx; }
   if (zy != l.sy) { lv_image_set_scale_y(o, (uint32_t)zy); l.sy = zy; }
   if (x != l.x || y != l.y) { lv_obj_set_pos(o, x, y); l.x = x; l.y = y; }
@@ -253,7 +282,8 @@ bool PetRig::contains(int32_t x, int32_t y) const {
     if (!l.vis || slot_role_[s] < 0) continue;
     const PartDef& d = set_->parts[slot_role_[s]];
     const int32_t w = d.w * l.sx / 256, h = d.h * l.sy / 256;
-    if (x >= l.x && x < l.x + w && y >= l.y && y < l.y + h) return true;
+    const int32_t bx = l.centre ? l.x + (d.w - w) / 2 : l.x, by = l.centre ? l.y + (d.h - h) / 2 : l.y;
+    if (x >= bx && x < bx + w && y >= by && y < by + h) return true;
   }
   return false;
 }

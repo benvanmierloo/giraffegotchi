@@ -55,7 +55,7 @@ constexpr int      MEM_COLS          = 4;
 constexpr int      MEM_ROWS          = 3;
 constexpr int      MEM_PAIRS         = 6;
 constexpr int      MEM_CARD_W        = 72;
-constexpr int      MEM_CARD_H        = 68;
+constexpr int      MEM_CARD_H        = 56;   // 3 rows + the 44 px header (close control) fit 240 px; 72 wide keeps the 64 px floor
 constexpr uint32_t MEM_MISMATCH_MS   = 800;
 
 // --- tricks (D9) ---

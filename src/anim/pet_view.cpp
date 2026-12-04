@@ -4,6 +4,7 @@
 #include "../species/registry.h"   // activeSpecies()
 #include "../species/species.h"
 #include "../rig/pet_rig.h"
+#include "../play/tricks.h"
 #ifdef DEBUG_KEYS
 #include <esp_heap_caps.h>
 #endif
@@ -23,10 +24,16 @@ pet_view::Mouth s_mouth = pet_view::Mouth::Auto;
 int        s_feetX = 0, s_feetY = 0;   // the resting feet placement (the hop offsets from it)
 uint32_t   s_hopT0 = 0;                // millis() of the hop's start; 0 = none
 bool       s_hopOn = false;
+bool       s_feetOvOn = false;         // a game steers the feet (catch): overrides the rest placement
+int        s_feetOvX = 0, s_feetOvY = 0;
+bool       s_trickOn = false;          // a trick overlay is running (play-and-games 8)
+play::Trick s_trick = play::Trick::Flip;
+uint32_t   s_trickT0 = 0;
 constexpr uint32_t HOP_MS = 380;
 constexpr int      HOP_PX = 14;
 #ifdef DEBUG_KEYS
 bool       s_baby = false;
+uint32_t   s_trickFrames = 0;     // frames of the running trick (8.1 spike: avg frame time)
 uint32_t   s_sweepT0 = 0, s_sweepMs = 0;
 uint32_t   s_anchorNext = 0;      // next [rig] head anchor line
 #endif
@@ -68,6 +75,9 @@ void onSpeciesChanged() {
     s_feetX = sp.geom.x + fx;
     s_feetY = sp.geom.y + fy;
     s_hopOn = false;
+    s_trickOn = false;
+    s_rig.clearMotion();
+    s_feetOvOn = false;
     s_rig.setFeet(s_feetX, s_feetY);
     attachRig();
   } else {
@@ -101,6 +111,7 @@ void showSpecial(Special s, Emotion e) {
 
 void setVisible(bool visible) {
   s_visible = visible;
+  if (!visible && s_trickOn) { s_trickOn = false; s_rig.clearMotion(); }
   applyVisibility();
 }
 
@@ -133,10 +144,31 @@ void lookAt(int x, int y, uint8_t prio) {
   s_lookY = y;
 }
 
+bool tricking() { return s_trickOn; }
+
+bool trick(play::Trick t, uint32_t now) {
+  if (!s_rigOn || !s_visible || s_feetOvOn || s_trickOn) return false;
+  s_trickOn = true;
+  s_trick = t;
+  s_trickT0 = now ? now : 1;
+#ifdef DEBUG_KEYS
+  s_trickFrames = 0;
+#endif
+  s_hopOn = false;
+  return true;
+}
+
 void hop(uint32_t now) {
-  if (!s_rigOn || !s_visible) return;
+  if (!s_rigOn || !s_visible || s_trickOn) return;
   s_hopOn = true;
   s_hopT0 = now;
+}
+
+void setFeetOverride(bool on, int x, int y) {
+  s_feetOvOn = on;
+  s_feetOvX = x;
+  s_feetOvY = y;
+  if (s_rigOn && s_visible) s_rig.setFeet(on ? x : s_feetX, on ? y : s_feetY);   // off: back to the rest placement at once
 }
 
 void mouthCue(Mouth m) { s_mouth = m; }
@@ -150,7 +182,31 @@ void tick(uint32_t now, bool touchDown, int tx, int ty) {
   s_lookPrio = 0;
   s_mouth = Mouth::Auto;
   if (!s_rigOn || !s_visible) return;
-  if (s_hopOn) {                       // feet follow a half sine; land exactly back on the rest placement
+  if (s_trickOn) {   // the overlay: a keyframe pose, cleared (identity) when the table ends
+    play::TrickPose tp;
+    if (s_feetOvOn || !play::trickPose(s_trick, now - s_trickT0, tp)) {
+#ifdef DEBUG_KEYS
+      if (s_trickFrames) Serial.printf("[rig] trick %s: %u frames, avg %.1f ms/frame (flip rotates: %d)\n",
+                                       s_trick == play::Trick::Flip ? "flip" : "dance", (unsigned)s_trickFrames,
+                                       (double)(now - s_trickT0) / s_trickFrames, (int)play::FLIP_ROTATES);
+      s_trickFrames = 0;
+#endif
+      s_trickOn = false;
+      s_rig.clearMotion();
+    } else {
+#ifdef DEBUG_KEYS
+      s_trickFrames++;
+#endif
+      PetRig::Motion m;
+      m.dx = tp.dx; m.dy = tp.dy; m.angle10 = tp.angle10;
+      m.sx256 = tp.sx256; m.sy256 = tp.sy256; m.pivotUp = tp.pivotUp;
+      s_rig.setMotion(m);
+    }
+  }
+  if (s_feetOvOn) {
+    s_hopOn = false;
+    s_rig.setFeet(s_feetOvX, s_feetOvY);
+  } else if (s_hopOn) {                       // feet follow a half sine; land exactly back on the rest placement
     const uint32_t t = now - s_hopT0;
     if (t >= HOP_MS) { s_hopOn = false; s_rig.setFeet(s_feetX, s_feetY); }
     else s_rig.setFeet(s_feetX, s_feetY - (int)(HOP_PX * sinf(3.14159265f * (float)t / (float)HOP_MS)));
