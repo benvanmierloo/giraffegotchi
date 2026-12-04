@@ -12,6 +12,7 @@ struct Hooks {
   void (*displayBegin)();               // tft init + rotation + backlight + display::begin
   void (*touchBegin)();                 // touch SPI + controller
   bool (*touchPoint)(int& x, int& y);   // pressed? + point in screen pixels
+  void (*backlight)(uint8_t level);     // 0..255 (dims after 2 min idle)
 };
 
 // Why the next boot should open setup mode. Kept in RTC_NOINIT memory, trusted

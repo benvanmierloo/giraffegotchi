@@ -12,6 +12,10 @@ WebServer* s_srv = nullptr;
 Context    s_ctx;
 const char* PAGE_URL = "http://192.168.4.1/";
 
+// Only the page's own endpoints count as activity: a phone idling on the AP keeps
+// sending captive probes (answered by onNotFound) and must not hold settings mode open.
+void activity() { if (s_ctx.onActivity) s_ctx.onActivity(); }
+
 // JSON string with ", \ and control characters escaped (UTF-8 passes through).
 void jsonStr(String& out, const char* s) {
   out += '"';
@@ -38,6 +42,7 @@ void ymd(String& out, uint32_t d) {
 }
 
 void handlePage() {
+  activity();
   s_srv->sendHeader("Content-Encoding", "gzip");
   s_srv->sendHeader("Cache-Control", "no-cache");
   s_srv->send_P(200, "text/html; charset=utf-8", (const char*)PORTAL_HTML_GZ, PORTAL_HTML_GZ_LEN);
@@ -83,6 +88,7 @@ void buildCfg(String& j) {
 }
 
 void handleCfg() {
+  activity();
   String j;
   buildCfg(j);
   s_srv->sendHeader("Cache-Control", "no-store");
@@ -127,6 +133,7 @@ void logSaved(const char* tag, const setup_rules::FormResult& r) {
 }
 
 void handleSave() {
+  activity();
   Args* a = new Args();               // ~0.4 KB, only for this request
   for (int i = 0; i < NKEYS; i++) {
     a->has[i] = s_srv->hasArg(KEYS[i]);
@@ -163,10 +170,11 @@ void begin(WebServer& server, const Context& ctx) {
   server.on("/cfg.json", HTTP_GET, handleCfg);
   server.on("/save", HTTP_POST, handleSave);
   server.on("/scan", HTTP_POST, [] {
+    activity();
     s_srv->send(200, "application/json", "{\"ok\":true}");
     if (s_ctx.requestRescan) s_ctx.requestRescan();
   });
-  server.on("/ping", HTTP_GET, [] { s_srv->send(204); });
+  server.on("/ping", HTTP_GET, [] { activity(); s_srv->send(204); });
   server.onNotFound([] {              // captive portal: any other URL -> the page
     s_srv->sendHeader("Location", PAGE_URL, true);
     s_srv->send(302, "text/plain", "");

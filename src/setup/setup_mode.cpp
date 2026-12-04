@@ -14,6 +14,7 @@
 #include "../io/settings.h"
 #include "../render/draw.h"
 #include "portal.h"
+#include "grownups.h"
 
 // Setup mode has the whole heap to itself (no pose/ball buffers, no scene), so
 // its screens are rebuilt on each step (like the picker), not created once.
@@ -53,6 +54,22 @@ enum class Phase : uint8_t { Portal, Checking, Failed };
 Phase    s_phase = Phase::Portal;
 uint32_t s_saveAt = 0;               // tear down + check (or restart) at this millis(); 0 = none
 bool     s_saveCheck = false;
+
+// D13: settings mode returns to the pet after 10 min with no page request, touch
+// or BOOT press; first-time setup never times out. Both dim the backlight after 2 min.
+#ifndef SETTINGS_IDLE_MS
+#define SETTINGS_IDLE_MS (10UL * 60 * 1000)
+#endif
+uint32_t s_idleLimit = SETTINGS_IDLE_MS;
+const uint32_t DIM_AFTER_MS = 2UL * 60 * 1000;
+uint32_t s_lastActivity = 0;
+bool     s_dimmed = false;
+bool     s_touchDown = false;
+
+void activity() {
+  s_lastActivity = millis();
+  if (s_dimmed) { s_dimmed = false; if (s_hw.backlight) s_hw.backlight(255); }
+}
 lv_obj_t* s_btnNl = nullptr;
 lv_obj_t* s_btnEn = nullptr;
 lv_obj_t* s_nextLbl = nullptr;
@@ -129,6 +146,7 @@ void startServer() {
   ctx.netCount = &s_netCount;
   ctx.firstTime = s_firstTime;
   ctx.requestRescan = [] { s_rescanAt = millis() + 300; if (!s_rescanAt) s_rescanAt = 1; };
+  ctx.onActivity = activity;
   ctx.onSaved = onSaved;                                  // D6: the Wi-Fi check
   portal::begin(*s_server, ctx);
   s_server->begin();
@@ -256,9 +274,12 @@ void openLaterConfirm() {
 }
 void onLater(lv_event_t*) { openLaterConfirm(); }
 
-// Under the QR: "Later" in first-time setup.
+void onBack(lv_event_t*) { Serial.println("[setup] back to my pet"); restartInto(Intent::None); }
+
+// Under the QR: "Later" in first-time setup, "Back to my pet" in settings mode (D13).
 void cornerButton(lv_obj_t* r) {
   if (s_firstTime) button(r, 30, 192, 100, 38, tr(TextId::SetupLater), onLater, nullptr);
+  else button(r, 10, 190, 140, 44, tr(TextId::SetupBack), onBack, nullptr);
 }
 
 // D1 step 2: the Wi-Fi join QR, the name + password in text, 3 numbered steps.
@@ -401,6 +422,8 @@ void finishSave() {
 void touchRead(lv_indev_t*, lv_indev_data_t* d) {
   static int x = 0, y = 0;
   const bool down = s_hw.touchPoint(x, y);
+  s_touchDown = down;
+  if (down) activity();
   d->point.x = x;
   d->point.y = y;
   d->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
@@ -436,11 +459,30 @@ void serialKeys() {
     else if (c == 'l' && s_phase == Phase::Portal && s_server) openLaterConfirm();
     else if (c == 'y' && s_confirm) later();
     else if (c == 'C' && s_confirm) closeConfirm();
+    else if (grownups::debugKey(c)) {}        // T virtual BOOT, C cancel the erase screen
+    else if (c == 'b' && !s_firstTime) { Serial.println("[setup] DEBUG_KEYS b: back to my pet"); restartInto(Intent::None); }
+    else if (c == 'i') { s_idleLimit = 60000; Serial.println("[setup] DEBUG_KEYS i: settings timeout 60 s"); }
     else if (c == 'u') { settings::setComplete(false); Serial.println("[setup] DEBUG_KEYS u: complete cleared"); Serial.flush(); esp_restart(); }
     else if (c == 'X') { settings::forget(); Serial.flush(); esp_restart(); }
     else if (c == 'q') { Serial.println("[setup] DEBUG_KEYS q: restart"); Serial.flush(); esp_restart(); }
   }
 #endif
+}
+
+// Called every loop pass: BOOT button, backlight dim, settings-mode timeout.
+void housekeeping() {
+  grownups::poll(millis(), s_touchDown);
+  if (grownups::buttonDown()) activity();
+  const uint32_t now = millis();                  // after activity(): never older than s_lastActivity
+  if (!s_dimmed && now - s_lastActivity >= DIM_AFTER_MS) {
+    s_dimmed = true;
+    if (s_hw.backlight) s_hw.backlight(28);
+    Serial.println("[setup] idle 2 min: backlight dimmed");
+  }
+  if (!s_firstTime && s_phase == Phase::Portal && !s_saveAt && now - s_lastActivity >= s_idleLimit) {
+    Serial.printf("[setup] settings mode idle %lu s: back to the pet, nothing changed\n", (unsigned long)(s_idleLimit / 1000));
+    restartInto(Intent::None);
+  }
 }
 
 // AP + DNS + web server, then the join screen.
@@ -509,10 +551,12 @@ void run(const Hooks& hw, bool firstTime, bool askLanguage) {
   lv_indev_set_read_cb(indev, touchRead);
   lv_timer_set_period(lv_indev_get_read_timer(indev), 10);
 
+  grownups::begin({nullptr, nullptr});      // BOOT: hint + erase screen; settings release = nothing here
+  activity();
   if (s_askLanguage) {
     buildLanguageScreen();
     logHeap("screen");
-    while (!s_nextTapped) { serialKeys(); pump(5); }
+    while (!s_nextTapped) { serialKeys(); housekeeping(); pump(5); }
     Serial.printf("[setup] language chosen: %s\n", language() == Lang::EN ? "EN" : "NL");
   } else {
     logHeap("screen");
@@ -526,6 +570,7 @@ void run(const Hooks& hw, bool firstTime, bool askLanguage) {
     if (s_rescanAt && (int32_t)(millis() - s_rescanAt) >= 0) { s_rescanAt = 0; if (s_phase == Phase::Portal) rescan(); }
     if (s_saveAt && (int32_t)(millis() - s_saveAt) >= 0) { s_saveAt = 0; finishSave(); }
     serialKeys();
+    housekeeping();
     lv_timer_handler();
     delay(5);
   }

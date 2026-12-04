@@ -19,6 +19,7 @@
 #include "care_config.h"
 #include "io/settings.h"
 #include "setup/setup_mode.h"
+#include "setup/grownups.h"
 
 // Developer seed values, injected from .env by tools/load_env.py and read only by
 // devSeed() (first-time-setup D16). The running firmware reads settings:: instead.
@@ -565,6 +566,8 @@ static lv_obj_t* s_pkIcon[PK_PAGE];
 static lv_obj_t* s_pkName[PK_PAGE];
 static lv_obj_t* s_pkMore;
 static lv_obj_t* s_pkSwapping;
+static const uint32_t GEAR_HOLD_MS = 3000;   // grown-ups' gear: only a 3 s hold opens the confirm (D13)
+static uint32_t s_gearAt = 0;                // gear pressed at (0 = not held)
 static lv_image_dsc_t s_pkDsc[PK_PAGE];
 static int s_pkPage = 0;
 
@@ -608,6 +611,7 @@ static void openPicker() {
 static void hidePicker() {
   if (s_pk) lv_obj_delete_async(s_pk);  // async: may be called from one of its own events
   s_pk = nullptr;
+  s_gearAt = 0;
   draw::show(ui::sceneRoot(), true);
   ui::repaint();
   s_pickerOpen = false;
@@ -629,6 +633,10 @@ static void onPickerTile(lv_event_t* e) {
 }
 static void onPickerBack(lv_event_t*) { closePicker(); }
 static void onPickerMore(lv_event_t*) { pickerFill((s_pkPage + 1) % pickerPages()); }
+static void onPickerGear(lv_event_t* e) {   // press stamps, release / press-lost clears; loop() times it
+  if (lv_event_get_code(e) == LV_EVENT_PRESSED) { s_gearAt = millis(); if (!s_gearAt) s_gearAt = 1; }
+  else s_gearAt = 0;
+}
 
 static lv_obj_t* pickerButton(lv_obj_t* parent, int w, int h, uint16_t bg, int radius) {
   lv_obj_t* b = draw::obj(parent, 0, 0, w, h);
@@ -684,6 +692,11 @@ static void buildPicker() {
   s_pkMore = pickerButton(row, 80, 34, 0x4208, 8);
   lv_obj_add_event_cb(s_pkMore, onPickerMore, LV_EVENT_PRESSED, nullptr);
   lv_obj_center(label(s_pkMore, tr(TextId::PickMore)));
+  lv_obj_t* gear = pickerButton(row, 44, 34, 0x4208, 8);   // grown-ups' settings (3 s hold)
+  lv_obj_add_event_cb(gear, onPickerGear, LV_EVENT_PRESSED, nullptr);
+  lv_obj_add_event_cb(gear, onPickerGear, LV_EVENT_RELEASED, nullptr);
+  lv_obj_add_event_cb(gear, onPickerGear, LV_EVENT_PRESS_LOST, nullptr);
+  lv_obj_center(label(gear, LV_SYMBOL_SETTINGS));
 
   s_pkSwapping = label(s_pk, tr(TextId::PickSwapping));
   lv_obj_center(s_pkSwapping);
@@ -780,6 +793,13 @@ static void onButton(lv_event_t* e) {
   }
 }
 
+// Grown-ups' settings confirm -> Open (picker gear or BOOT, D13): persist the pet,
+// then restart into settings mode. Leaving settings mode restarts into the pet.
+static void openSettingsFromPet() {
+  save::writeNow(pet);
+  setupmode::restartInto(setupmode::Intent::Settings);
+}
+
 // Display + touch bring-up, shared by the pet boot and setup mode (setupmode::Hooks).
 static void displayBegin() {
   tft.init();
@@ -827,7 +847,7 @@ void setup() {
   s_schedule = settings::schedule();   // stored school/bed/holiday values over the compiled defaults
   const setupmode::Intent intent = setupmode::takeBootIntent();
   if (!settings::complete() || intent != setupmode::Intent::None) {
-    static const setupmode::Hooks hw = {displayBegin, touchBegin, touchPoint};
+    static const setupmode::Hooks hw = {displayBegin, touchBegin, touchPoint, backlight};
     const bool firstTime = !settings::complete() || intent == setupmode::Intent::FirstTime;
     setupmode::run(hw, firstTime, !settings::present() || intent == setupmode::Intent::FirstTime);
   }
@@ -894,6 +914,7 @@ void setup() {
   lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(indev, touchRead);
   lv_timer_set_period(lv_indev_get_read_timer(indev), 10);   // ~100 Hz, like the old polling
+  grownups::begin({openSettingsFromPet, nullptr});           // BOOT button; erase = task 7.1
 
   updateDayNight(true);   // starting phase (scene exists now) before the first paint
   runCatchUp(lastSeenAtBoot, "boot");   // after restore + the first night/school flags (D8)
@@ -935,7 +956,9 @@ void loop() {
   while (Serial.available()) {
     const int c = Serial.read();
     const bool homeNow = pet.presence() == Presence::Home;
-    if (c == 's' && !s_pickerOpen) s_pendingSwap = (activeSpeciesIndex() + 1) % speciesCount();
+    if (grownups::debugKey(c)) {}         // T virtual BOOT, Y open, C cancel
+    else if (c == 'O') grownups::openSettingsConfirm();   // as after a 3 s gear hold
+    else if (c == 's' && !s_pickerOpen) s_pendingSwap = (activeSpeciesIndex() + 1) % speciesCount();
     else if (c == 'P' && !s_pickerOpen) openPicker();
     else if (c == 'B' && s_pickerOpen) closePicker();
     else if (c == 'h') logHeap("probe");
@@ -1018,6 +1041,21 @@ void loop() {
   // Heap trace once a minute (soak evidence).
   static uint32_t nextHeap = 60000;
   if (now >= nextHeap) { nextHeap = now + 60000; logHeap("minute"); }
+
+  // Grown-ups (D13): the BOOT button on every screen (also while the picker is
+  // open or the pet is away), and the picker gear's 3 s hold. The settings confirm
+  // and the erase screen are modal: the pet waits under them, like the picker.
+  grownups::poll(now, s_touchDown);
+  if (s_pickerOpen && s_gearAt && now - s_gearAt >= GEAR_HOLD_MS) {
+    s_gearAt = 0;
+    Serial.println("[boot] gear held 3 s");
+    grownups::openSettingsConfirm();
+  }
+  if (grownups::modal()) {
+    lv_timer_handler();
+    delay(5);
+    return;
+  }
 
   // BOOK hold -> picker (alive only), grace-tolerant so a hold at the flaky panel
   // edge sticks. Reads the touch state latched by the indev; the tap (read)
