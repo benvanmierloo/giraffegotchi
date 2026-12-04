@@ -109,7 +109,7 @@ The saved name SHALL keep every letter, accents included, for the full 8 letters
 - **THEN** the picker tile and the top bar still read "Loïc"
 
 ### Requirement: Life texts in Dutch and English
-Every text this capability shows SHALL come from the shared Dutch/English text table, in the language chosen there (Dutch by default). This covers the egg hint, the naming title and OK key, the hatch and growing-up banners, and the stage names in the age slot. A pet's own name SHALL never be translated.
+Every text this capability shows SHALL come from the shared Dutch/English text table, in the language chosen there (Dutch by default). This covers the egg hint, the naming title and OK key, the hatch and growing-up banners, and the day in the age slot. A pet's own name SHALL never be translated.
 
 #### Scenario: Dutch by default
 - **WHEN** the language is Dutch and the egg is shown
@@ -149,11 +149,11 @@ Once an animal is named, its name SHALL be used, in place of the built-in defaul
 - **THEN** the panda's tile reads "Bao"
 
 ### Requirement: The pet's age is shown
-When the screen has an age slot (the candy top bar), it SHALL show the active animal's stage and day, for example "baby · dag 2" in Dutch. It SHALL stay empty for an egg.
+When the screen has an age slot (the candy top bar), it SHALL show the active animal's day, for example "dag 2" in Dutch. The stage word is left out: the top bar has no room for it next to the name and the meters, and the stage shows in the pet's size and its growing-up party. It SHALL stay empty for an egg.
 
 #### Scenario: Kid on day 3
 - **WHEN** the active panda is a kid on day 3
-- **THEN** the age slot reads "kind · dag 3" in Dutch, or "kid · day 3" in English
+- **THEN** the age slot reads "dag 3" in Dutch, or "day 3" in English
 
 #### Scenario: Egg
 - **WHEN** the active animal is still an egg

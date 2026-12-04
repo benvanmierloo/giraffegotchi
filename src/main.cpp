@@ -810,15 +810,13 @@ static void applyStageProfile(uint32_t now) {
   updateAgeSlot();
 }
 
-// The top bar's age slot: "<stage> - dag N" for a hatched animal (the stage she can SEE, i.e.
-// the celebrated one), empty for an egg. The name slot is group 3's.
+// The top bar's age slot: "dag N" for a hatched animal, empty for an egg. No stage word: next to
+// the name it does not fit the bar ("volwassen - dag 12" was clipped); the stage shows in her size.
 static void updateAgeSlot() {
   const life::LifeRec& r = activeLife();
   if (r.kind != (uint8_t)life::Kind::Hatched) { hud::setAge(""); return; }
-  static const TextId STAGE[] = {TextId::StageBaby, TextId::StageBaby, TextId::StageKid, TextId::StageTeen, TextId::StageGrown};
-  char buf[40];
-  snprintf(buf, sizeof(buf), tr(TextId::AgeFmt), tr(STAGE[r.celebrated > 4 ? 4 : r.celebrated]),
-           (unsigned long)life::currentDay(r, lifeUtc(), lifeTz()));
+  char buf[24];
+  snprintf(buf, sizeof(buf), tr(TextId::AgeFmt), (unsigned long)life::currentDay(r, lifeUtc(), lifeTz()));
   hud::setAge(buf);
 }
 

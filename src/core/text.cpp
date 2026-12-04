@@ -78,11 +78,7 @@ const Entry kText[] = {
   /* GrewKid      */ {"%s is a kid now!", "%s is nu een kind!"},
   /* GrewTeen     */ {"%s is a teenager now!", "%s is nu een tiener!"},
   /* GrewAdult    */ {"%s is all grown up!", "%s is nu volwassen!"},
-  /* StageBaby    */ {"baby", "baby"},
-  /* StageKid     */ {"kid", "kind"},
-  /* StageTeen    */ {"teen", "tiener"},
-  /* StageGrown   */ {"grown-up", "volwassen"},
-  /* AgeFmt       */ {"%s - day %lu", "%s - dag %lu"},
+  /* AgeFmt       */ {"day %lu", "dag %lu"},
 };
 static_assert(sizeof(kText) / sizeof(kText[0]) == (unsigned)TextId::Count,
               "kText must have exactly one row per TextId");
