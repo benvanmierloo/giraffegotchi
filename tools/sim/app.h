@@ -10,6 +10,14 @@ namespace app {
 // Scene + rig. `parts_in_ram` copies the RAM tier into a 72,000 B arena (like
 // the board's pose buffer); false draws everything from the const data.
 bool begin(bool parts_in_ram);
+
+// The species to show (before begin()): its part set, geom box and biome
+// colours. Only species with a generated src/art/<species>_parts.c are listed.
+int speciesCount();
+const char* speciesName(int i);
+bool selectSpecies(const char* name);  // false if unknown
+const char* species();
+void nextSpecies();                    // interactive: swap to the next cut species
 void tick(const RigInput& in);
 
 // Emotions in src/pet.h order; each shows its rig expression (design D6).

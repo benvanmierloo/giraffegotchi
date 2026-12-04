@@ -45,8 +45,9 @@ One-time: `bun setup` creates `.venv/` and installs Pillow (Python 3.14 has no P
 
 `tools/sim/` is a Mac simulator for the pet rig (openspec `pet-parts-rig`, design D12). It compiles the **real** `src/rig/` and the generated `src/art/*_parts.c` against LVGL **9.6.0**, the same tag `platformio.ini` pins, and renders with the firmware's own `include/lv_conf.h`. So a part, expression or proportion looks the same as on the board, with no flashing.
 - It does not build `main.cpp` or anything board-specific.
-- The scene is a stub: a flat sky and ground in the panda grove's colours.
-- The feet stand where the firmware puts them: the part set's `box_feet` inside the panda's `geom` box, (155, 191).
+- It shows one species at a time: the panda by default, or `--species NAME` (any species with a generated `src/art/<species>_parts.c`; CMake defines `SIM_HAVE_<SPECIES>` per part set it finds, so a newly cut animal appears after the next build). `--list-species` prints them.
+- The scene is a stub: a flat sky and ground in that species' biome DAY / NIGHT colours, with its `geom` box and horizon from `src/species/<species>.cpp` (copied into `tools/sim/app.cpp`'s species table).
+- The feet stand where the firmware puts them: the part set's `box_feet` inside the species' `geom` box (the panda: (155, 191)).
 
 One-time setup: `brew install cmake sdl2` (Homebrew's `sdl2` is sdl2-compat over SDL3, which works). The first build also needs network: CMake fetches LVGL v9.6.0 into `tools/sim/build/_deps/`.
 
@@ -68,6 +69,7 @@ bun run sim -- --zoom 2     # smaller window
 | `g` | baby ↔ grown-up proportions (0.6 s tween) |
 | `n` | night sky on / off (scene stub only) |
 | `p` | picker round-trip: scribble over the arena, re-copy the parts |
+| `s` | next species (detach, re-place the feet and the scene, attach) |
 | `f` / `k` / `d` | eat / kick / daydream, with a small square standing in for the bamboo / ball / bubble |
 | `i` | the next idle look or tic (happy2, happy3, ears_up, tail_left, blink, happy) |
 | `q` / Esc | quit |
@@ -82,13 +84,18 @@ bun run sim -- --shot /tmp/p.png --pointer 10,90                  # eyes look le
 bun run sim -- --shot /tmp/sick.png --emotion sick                # an emotion (by name)
 bun run sim -- --shot /tmp/baby.png --baby --pointer 300,120      # baby proportions, eyes right
 bun run sim -- --shot /tmp/mid.png --frames 30 --toggle-at 20     # mid grown-up -> baby tween
+bun run sim -- --shot /tmp/d.png --species duck --emotion sad     # another species
 bun run sim -- --list-emotions                                    # the accepted emotion names
-bun run sim:shots                                                 # the whole set -> tools/sim/shots/
+bun run sim -- --list-species                                     # the species the sim was built with
+bun run sim:shots                                                 # the whole set, panda -> tools/sim/shots/
+bun run sim:shots duck                                            # the whole set, duck -> tools/sim/shots/duck/
+bun run sim:shots all                                             # every cut species
 ```
 
 | Flag | Meaning |
 |---|---|
 | `--shot PATH` | headless: write the PNG here (parent folders are created) |
+| `--species NAME` | the species to show (default `panda`; see `--list-species`) |
 | `--emotion NAME` | happy, hungry, sad, excited, sleepy, sick, reading, thirsty, bored, dirty, grumpy |
 | `--pointer X,Y` | a finger held at screen (X, Y) for the whole run (the eyes follow it) |
 | `--press` | with `--pointer`: the finger is down. On the pet, the mouth opens |
@@ -105,7 +112,8 @@ bun run sim:shots                                                 # the whole se
 | `--aa 0\|1` | bilinear scaling of scaled parts |
 | `--bench` | redraw the pet box every frame and print ms/frame (Mac numbers: only ratios mean anything) |
 
-- **Exit status:** 0 ok; 1 if the attach or the PNG write failed; 2 for an unknown flag or emotion.
+- **Exit status:** 0 ok; 1 if the attach or the PNG write failed; 2 for an unknown flag, emotion or species.
+- **Check stdout for `[rig] arena too small`:** the rig then draws that species from flash (the RAM tier passed `arena_bytes` or the rig's 16 RAM-part limit, `PetRig::MAX_RAM_PARTS`).
 - **Look at the PNGs.** Open them, or Read them as an agent; the exit status only proves the sim ran.
 - **AddressSanitizer build** (checks the arena copy):
 
