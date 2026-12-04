@@ -128,9 +128,15 @@ void makeApIdentity() {
 
 bool startAp() {
   WiFi.mode(WIFI_AP);
-  WiFi.softAPConfig(AP_IP, AP_IP, IPAddress(255, 255, 255, 0));
+  // DNS = the device, offered over DHCP: without it the phone's connectivity check never
+  // reaches the captive DNS (no "sign in to network"). Leases from .2.
+  WiFi.softAPConfig(AP_IP, AP_IP, IPAddress(255, 255, 255, 0), IPAddress(192, 168, 4, 2), AP_IP);
   const bool ok = WiFi.softAP(s_apName, s_apPass, 1, 0, 2);
   Serial.printf("[setup] AP %s pw %s: %s\n", s_apName, s_apPass, ok ? "up" : "FAILED");
+  // DHCP option 114 (RFC 8910): Android 11+ / iOS 14+ learn the page address on join and offer
+  // "sign in to network", which opens over this Wi-Fi. Typed into Chrome, 192.168.4.1 goes out
+  // over mobile data instead (the AP has no internet) and loads forever.
+  if (ok) Serial.printf("[setup] DHCP captive portal URI: %s\n", WiFi.AP.enableDhcpCaptivePortal() ? "on" : "FAILED");
   logHeap("ap");
   return ok;
 }
@@ -334,6 +340,7 @@ void buildOpenPageScreen() {
   lv_obj_t* c = column(r);
   wrapped(c, tr(TextId::SetupOpenPage), &fredoka_14);
   wrapped(c, "192.168.4.1", &fredoka_14, ACCENT);
+  wrapped(c, tr(TextId::SetupDataHint));
   cornerButton(r);
   Serial.println("[setup] screen: open page");
 }

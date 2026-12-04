@@ -32,6 +32,7 @@ const Entry kText[] = {
   /* SetupPassword*/ {"Password:", "Wachtwoord:"},
   /* SetupJoin3   */ {"3. The setup page opens", "3. De instelpagina gaat open"},
   /* SetupOpenPage*/ {"Open the page that popped up, or scan this code", "Open de pagina die verscheen, of scan deze code"},
+  /* SetupDataHint*/ {"Not loading? Turn off mobile data.", "Laadt het niet? Zet mobiele data uit."},
   /* SetupJoining */ {"Connecting to", "Verbinden met"},
   /* SetupConnected*/ {"Connected!", "Verbonden!"},
   /* SetupTimeIs  */ {"It's", "Het is"},

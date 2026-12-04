@@ -15,7 +15,7 @@ enum class TextId : uint16_t {
   MsgSchool, MsgGrandma, MsgNapped,
   PickChoose, PickBack, PickMore, PickSwapping,
   // first-time-setup screens (the language screen's two names are fixed, D12)
-  SetupNext, SetupWait, SetupJoin1, SetupJoin2, SetupPassword, SetupJoin3, SetupOpenPage,
+  SetupNext, SetupWait, SetupJoin1, SetupJoin2, SetupPassword, SetupJoin3, SetupOpenPage, SetupDataHint,
   // the Wi-Fi check, Later, settings mode (first-time-setup groups 4-5)
   SetupJoining, SetupConnected, SetupTimeIs, SetupFailed, SetupFailHint, SetupFix, SetupOffline,
   SetupLater, SetupLaterAsk, SetupYes, SetupCancel, SetupBack, SetupSaved,

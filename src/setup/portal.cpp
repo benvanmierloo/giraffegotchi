@@ -43,10 +43,14 @@ void ymd(String& out, uint32_t d) {
 
 void handlePage() {
   activity();
+  const uint32_t t0 = millis();
   s_srv->sendHeader("Content-Encoding", "gzip");
   s_srv->sendHeader("Cache-Control", "no-cache");
-  s_srv->send_P(200, "text/html; charset=utf-8", (const char*)PORTAL_HTML_GZ, PORTAL_HTML_GZ_LEN);
-  Serial.println("[setup] page served");
+  s_srv->setContentLength(PORTAL_HTML_GZ_LEN);
+  s_srv->send(200, "text/html; charset=utf-8", "");   // headers only; the body is written below
+  const size_t n = s_srv->client().write(PORTAL_HTML_GZ, PORTAL_HTML_GZ_LEN);
+  Serial.printf("[setup] page served to %s: %u/%u B in %lu ms\n", s_srv->client().remoteIP().toString().c_str(),
+                (unsigned)n, (unsigned)PORTAL_HTML_GZ_LEN, (unsigned long)(millis() - t0));
 }
 
 // Current values for the page. The stored Wi-Fi password is never included.
@@ -93,6 +97,7 @@ void handleCfg() {
   buildCfg(j);
   s_srv->sendHeader("Cache-Control", "no-store");
   s_srv->send(200, "application/json", j);
+  Serial.printf("[setup] cfg.json served (%u B)\n", (unsigned)j.length());
 }
 
 // Form fields read once per request, so the pointers the parser gets stay valid.
@@ -188,6 +193,12 @@ void begin(WebServer& server, const Context& ctx) {
   });
   server.on("/ping", HTTP_GET, [] { activity(); s_srv->send(204); });
   server.onNotFound([] {              // captive portal: any other URL -> the page
+    static uint32_t lastLog = 0;       // the phone's connectivity probes, at most one line a second
+    if (millis() - lastLog >= 1000) {
+      lastLog = millis();
+      Serial.printf("[setup] probe %s%s from %s -> page\n", s_srv->hostHeader().c_str(), s_srv->uri().c_str(),
+                    s_srv->client().remoteIP().toString().c_str());
+    }
     s_srv->sendHeader("Location", PAGE_URL, true);
     s_srv->send(302, "text/plain", "");
   });
