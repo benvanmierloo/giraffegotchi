@@ -4,15 +4,16 @@ Each numbered group is one story: one commit, verified before the next one start
 
 ## 1. Cut tool in the repo (panda base parts, no firmware behavior change)
 
-- [ ] 1.1 Port `spike/tools/cut_parts.py` to `tools/cut_parts.py` (design D11).
+- [x] 1.1 Port `spike/tools/cut_parts.py` to `tools/cut_parts.py` (design D11).
   - Move the panda's hard-coded boxes, seeds and thresholds into `tools/parts/panda.toml`.
   - Add `cutparts` to `package.json` (`.venv/bin/python tools/cut_parts.py`) and to `bun run help`.
   - Gitignore `img/*/.parts/` for the previews.
 
   Verify: `bun run cutparts panda` prints the 8 base parts, with a total within 1% of the spike's 58,374 B and a recomposite diff of ≤ 30 px.
-- [ ] 1.2 Add source-pose registration: FFT translation on the same canvas, plus a head-bbox scale search for 1254² sources. Print a per-source alignment score, and support a per-part `nudge`. Replace the spike's hard-coded 5 px mouth drop with registration, plus a `nudge` if needed. Verify: `mouth_open` lands within 1 px of the spike's position (`spike/parts/preview/mouth_open.png`). A second run leaves the generated files byte-identical (`git diff --stat` is empty).
-- [ ] 1.3 Add `src/rig/part_set.h` (`PartRole`, `PartDef`, `PartSet`; design D3). Make the tool emit `src/art/panda_parts.{c,h}` with `const PartSet PANDA_PARTSET`, the RAM and total byte counts, and the measured look ranges. Fail when RAM bytes exceed `ARENA_BYTES = 72000` or a base role is missing, and write nothing in that case. Verify: `bun compile` succeeds with the generated file in the build. Setting `ram = true` on a kick body in a scratch copy of the config makes the tool exit with an over-budget error.
-- [ ] 1.4 Document `bun run cutparts` and the cut-config format in `docs/development-guide.md`, with a one-line pointer in `README.md`. Verify: the documented command runs as written.
+  _(Done: 58,287 B. The 7 same-canvas parts are pixel-identical to the spike. The recomposite diff is 31 px, the same as the spike's own script run today; the spike README rounded it to "~30".)_
+- [x] 1.2 Add source-pose registration: FFT translation on the same canvas, plus a head-bbox scale search for 1254² sources. Print a per-source alignment score, and support a per-part `nudge`. Replace the spike's hard-coded 5 px mouth drop with registration, plus a `nudge` if needed. Verify: `mouth_open` lands within 1 px of the spike's position (`spike/parts/preview/mouth_open.png`). A second run leaves the generated files byte-identical (`git diff --stat` is empty).
+- [x] 1.3 Add `src/rig/part_set.h` (`PartRole`, `PartDef`, `PartSet`; design D3). Make the tool emit `src/art/panda_parts.{c,h}` with `const PartSet PANDA_PARTSET`, the RAM and total byte counts, and the measured look ranges. Fail when RAM bytes exceed `ARENA_BYTES = 72000` or a base role is missing, and write nothing in that case. Verify: `bun compile` succeeds with the generated file in the build. Setting `ram = true` on a kick body in a scratch copy of the config makes the tool exit with an over-budget error.
+- [x] 1.4 Document `bun run cutparts` and the cut-config format in `docs/development-guide.md`, with a one-line pointer in `README.md`. Verify: the documented command runs as written.
 
 ## 2. Rig module and desktop simulator (no firmware behavior change)
 

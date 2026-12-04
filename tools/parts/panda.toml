@@ -1,0 +1,150 @@
+# Cut config for the panda ("oreo"). Read by tools/cut_parts.py:
+#
+#   bun run cutparts panda
+#
+# Every box / seed / y-line is in SOURCE px on the reference pose's canvas
+# (img/panda/happy.png, 890x1195). Other poses are registered (aligned) to the
+# reference before cutting, so the same boxes apply to them. `nudge` is in
+# DEVICE px (after the downscale). Selectors are numpy expressions over the
+# registered source: R, G, B (0..255), L (mean of R,G,B) and A (alpha); `&`,
+# `|`, `~` and comparisons. See docs/development-guide.md "Cut parts".
+
+species     = "panda"
+reference   = "happy"          # registration target + the base pose
+target_h    = 150              # grown-up height on the 240 px screen (device px)
+source_h    = 1112             # reference height it maps from (default: happy.png's opaque rows)
+arena_bytes = 72000            # RAM-tier budget = the pose buffer (150x160x3)
+
+# Colours are snapped to one palette built from these poses (pixel-art vote).
+# Add a pose here when its parts bring colours the others don't have.
+palette_sources = ["happy", "blink", "excited"]
+
+# ---------------------------------------------------------------------------
+# Head / body split on the reference pose (method "base").
+[base]
+face_seed  = [445, 250]        # a pixel inside the beige face
+face_select = "(R > 180) & (L > 140)"   # the face fill (flooded from face_seed)
+outline_select = "L < 32"      # black outline (joins the head ring below shoulder_y)
+ring_px    = 24                # outline ring grown around the filled face
+ears_max_y = 420               # everything opaque above this is head (ears)
+shoulder_y = 640               # below this, only black outline joins the head ring
+body_top_y = 600               # nothing above this is body
+neck_top_y = 560               # neck fill under the chin starts here
+neck_inset = 4                 # device px the neck fill stays inside the body edge
+neck_colour = [40, 40, 40]     # body colour behind the chin
+outline_colour = [16, 16, 16]  # shoulder-top edge colour
+
+# Face features are painted out of the head so the eye / mouth slots draw them.
+[[base.paint]]
+mask   = "pupil_l"
+dilate = 3
+clip   = "patch_l"
+colour = "patch"               # the eye patch's own colour (median of both patches)
+[[base.paint]]
+mask   = "pupil_r"
+dilate = 3
+clip   = "patch_r"
+colour = "patch"
+[[base.paint]]
+mask   = "mouth_smile"
+dilate = 5
+clip   = "face"
+colour = [248, 216, 168]       # beige
+
+# ---------------------------------------------------------------------------
+# Helper masks (not parts). `face` is built in (the filled face from [base]).
+[masks.patch_l]                # dark eye patch, left
+source = "happy"
+box    = [120, 310, 390, 570]
+within = "face"
+select = "L < 90"
+seed   = "L > 32"
+fill_holes = true
+
+[masks.patch_r]
+source = "happy"
+box    = [480, 310, 770, 570]
+within = "face"
+select = "L < 90"
+seed   = "L > 32"
+fill_holes = true
+
+# The colour the eye patches are painted with (median outside the pupils).
+[patch_colour]
+masks   = ["patch_l", "patch_r"]
+exclude = ["pupil_l", "pupil_r"]
+exclude_dilate = 6
+
+# ---------------------------------------------------------------------------
+# Parts. ram = true -> everyday tier (copied into the arena). The 8 base roles
+# are required.
+[[part]]
+role   = "body"
+method = "base"
+ram    = true
+
+[[part]]
+role   = "head"
+method = "base"
+ram    = true
+
+[[part]]
+role   = "pupil_l"
+source = "happy"
+method = "feature"
+within = "patch_l"
+select = "(L < 28) | (L > 150)"
+seed   = "L < 28"
+fill_holes = true
+ram    = true
+
+[[part]]
+role   = "pupil_r"
+source = "happy"
+method = "feature"
+within = "patch_r"
+select = "(L < 28) | (L > 150)"
+seed   = "L < 28"
+fill_holes = true
+ram    = true
+
+[[part]]
+role   = "closed_l"
+source = "blink"
+method = "feature"
+box    = [120, 310, 390, 570]
+within = "patch_l"
+within_dilate = 4
+select = "L < 26"
+ram    = true
+
+[[part]]
+role   = "closed_r"
+source = "blink"
+method = "feature"
+box    = [480, 310, 770, 570]
+within = "patch_r"
+within_dilate = 4
+select = "L < 26"
+ram    = true
+
+[[part]]
+role   = "mouth_smile"
+source = "happy"
+method = "feature"
+box    = [320, 528, 520, 625]
+select = "L < 60"
+ram    = true
+
+[[part]]
+role   = "mouth_open"
+source = "excited"
+method = "feature"
+box    = [290, 490, 560, 690]
+select = "(L < 100) | (G < 165)"
+seed   = "(R > 190) & (G < 165)"
+fill_holes = true
+# Registration aligns excited's head (+1 source px), but its nose is DRAWN
+# higher than happy's; drop the open mouth so it starts just under happy's nose.
+nudge  = [0, 4]
+ram    = true

@@ -22,6 +22,7 @@ One-time: `bun setup` creates `.venv/` and installs Pillow (Python 3.14 has no P
 | `bun native` | `pio test -e native` |
 | `bun monitor` | `pio device monitor -e esp32dev` |
 | `bun prep [name]` | `.venv/bin/python tools/prep_sprite.py [name]` |
+| `bun run cutparts <name>` | `.venv/bin/python tools/cut_parts.py <name>` (rig parts, see [Cut parts](#cut-parts-rig-species)) |
 
 - **Partitions:** `board_build.partitions = no_ota.csv` (stock table, OTA slot dropped): app 2 MB at `0x10000`, LittleFS `0x1E0000` (1.875 MB) at `0x210000`, NVS unchanged (saves survive). `tools/prep_sprite.py` `FS_BUDGET = 0x1E0000` must match. LittleFS moved, so the **first flash after the repartition must be `bun flash`** (firmware + FS). No OTA updates.
 - **Optimization:** built `-O2` (`build_unflags = -Os`) — LVGL's software renderer is ~25% faster than at Arduino's `-Os`.
@@ -69,6 +70,57 @@ img/<species>/icon.png       picker icon  -> data/<species>/icon.png      (64x64
 - reports the LittleFS budget and **exits non-zero if over** (so `uploadfs` can't silently truncate).
 
 Then `bun uploadfs`. Magenta must never appear inside a silhouette (it's the transparency key; `render/sprite.cpp` reads the first decoded pixel as the key and writes alpha 0 for it into an RGB565A8 buffer — after that nothing knows about magenta).
+
+### Cut parts (rig species)
+
+A species drawn by the pet rig (`src/rig/`, openspec `pet-parts-rig`) is built from separate parts instead of whole poses. The parts are cut from the same `img/<species>/` poses and **compiled into the firmware** as `const` LVGL RGB565A8 images. They are not on LittleFS, and `prep`/`uploadfs` are not involved.
+
+```sh
+bun run cutparts panda                      # cut + write src/art/panda_parts.{c,h} and previews
+bun run cutparts panda --dry-run            # print the table only
+bun run cutparts panda --register kick1     # print how a pose aligns to the reference
+bun run cutparts panda --config /tmp/x.toml # try a scratch copy of the config
+```
+
+- **Writes:**
+  - `src/art/<species>_parts.{c,h}`: the generated `const PartSet <SPECIES>_PARTSET` plus the image data. Never edit these by hand; commit them.
+  - `img/<species>/.parts/`: one preview PNG per part, plus `_recomposite.png` (the parts put back together) next to `_reference.png` (the voted `happy`). This folder is gitignored.
+- **Prints:**
+  - each pose's alignment to the reference (shift, scale and a % score);
+  - per part: its rectangle, bytes and tier (RAM or flash);
+  - the RAM-tier total against the arena, the pupil look ranges, the feet and neck anchors, and the recomposite pixel diff.
+- **Fails, writing nothing,** when:
+  - a base role is missing (body, head, pupil L/R, closed L/R, mouth_smile, mouth_open);
+  - a selector finds no pixels;
+  - the RAM-tier parts exceed `arena_bytes`.
+- **Deterministic:** a re-run on unchanged art leaves the generated files byte-identical.
+- After a re-cut, `bun compile` / `bun upload` (or rebuild the simulator). There is no `uploadfs`.
+
+**The cut config** is `tools/parts/<species>.toml`. See `tools/parts/panda.toml` for a commented example.
+
+| Key | Meaning |
+|---|---|
+| `species`, `reference` | species name; the pose every other pose is aligned to and the base is cut from (`happy`) |
+| `target_h`, `source_h` | grown-up height in device px, and the reference height it maps from (default: the reference's opaque rows) |
+| `arena_bytes` | RAM-tier budget (the 72,000 B pose buffer). RAM parts count padded to 4 B, as the rig copies them |
+| `palette_sources` | poses whose colours make the palette every part snaps to. Default: every pose used |
+| `[base]` | head/body split on the reference: `face_seed`, `face_select`, `outline_select`, `ring_px`, `ears_max_y`, `shoulder_y`, `body_top_y`, `neck_top_y`, `neck_inset`, `neck_colour`, `outline_colour` |
+| `[[base.paint]]` | a feature painted out of the head: `mask`, `dilate`, `clip`, `colour` (RGB or `"patch"`) |
+| `[masks.<name>]` | a helper mask (not a part), same keys as a `feature` part. `face` is built in |
+| `[patch_colour]` | which masks give the eye-patch colour (`masks`, `exclude`, `exclude_dilate`) |
+| `[[part]]` | one part: `role` (a `PartRole` from `src/rig/part_set.h`, lower case), `method`, `source`, `ram`, optional `attach` (`head`/`body`) and `nudge = [dx, dy]` |
+
+Part methods:
+- **`base`** makes `body` and `head` from the reference pose.
+- **`feature`** makes one connected feature. It takes the source pixels inside `box` (and inside the `within` mask, grown by `within_dilate`) that match `select`, floods them from a `seed` pixel, and optionally fills holes (`fill_holes`).
+- **`variant_body`** makes the body of another pose (e.g. a kick): its opaque pixels minus the reference head.
+
+Notes on the coordinates and selectors:
+- Boxes, seeds and y-lines are **source px on the reference canvas**. That works because every pose is registered (aligned) to the reference first:
+  - **same canvas:** an integer translation found by FFT cross-correlation of the head window (silhouette plus dark features);
+  - **another canvas** (the 1254x1254 `kick*` poses): a scale search, then the translation.
+- `nudge` is in **device px**. Use it when the drawing itself differs, not the alignment. For example, the panda's open mouth comes from `excited`, whose nose is drawn higher than `happy`'s, so it is nudged down 4 px.
+- Selectors are numpy expressions over the registered source: `R`, `G`, `B`, `A` (0..255) and `L` (the mean of R, G, B), combined with `&`, `|`, `~` and comparisons. Example: `"(L < 100) | (G < 165)"`.
 
 ## Adding an animal
 

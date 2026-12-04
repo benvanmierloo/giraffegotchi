@@ -72,6 +72,7 @@ Requires [PlatformIO](https://platformio.org/) (`pio`) and, for the art pipeline
 | `bun run cleanart <name>` | clean raw source art in `img/<name>/` (bg-remove + align frames) |
 | `bun run cleanart:revert <name>` | restore originals from `img/<name>/.backups/` |
 | `bun prep [name]` | process art (all species, or one: `bun prep giraffe`) |
+| `bun run cutparts <name>` | cut a rig species' poses into compiled-in parts (`tools/parts/<name>.toml`) |
 
 Rule of thumb: **`bun upload`** for code-only changes; **`bun flash`** (or add `bun uploadfs`) whenever sprites in `data/` changed. Raw equivalents are plain `pio run -e esp32dev -t <target>`.
 
@@ -106,6 +107,8 @@ img/<species>/icon.png         picker icon     -> data/<species>/icon.png (small
 ```
 
 Run `bun prep` (all) or `bun prep <species>` (one), then `bun uploadfs`.
+
+Rig species (built from parts; the panda so far) also need `bun run cutparts <species>`, which cuts the poses into compiled-in parts. See [Cut parts](docs/development-guide.md#cut-parts-rig-species).
 
 ## Adding an animal
 
