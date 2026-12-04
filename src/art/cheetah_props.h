@@ -7,8 +7,9 @@
 extern "C" {
 #endif
 
-#define CHEETAH_PROPS_BYTES 60864u   /* every prop's pixels (flash) */
+#define CHEETAH_PROPS_BYTES 63936u   /* every prop's pixels (flash) */
 
+extern const lv_image_dsc_t CHEETAH_PROP_SNACK;   /* 32x32 */
 extern const lv_image_dsc_t CHEETAH_PROP_FOOD;   /* 40x40 */
 extern const lv_image_dsc_t CHEETAH_PROP_BALL;   /* 80x80 */
 extern const lv_image_dsc_t CHEETAH_PROP_DREAM1;   /* 64x64 */

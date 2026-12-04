@@ -31,6 +31,10 @@ static const AnimSet CH_ANIMS = {
 // The cheetah's own food (FR11), compiled in from img/cheetah/objects/food.png.
 static const FoodItem CH_FOOD = { &CHEETAH_PROP_FOOD, 40, 40 };
 
+// Its snack (a little fish): a treat, never the meal. img/cheetah/objects/snack.png
+// (drawn by tools/pixel_props.py), cut into src/art/cheetah_props.c.
+static const FoodItem CH_SNACK = { &CHEETAH_PROP_SNACK, 32, 32 };
+
 // The plains — the cheetah's biome. Dry golden grassland: warm amber ground,
 // tall golden grass, hot pale-blue day sky, no trees (treeDraw=null) so it reads
 // as open hunting plains, not the giraffe's acacia savanna. Props stay clear of
@@ -71,6 +75,7 @@ extern const Species CHEETAH = {   // `extern` for external linkage (const is in
   /* anims   */ &CH_ANIMS,
   /* biome   */ &PLAINS,
   /* food    */ &CH_FOOD,
+  /* snack   */ &CH_SNACK,
   /* ball    */ &CHEETAH_PROP_BALL,
   /* dreams  */ CHEETAH_PROP_DREAMS, CHEETAH_PROP_DREAM_N,
   /* parts   */ &CHEETAH_PARTSET,

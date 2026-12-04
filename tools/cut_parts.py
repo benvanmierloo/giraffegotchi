@@ -9,7 +9,7 @@
 
 Reads  img/<species>/*.png (transparent source poses) and tools/parts/<species>.toml.
 Writes src/art/<species>_parts.{c,h}   const LVGL RGB565A8 descriptors + the PartSet table
-       src/art/<species>_props.{c,h}   const props (food, ball, dreamN) when the config has [[prop]]
+       src/art/<species>_props.{c,h}   const props (food, snack, ball, dreamN) when the config has [[prop]]
        img/<species>/.parts/*.png      previews + _recomposite.png / _reference.png (gitignored)
 
 Nothing is written when a base role is missing, a selector finds nothing, or the
@@ -78,7 +78,7 @@ TIC_MAX_SHIFT = 10                        # device px searched for an appendage'
 TIC_MIN_IOU = 0.3                         # below this overlap the tic offset stays (0, 0)
 SPLITS = ("outline", "line", "neck")
 SICK_MODES = ("overlay", "recolor")
-PROP_ROLES = re.compile(r"^(food|ball|dream[1-9])$")
+PROP_ROLES = re.compile(r"^(food|snack|ball|dream[1-9])$")
 PARTS_DIR = ROOT / "tools" / "parts"
 ART_DIR = ROOT / "src" / "art"
 FIRMWARE_BIN = ROOT / ".pio" / "build" / "esp32dev" / "firmware.bin"
@@ -1037,7 +1037,7 @@ def emit(species, roles, parts, anchors, look, ram_bytes, total_bytes, config_re
 
 
 # --------------------------------------------------------------------------
-# props ([[prop]]): food, ball, dreamN -> src/art/<species>_props.{c,h}
+# props ([[prop]]): food, snack, ball, dreamN -> src/art/<species>_props.{c,h}
 # --------------------------------------------------------------------------
 def cut_prop(species, spec):
     """One prop: the objects/ source fitted into its box (aspect kept, `margin`
@@ -1045,7 +1045,7 @@ def cut_prop(species, spec):
     centred on the uncropped box. Returns an RGBA array (h, w, 4)."""
     role = spec.get("role", "")
     if not PROP_ROLES.match(role):
-        raise CutError(f"prop role {role!r}: use food, ball or dream1..dream9")
+        raise CutError(f"prop role {role!r}: use food, snack, ball or dream1..dream9")
     src = spec.get("source", "beach_ball" if role == "ball" else role)
     path = ROOT / "img" / species / "objects" / f"{src}.png"
     if not path.exists():

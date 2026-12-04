@@ -169,7 +169,7 @@ const lv_image_dsc_t* foodImage(int* w, int* h) {
 
 void showEat(bool active, uint32_t t, Consume kind) {
   const bool water = active && kind == Consume::Water;
-  const bool food  = active && kind == Consume::Apple;
+  const bool food  = active && kind != Consume::Water;
   int y = 0, step = 0;
   const SpeciesAnchors a = pet_view::anchors();   // live mouth on the rig
   if (active) {
@@ -195,9 +195,9 @@ void showEat(bool active, uint32_t t, Consume kind) {
   }
   draw::show(s_glass, water);
 
-  // Food: the species' own image from flash. No food art (img null) draws
+  // Food / snack: the species' own image from flash. No art (img null) draws
   // nothing; the eat animation still runs (no borrowed or drawn fallback).
-  const FoodItem* fi = activeSpecies().food;
+  const FoodItem* fi = kind == Consume::Snack ? activeSpecies().snack : activeSpecies().food;
   const bool showFood = food && fi && fi->img;
   if (showFood) {
     setSrc(s_foodImg, s_foodSrc, fi->img);
@@ -292,7 +292,7 @@ void showBubbles(bool active, uint32_t t) {
 }
 
 void onSpeciesChanged() {
-  showEat(false, 0, Consume::Apple);
+  showEat(false, 0, Consume::Food);
   showSleepZ(false, 0);
   showDaydream(false, 0);
   showButterfly(false, 0, 1);

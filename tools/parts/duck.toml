@@ -355,6 +355,10 @@ method = "variant_body"
 # ---------------------------------------------------------------------------
 # Props. The duck has no beach_ball art (its kick has no ball sprite today).
 [[prop]]
+role   = "snack"               # corn, objects/snack.png (drawn by tools/pixel_props.py)
+size   = 32
+
+[[prop]]
 role   = "food"
 size   = 40
 

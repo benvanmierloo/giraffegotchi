@@ -32,6 +32,10 @@ static const AnimSet GH_ANIMS = {
 // The groundhog's own food (FR11), compiled in from img/groundhog/objects/food.png.
 static const FoodItem GH_FOOD = { &GROUNDHOG_PROP_FOOD, 40, 40 };
 
+// Its snack (a strawberry): a treat, never the meal. img/groundhog/objects/snack.png
+// (drawn by tools/pixel_props.py), cut into src/art/groundhog_props.c.
+static const FoodItem GH_SNACK = { &GROUNDHOG_PROP_SNACK, 32, 32 };
+
 // The meadow — the groundhog's biome (Story 3.4). Visibly different from the
 // savanna: GREEN grounds (vs tan), its own denser grass, more fireflies, and NO
 // trees (treeDraw=null exercises 3.3's opt-out). All props stay clear of the pet
@@ -70,6 +74,7 @@ extern const Species GROUNDHOG = {   // `extern` for external linkage (const is 
   /* anims   */ &GH_ANIMS,
   /* biome   */ &MEADOW,
   /* food    */ &GH_FOOD,
+  /* snack   */ &GH_SNACK,
   /* ball    */ nullptr,
   /* dreams  */ nullptr, 0,
   /* parts   */ &GROUNDHOG_PARTSET,

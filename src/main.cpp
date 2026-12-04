@@ -1233,7 +1233,7 @@ static void applyContext() {
 static void doContext(uint32_t now) {
   switch (s_ctx) {
     case Ctx::Snack:
-      pet.snack(); startEat(now, (int)Consume::Apple);
+      pet.snack(); startEat(now, (int)Consume::Snack);
       if (pet.presence() == Presence::Home) careNote(life::CareKind::Snack);
       break;
     case Ctx::Meds:  pet.medicine(); break;
@@ -1561,7 +1561,7 @@ static void onButton(lv_event_t* e) {
   if (pet.presence() != Presence::Home) return;       // BOOK hold -> picker still works (loop)
   switch (b) {
     case ui::BTN_BOOK:  pet.read(); wakeFromStageNap("care"); careNote(life::CareKind::Read); return;       // instant on press, like the others
-    case ui::BTN_FEED:  wakeFromStageNap("care"); pet.meal();  startEat(now, (int)Consume::Apple); rewardFor(Reward::Feed); break;
+    case ui::BTN_FEED:  wakeFromStageNap("care"); pet.meal();  startEat(now, (int)Consume::Food); rewardFor(Reward::Feed); break;
     case ui::BTN_DRINK: wakeFromStageNap("care"); pet.drink(); startEat(now, (int)Consume::Water); rewardFor(Reward::Drink); break;
     case ui::BTN_PLAY:                                // the play menu (mini-games); a sleeping pet only answers sleepily
       if (s_eggOn) break;
@@ -1847,7 +1847,7 @@ void loop() {
       else if (c == 'i') logCare("state");
       else if (c == 'H') { pet.callHome(); logCare("home"); }
       else if (c == 'm') { pet.medicine(); logCare("medicine"); }
-      else if (c == 'x' && homeNow) { pet.snack(); startEat(now, (int)Consume::Apple); logCare("snack"); }
+      else if (c == 'x' && homeNow) { pet.snack(); startEat(now, (int)Consume::Snack); logCare("snack"); }
       else if (c == 'D') { s_dbgNight = 0; pet.setNight(false); logCare("forced day"); }
       else if (c == 'N') { s_dbgNight = 1; pet.setNight(true);  logCare("forced night"); }
       else if (c == 'K') runCatchUp((int64_t)time(nullptr) - 8 * 3600, "K (8 h)");
@@ -1876,7 +1876,7 @@ void loop() {
         feedSchool(s_timeSynced, 0, 0, 0);
         logCare(s_dbgSchool == 1 ? "forced school" : "forced no school");
       }
-      else if (c == 'f' && homeNow) { pet.meal();  startEat(now, (int)Consume::Apple); rewardFor(Reward::Feed); }
+      else if (c == 'f' && homeNow) { pet.meal();  startEat(now, (int)Consume::Food); rewardFor(Reward::Feed); }
       else if (c == 'd' && homeNow) { pet.drink(); startEat(now, (int)Consume::Water); rewardFor(Reward::Drink); }
       else if (c == 'p' && homeNow) { pet.play();  startPlay(now); rewardFor(Reward::Play); }
       else if (c == 'k' && homeNow && playKindSupported(PLAY_KICK)) { s_playKind = PLAY_KICK; startPlay(now); }

@@ -11,14 +11,14 @@
 // pet_view::anchors(): the rig's live head and mouth (the descriptor's fixed
 // anchors while the rig is not placed). The animations also tell pet_view what
 // the pet should watch (lookAt) and when to chomp (mouthCue).
-enum class Consume : uint8_t { Apple, Water };
+enum class Consume : uint8_t { Food, Snack, Water };   // the meal / the treat (species art), the glass
 
 // Eat timing — shared: the show* functions use the breakdown, the loop the total.
 static const uint32_t EAT_DROP_MS = 450;
 static const uint32_t EAT_BITE_MS = 200;
 static const int      EAT_BITES   = 3;
 
-struct EatAnim      { bool active = false; uint32_t start = 0; int kind = (int)Consume::Apple; };
+struct EatAnim      { bool active = false; uint32_t start = 0; int kind = (int)Consume::Food; };
 struct SleepAnim    { bool active = false; uint32_t start = 0; };
 struct DaydreamAnim { bool active = false; uint32_t start = 0; int icon = 0; uint32_t next = 8000; };
 
@@ -28,14 +28,14 @@ void buildForeground(lv_obj_t* parent);
 
 // Per-frame: position / show / hide each effect from its state. `active=false`
 // hides it. Each is a pure function of (active, elapsed time) + the descriptor.
-void showEat(bool active, uint32_t t, Consume kind);      // the species' food image / the glass at the mouth
+void showEat(bool active, uint32_t t, Consume kind);      // the species' food / snack image, or the glass, at the mouth
 void showSleepZ(bool active, uint32_t sinceStart);        // rising Z's beside the head
 bool showDaydream(bool show, int icon);                   // thought bubble; false if no art (nothing shown)
 void showButterfly(bool active, uint32_t t, uint32_t period);
 void showBubbles(bool active, uint32_t t);
 void onSpeciesChanged();                                  // hide everything
 // The active species' own food image (const lv_image_dsc_t*) + size; nullptr when it has no food art
-// (the giraffe): the catch game then drops stars only. Never another animal's food.
+// (every shipped animal has one): the catch game then drops stars only. Never another animal's food.
 const lv_image_dsc_t* foodImage(int* w = nullptr, int* h = nullptr);
 }
 

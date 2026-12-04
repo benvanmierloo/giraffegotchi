@@ -364,6 +364,10 @@ method = "variant_body"
 
 # ---------------------------------------------------------------------------
 [[prop]]
+role   = "snack"               # watermelon, objects/snack.png (drawn by tools/pixel_props.py)
+size   = 32
+
+[[prop]]
 role   = "food"
 size   = 40
 

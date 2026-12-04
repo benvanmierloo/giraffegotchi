@@ -389,10 +389,14 @@ method = "variant_body"
 # Props ([[prop]]): img/panda/objects/<source>.png fitted into a size x size box
 # (2 px margin), majority-vote downscaled on their own palette, written
 # uncropped to src/art/panda_props.{c,h}. Sizes are what the firmware draws:
-# food 40, the kick ball 80 (copied into the 80x80 ball buffer), dreams 64.
+# food 40, snack 32, the kick ball 80 (copied into the 80x80 ball buffer), dreams 64.
 [[prop]]
 role   = "food"                # bamboo stalk
 size   = 40
+
+[[prop]]
+role   = "snack"               # apple, objects/snack.png (drawn by tools/pixel_props.py)
+size   = 32
 
 [[prop]]
 role   = "ball"                # objects/beach_ball.png

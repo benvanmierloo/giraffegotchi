@@ -57,11 +57,18 @@ Every animal SHALL show a recognisable expression for every emotion, using its o
 - **THEN** it sleeps with its eyes closed and the Z's rise beside its head
 
 ### Requirement: Props are part of the firmware
-Each animal's food, kick ball and daydream objects SHALL be drawn from images built into the firmware, not loaded from a filesystem. An animal without a given prop SHALL simply not show it.
+Each animal's food, snack, kick ball and daydream objects SHALL be drawn from images built into the firmware, not loaded from a filesystem. An animal without a given prop SHALL simply not show it.
 
 #### Scenario: Feed after a fresh flash
 - **WHEN** the firmware has just been flashed with no other upload step and the user taps FEED
 - **THEN** the active animal's own food appears and is eaten
+
+### Requirement: Snack looks different from the meal
+Each animal SHALL have its own snack image, built into the firmware like its food, and it SHALL show a different item from its food. A meal SHALL show the animal's food; a snack SHALL show the animal's snack. The drink SHALL be one glass for every animal.
+
+#### Scenario: Snack after a meal
+- **WHEN** the child gives the panda a meal and then a snack
+- **THEN** the panda first eats bamboo and then eats an apple
 
 ### Requirement: Picker shows each animal's face
 Each picker tile SHALL show the animal's own face, drawn from its head part and scaled to fit the tile, together with its display name.

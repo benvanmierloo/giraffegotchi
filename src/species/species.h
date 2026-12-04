@@ -55,7 +55,8 @@ enum Capability : uint16_t { CAP_NONE = 0, CAP_KITE = 1 << 0, CAP_KICK = 1 << 1 
 // Per-species food (FR11): a const image compiled into the firmware by the cut
 // tool (src/art/<species>_props.c, `<SP>_PROP_FOOD`), drawn straight from flash
 // at the mouth anchor. img == nullptr (no food art yet) draws nothing; there is
-// no borrowed or drawn fallback. Drink/water is universal (the glass).
+// no borrowed or drawn fallback. The snack is a second FoodItem (`<SP>_PROP_SNACK`,
+// a smaller treat that is never the meal). Drink/water is universal (the glass).
 struct FoodItem {
   const void* img;      // const lv_image_dsc_t* (species.h stays LVGL-free)
   int w, h;             // image size, px
@@ -107,6 +108,7 @@ struct Species {
   const AnimSet*  anims;
   const Biome*    biome;
   const FoodItem* food;     // its own food (img may be null: no food art yet, nothing drawn)
+  const FoodItem* snack;    // its own snack, a treat that is not the meal (same null rule)
   // Props compiled in by the cut tool (src/art/<species>_props.{c,h}); const
   // lv_image_dsc_t* behind const void* so this header stays LVGL-free.
   const void*     ball;     // kick ball, 80x80 (null => the kick plays without a ball)

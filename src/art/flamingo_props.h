@@ -7,8 +7,9 @@
 extern "C" {
 #endif
 
-#define FLAMINGO_PROPS_BYTES 24000u   /* every prop's pixels (flash) */
+#define FLAMINGO_PROPS_BYTES 27072u   /* every prop's pixels (flash) */
 
+extern const lv_image_dsc_t FLAMINGO_PROP_SNACK;   /* 32x32 */
 extern const lv_image_dsc_t FLAMINGO_PROP_FOOD;   /* 40x40 */
 extern const lv_image_dsc_t FLAMINGO_PROP_BALL;   /* 80x80 */
 

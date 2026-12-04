@@ -31,6 +31,10 @@ static const AnimSet DK_ANIMS = {
 // The duck's own food (FR11), compiled in from img/duck/objects/food.png.
 static const FoodItem DK_FOOD = { &DUCK_PROP_FOOD, 40, 40 };
 
+// Its snack (a corn cob): a treat, never the meal. img/duck/objects/snack.png
+// (drawn by tools/pixel_props.py), cut into src/art/duck_props.c.
+static const FoodItem DK_SNACK = { &DUCK_PROP_SNACK, 32, 32 };
+
 // The marsh — the duck's biome. Wetland identity distinct from the meadow (bright
 // green) and lagoon (turquoise): murky olive-green water for the ground band,
 // hazy muted skies, tall cattail reeds, and lots of fireflies (swamps swarm with
@@ -70,6 +74,7 @@ extern const Species DUCK = {   // `extern` for external linkage (const is inter
   /* anims   */ &DK_ANIMS,
   /* biome   */ &MARSH,
   /* food    */ &DK_FOOD,
+  /* snack   */ &DK_SNACK,
   /* ball    */ nullptr,
   /* dreams  */ DUCK_PROP_DREAMS, DUCK_PROP_DREAM_N,
   /* parts   */ &DUCK_PARTSET,

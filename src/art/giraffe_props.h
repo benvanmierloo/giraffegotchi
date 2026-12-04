@@ -7,8 +7,10 @@
 extern "C" {
 #endif
 
-#define GIRAFFE_PROPS_BYTES 19200u   /* every prop's pixels (flash) */
+#define GIRAFFE_PROPS_BYTES 27072u   /* every prop's pixels (flash) */
 
+extern const lv_image_dsc_t GIRAFFE_PROP_FOOD;   /* 40x40 */
+extern const lv_image_dsc_t GIRAFFE_PROP_SNACK;   /* 32x32 */
 extern const lv_image_dsc_t GIRAFFE_PROP_BALL;   /* 80x80 */
 
 #ifdef __cplusplus

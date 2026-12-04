@@ -356,5 +356,13 @@ method = "variant_body"
 
 # ---------------------------------------------------------------------------
 [[prop]]
+role   = "food"                # acacia twig, objects/food.png (drawn by tools/pixel_props.py)
+size   = 40
+
+[[prop]]
+role   = "snack"               # carrot, objects/snack.png (drawn by tools/pixel_props.py)
+size   = 32
+
+[[prop]]
 role   = "ball"
 size   = 80

@@ -32,6 +32,10 @@ static const AnimSet FL_ANIMS = {
 // The flamingo's own food: shrimp (FR11), compiled in from img/flamingo/objects/food.png.
 static const FoodItem FL_FOOD = { &FLAMINGO_PROP_FOOD, 40, 40 };
 
+// Its snack (a watermelon slice): a treat, never the meal. img/flamingo/objects/snack.png
+// (drawn by tools/pixel_props.py), cut into src/art/flamingo_props.c.
+static const FoodItem FL_SNACK = { &FLAMINGO_PROP_SNACK, 32, 32 };
+
 // The lagoon — the flamingo's biome. Tropical: turquoise water for the ground
 // band, flamingo-pink sunrise/sunset skies, teal reeds instead of grass, and no
 // trees (treeDraw=null). All props stay clear of the pet box (x 85..235). Palette
@@ -70,6 +74,7 @@ extern const Species FLAMINGO = {   // `extern` for external linkage (const is i
   /* anims   */ &FL_ANIMS,
   /* biome   */ &LAGOON,
   /* food    */ &FL_FOOD,
+  /* snack   */ &FL_SNACK,
   /* ball    */ &FLAMINGO_PROP_BALL,
   /* dreams  */ nullptr, 0,
   /* parts   */ &FLAMINGO_PARTSET,

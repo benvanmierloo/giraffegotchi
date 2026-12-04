@@ -7,8 +7,9 @@
 extern "C" {
 #endif
 
-#define GROUNDHOG_PROPS_BYTES 4800u   /* every prop's pixels (flash) */
+#define GROUNDHOG_PROPS_BYTES 7872u   /* every prop's pixels (flash) */
 
+extern const lv_image_dsc_t GROUNDHOG_PROP_SNACK;   /* 32x32 */
 extern const lv_image_dsc_t GROUNDHOG_PROP_FOOD;   /* 40x40 */
 
 #ifdef __cplusplus

@@ -31,6 +31,10 @@ static const AnimSet PD_ANIMS = {
 // The panda's own food (a bamboo stalk, FR11), compiled in from img/panda/objects/food.png.
 static const FoodItem PD_FOOD = { &PANDA_PROP_FOOD, 40, 40 };
 
+// Its snack (an apple): a treat, never the meal. img/panda/objects/snack.png
+// (drawn by tools/pixel_props.py), cut into src/art/panda_props.c.
+static const FoodItem PD_SNACK = { &PANDA_PROP_SNACK, 32, 32 };
+
 // The bamboo grove — the panda's biome. Distinct from the meadow (bright yellow-
 // green) and marsh (olive murk): misty mountain skies (mint mornings, peach-pink
 // sunrise, rose sunset), deep mossy-jade ground, tall stiff bamboo stalks that
@@ -73,6 +77,7 @@ extern const Species PANDA = {   // `extern` for external linkage (const is inte
   /* anims   */ &PD_ANIMS,
   /* biome   */ &GROVE,
   /* food    */ &PD_FOOD,
+  /* snack   */ &PD_SNACK,
   /* ball    */ &PANDA_PROP_BALL,
   /* dreams  */ PANDA_PROP_DREAMS, PANDA_PROP_DREAM_N,
   /* parts   */ &PANDA_PARTSET,

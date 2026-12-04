@@ -7,8 +7,9 @@
 extern "C" {
 #endif
 
-#define DUCK_PROPS_BYTES 17088u   /* every prop's pixels (flash) */
+#define DUCK_PROPS_BYTES 20160u   /* every prop's pixels (flash) */
 
+extern const lv_image_dsc_t DUCK_PROP_SNACK;   /* 32x32 */
 extern const lv_image_dsc_t DUCK_PROP_FOOD;   /* 40x40 */
 extern const lv_image_dsc_t DUCK_PROP_DREAM1;   /* 64x64 */
 #define DUCK_PROP_DREAM_N 1

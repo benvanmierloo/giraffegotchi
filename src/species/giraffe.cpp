@@ -63,10 +63,13 @@ static const Biome SAVANNA = {
   SAV_FF,    6,
 };
 
-// The giraffe's own food (FR11). No food art yet (img/giraffe/objects/ has no
-// food.png), so img is null and FEED draws nothing; the cut tool's [[prop]]
-// food fills it in once the art exists. Never another animal's food.
-static const FoodItem GIR_FOOD = { nullptr, 40, 40 };
+// The giraffe's own food (FR11): a leafy acacia twig, img/giraffe/objects/food.png
+// (drawn by tools/pixel_props.py), cut into src/art/giraffe_props.c.
+static const FoodItem GIR_FOOD = { &GIRAFFE_PROP_FOOD, 40, 40 };
+
+// Its snack (a carrot): a treat, never the meal. img/giraffe/objects/snack.png
+// (drawn by tools/pixel_props.py), cut into src/art/giraffe_props.c.
+static const FoodItem GIR_SNACK = { &GIRAFFE_PROP_SNACK, 32, 32 };
 
 // The giraffe as DATA — the reference species entry. Values are the frozen
 // pre-refactor literals (Story 1.1 baseline §3.1/§3.3): geometry 150x160 at
@@ -80,6 +83,7 @@ extern const Species GIRAFFE = {   // `extern` for external linkage (const is in
   /* anims   */ &GIR_ANIMS,
   /* biome   */ &SAVANNA,
   /* food    */ &GIR_FOOD,
+  /* snack   */ &GIR_SNACK,
   /* ball    */ &GIRAFFE_PROP_BALL,
   /* dreams  */ nullptr, 0,
   /* parts   */ &GIRAFFE_PARTSET,
