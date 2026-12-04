@@ -145,7 +145,7 @@ Each numbered group is one story: one commit, verified before the next starts. V
 
   Verify: `bun run help` lists no removed scripts, and `git grep -n "prep_sprite\|uploadfs\|bun prep\|bun flash"` finds nothing outside `openspec/changes/archive/`.
 
-  (2026-12-04: the scripts and tools are done. `flash:gift` became `upload:gift` (upload only), and `bun run help` lists none of the removed scripts. `tools/parts/*.toml` comments no longer say "bun prep". The grep is NOT clean yet. What remains is docs owned by 8.4 (`README.md`, `CLAUDE.md` Commands/invariants, `docs/*`), this change's own artifacts, and `_bmad-output/` logs. No code, tool or config hit remains.)
+  (2026-12-04: the scripts and tools are done. `flash:gift` became `upload:gift` (upload only), and `bun run help` lists none of the removed scripts. `tools/parts/*.toml` comments no longer say "bun prep". The grep is NOT clean yet. What remains is docs owned by 8.4 (`README.md`, `CLAUDE.md` Commands/invariants, `docs/*`), this change's own artifacts, and the glow-up run logs (now `openspec/runs/2026-12-04-glow-up/`). No code, tool or config hit remains.)
 - [x] 7.5 Once pet-parts-rig is archived, add `specs/pet-rig/spec.md` to this change with a REMOVED delta for "Coexistence with whole-pose animals" (Reason: every animal now has a part set; Migration: none). Verify: `openspec validate parts-all-animals --strict` passes. (2026-12-04: added; the validation passes.)
 
 ## 8. Docs and the part-friendly art guideline

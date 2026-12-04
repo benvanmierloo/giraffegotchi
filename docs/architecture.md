@@ -5,7 +5,7 @@ _Updated 2026-12-04 — as-built after the swappable-animals refactor, the LVGL 
 The giraffe is no longer hardcoded: it's **one data descriptor in a registry**, and animals
 are switched on-device. Render and animation read the *active* descriptor, so a new animal is
 data, not a code fork. The authoritative invariants are the architecture spine
-(`_bmad-output/planning-artifacts/architecture/.../ARCHITECTURE-SPINE.md`, AD-1..15); this doc
+(`openspec/changes/archive/2026-07-01-swappable-animals/design.md`, AD-1..15); this doc
 is the as-built summary. See [STATUS.md](./STATUS.md) for rendering internals.
 
 ## 1. Layers (one-way dependencies)

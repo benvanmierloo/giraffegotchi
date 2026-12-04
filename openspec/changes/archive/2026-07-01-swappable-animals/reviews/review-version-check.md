@@ -3,7 +3,7 @@
 **Reviewer lens:** Verify every committed technology decision in the architecture spine is reality-checked against `platformio.ini`, not asserted from memory. Brownfield standard: does the spine faithfully ratify what `platformio.ini` already pins? (No upgrade recommendations.)
 
 **Files reviewed:**
-- Spine: `_bmad-output/planning-artifacts/architecture/architecture-giraffegotchi-2026-06-30/ARCHITECTURE-SPINE.md`
+- Spine: `openspec/changes/archive/2026-07-01-swappable-animals/design.md`
 - Ground truth: `platformio.ini`
 
 **Verdict: PASS-WITH-FIXES**

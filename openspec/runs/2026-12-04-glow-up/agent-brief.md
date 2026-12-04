@@ -14,7 +14,7 @@ slice of task groups at a time. The user (Ben; the project docs call the tester 
   (invariants — they bite). Tick tasks in tasks.md (`- [x]`) as you complete them.
 - **Never ask the user anything and never block.** When something is ambiguous, pick the most sensible option
   consistent with the design docs, implement it, and append a line to the "Open questions for the user"
-  section of `_bmad-output/implementation-artifacts/glow-up-overnight.md`:
+  section of `openspec/runs/2026-12-04-glow-up/overnight-log.md`:
   `- [<change>/<group>] <question> — decided for now: <decision>`.
 - Project rules from memory: all user-visible text goes through `tr()` with **Dutch default + English**
   (natural, short, Flemish-friendly Dutch; code comments/docs in English). **No coins, shops, currency.**

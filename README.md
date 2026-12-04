@@ -194,5 +194,5 @@ Layered, one-way dependencies (`main → {render, anim, rig, species, core} → 
 - [`docs/PET_PROMPT.md`](docs/PET_PROMPT.md) — the ChatGPT prompt for generating a new animal's pose set.
 - [`docs/part-friendly-art.md`](docs/part-friendly-art.md) — how to draw an animal so it cuts cleanly into parts.
 - [`docs/adding-an-animal-agent.md`](docs/adding-an-animal-agent.md) — the step-by-step playbook for an AI agent.
-- `openspec/specs/` — the main specs (care rules, setup, rig, life stages, play, ...); `_bmad-output/implementation-artifacts/glow-up-overnight.md` — the log of the glow-up run (open questions, morning checks).
-- `_bmad-output/planning-artifacts/` — the architecture spine (AD-1..15) + the epic/story backlog the refactor was built from.
+- `openspec/specs/` — the main specs (care rules, setup, rig, life stages, play, ...); `openspec/runs/2026-12-04-glow-up/overnight-log.md` — the log of the glow-up run (open questions, morning checks).
+- `openspec/changes/archive/2026-07-01-swappable-animals/` — the architecture spine (AD-1..15) + the epic/story backlog the refactor was built from.

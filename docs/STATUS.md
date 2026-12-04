@@ -121,7 +121,7 @@ Details: `README.md` ("What it does"), `docs/architecture.md` §9–§13 and the
 
 ## 5. Current state
 
-- **Branch:** the glow-up work (kind-care-rules, pet-parts-rig, first-time-setup, parts-all-animals, candy-redesign, hatch-and-grow, play-and-games, plus the frame-time fix) is on branch `glow-up`, **not yet merged to `main`**. `grove-and-rooms` is on hold (not started). Open questions and morning checks: `_bmad-output/implementation-artifacts/glow-up-overnight.md`.
+- **Branch:** the glow-up work (kind-care-rules, pet-parts-rig, first-time-setup, parts-all-animals, candy-redesign, hatch-and-grow, play-and-games, plus the frame-time fix) is on branch `glow-up`, **not yet merged to `main`**. `grove-and-rooms` is on hold (not started). Open questions and morning checks: `openspec/runs/2026-12-04-glow-up/overnight-log.md`.
 - **To add props** (e.g. the kite as art instead of primitives): drop the source in `img/<sp>/objects/`, add a `[[prop]]` to `tools/parts/<sp>.toml`, `bun run cutparts <sp>`, then reference it from the descriptor.
 
 ---

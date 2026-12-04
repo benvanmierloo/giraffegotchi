@@ -4,7 +4,7 @@ status: final
 created: '2026-06-30'
 updated: '2026-06-30'
 scope: The on-device animal-selector screen only. Ratifies the existing firmware's visual language; does not introduce a new brand.
-sources: [_bmad-output/planning-artifacts/architecture/architecture-giraffegotchi-2026-06-30/ARCHITECTURE-SPINE.md]
+sources: [openspec/changes/archive/2026-07-01-swappable-animals/design.md]
 colors:
   panel_bg: '#101820'      # dark neutral behind the picker (RGB565 ~0x0865)
   tile_bg: '#37474F'       # tile fill, dark slate (RGB565 ~0x39C7)

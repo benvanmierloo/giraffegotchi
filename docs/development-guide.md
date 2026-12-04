@@ -257,7 +257,7 @@ Data + art only — no engine changes. Full human steps: the **Adding an animal*
 - **The pure core is the tested surface** — Unity tests (`test/test_*`: pet, sky, care, life, text, the rig's expression table, …) cover decay/clamp/poop/emotion/night/load, the solar/phase math and more. They run on `native` (no hardware includes) — keep it that way.
 - **The rig and the generated parts are look-checked on the desktop simulator** (`bun run sim:shots`), no board needed.
 - `render`/`anim`/`species`/`io`/`main` are hardware-bound; verify by flashing + watching the device and the serial traces (`[daynight]`, `[save]`, `[swap]`, `[rig]`, `[heap]`).
-- The Epic 1 behavior-neutral A/B baseline lives in `_bmad-output/implementation-artifacts/epic1-baseline.md` — a good on-device checklist after render changes.
+- The Epic 1 behavior-neutral A/B baseline lives in `openspec/changes/archive/2026-07-01-swappable-animals/baseline.md` — a good on-device checklist after render changes.
 
 ## Conventions
 

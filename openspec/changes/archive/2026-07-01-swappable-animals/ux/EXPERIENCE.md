@@ -4,7 +4,7 @@ status: final
 created: '2026-06-30'
 updated: '2026-06-30'
 scope: How a user switches the active animal on-device. Behavior, states, and flow for the selector; visual identity lives in DESIGN.md.
-sources: [_bmad-output/planning-artifacts/architecture/architecture-giraffegotchi-2026-06-30/ARCHITECTURE-SPINE.md]
+sources: [openspec/changes/archive/2026-07-01-swappable-animals/design.md]
 design_ref: ./DESIGN.md
 ---
 

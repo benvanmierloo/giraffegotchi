@@ -213,7 +213,7 @@ week uses `-DLIFE_DEMO`.
 
 ## 8. Integration check
 
-- [x] 8.1 _(device-verified 2026-12-04 on a `-DDEBUG_KEYS -DLIFE_DEMO` build: egg -> cracks 1/2/3 -> hatch -> naming keypad -> baby (rate x384) -> kid at day 3 with party -> power-cycle mid-week, resumed as kid with celebrated 2 -> teen day 5 with party -> grown-up day 7 with party, gifts 0x01/0x03/0x07; a second and third animal hatched and named by swap; `[heap] minute` flat at ~102.8-103.2 KB free across the walk; see `_bmad-output/implementation-artifacts/integration-measurements.md`. Touch-only parts (egg tapping, real keypad typing) stay pending for Elliot.)_ Demo week on the device: erase NVS and flash a `-DLIFE_DEMO` build. Then
+- [x] 8.1 _(device-verified 2026-12-04 on a `-DDEBUG_KEYS -DLIFE_DEMO` build: egg -> cracks 1/2/3 -> hatch -> naming keypad -> baby (rate x384) -> kid at day 3 with party -> power-cycle mid-week, resumed as kid with celebrated 2 -> teen day 5 with party -> grown-up day 7 with party, gifts 0x01/0x03/0x07; a second and third animal hatched and named by swap; `[heap] minute` flat at ~102.8-103.2 KB free across the walk; see `openspec/changes/archive/2026-12-04-play-and-games/measurements.md`. Touch-only parts (egg tapping, real keypad typing) stay pending for Elliot.)_ Demo week on the device: erase NVS and flash a `-DLIFE_DEMO` build. Then
   hatch, name, and run the week to grown-up with mixed care, power-cut once mid-week,
   and pick, hatch and name a second animal. Verify: every step behaves as in
   `specs/life-stages/spec.md`, with no heap drift over the run (`[heap] minute` lines

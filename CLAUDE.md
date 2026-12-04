@@ -31,7 +31,7 @@ duck/"waddles" (marsh), panda/"oreo" (bamboo grove — the default species).
 - `src/main.cpp` — orchestration: loop, LVGL touch indev, WiFi/NTP, active-species pointer + atomic swap, picker, backlight.
 
 Full detail: `docs/architecture.md`. Build/cut/sim: `docs/development-guide.md`; art rules: `docs/part-friendly-art.md`. Rendering
-gotchas: `docs/STATUS.md`. Plan of record: `_bmad-output/planning-artifacts/` (spine AD-1..15).
+gotchas: `docs/STATUS.md`. Specs of record: `openspec/specs/`. The original architecture spine (AD-1..15, still cited in code comments) is `openspec/changes/archive/2026-07-01-swappable-animals/design.md` (historical; partly superseded).
 
 ## Adding an animal
 
@@ -89,13 +89,13 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 ## Testing
 
 - `bun native` — Unity tests over the pure core and the rig's expression table (hardware-free; the automated safety net; 106 test cases at last count). Keep core hardware-free.
-- render/anim/main are hardware-bound → look-check the rig on the Mac (`bun run sim:shots`), then verify on-device (Elliot flashes + watches; serial traces `[daynight]`/`[care]`/`[save]`/`[swap]`/`[heap]`). Behavior-neutral A/B baseline: `_bmad-output/implementation-artifacts/epic1-baseline.md`.
+- render/anim/main are hardware-bound → look-check the rig on the Mac (`bun run sim:shots`), then verify on-device (Elliot flashes + watches; serial traces `[daynight]`/`[care]`/`[save]`/`[swap]`/`[heap]`). Behavior-neutral A/B baseline: `openspec/changes/archive/2026-07-01-swappable-animals/baseline.md`.
 
 ## State (2026-12-04)
 
-Six species (giraffe, groundhog, flamingo "frances", cheetah "spot", duck "waddles", panda "oreo" = default), each with its own biome, food, egg look and part set. The glow-up run (a gift for a 9-year-old) implemented and archived, merged to `main` and pushed (2026-12-04, also on branch `glow-up`): kind-care-rules, pet-parts-rig, first-time-setup, parts-all-animals, candy-redesign, hatch-and-grow, play-and-games (`openspec/changes/archive/2026-12-04-*`), plus the frame-time fix (`_bmad-output/implementation-artifacts/frame-time-regression.md`). `bun native` = 106 tests. Main specs: `openspec/specs/` (12). **`grove-and-rooms` is ON HOLD** (the user's call): proposed, not started.
+Six species (giraffe, groundhog, flamingo "frances", cheetah "spot", duck "waddles", panda "oreo" = default), each with its own biome, food, egg look and part set. The glow-up run (a gift for a 9-year-old) implemented and archived, merged to `main` and pushed (2026-12-04, also on branch `glow-up`): kind-care-rules, pet-parts-rig, first-time-setup, parts-all-animals, candy-redesign, hatch-and-grow, play-and-games (`openspec/changes/archive/2026-12-04-*`), plus the frame-time fix (`openspec/runs/2026-12-04-glow-up/frame-time-regression.md`). `bun native` = 106 tests. Main specs: `openspec/specs/` (12). **`grove-and-rooms` is ON HOLD** (the user's call): proposed, not started.
 
-Open questions and the on-device "morning checks" (touch and visuals nobody has seen yet): `_bmad-output/implementation-artifacts/glow-up-overnight.md`. The earlier LVGL migration (`2790dfe`) is on `main`.
+Open questions and the on-device "morning checks" (touch and visuals nobody has seen yet): `openspec/runs/2026-12-04-glow-up/overnight-log.md`. The earlier LVGL migration (`2790dfe`) is on `main`.
 
 ## Working style
 

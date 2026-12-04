@@ -1,9 +1,9 @@
 ---
 stepsCompleted: ["step-01", "step-02", "step-03"]
 inputDocuments:
-  - _bmad-output/planning-artifacts/architecture/architecture-giraffegotchi-2026-06-30/ARCHITECTURE-SPINE.md
-  - _bmad-output/planning-artifacts/ux-designs/ux-giraffegotchi-2026-06-30/DESIGN.md
-  - _bmad-output/planning-artifacts/ux-designs/ux-giraffegotchi-2026-06-30/EXPERIENCE.md
+  - openspec/changes/archive/2026-07-01-swappable-animals/design.md
+  - openspec/changes/archive/2026-07-01-swappable-animals/ux/DESIGN.md
+  - openspec/changes/archive/2026-07-01-swappable-animals/ux/EXPERIENCE.md
 ---
 
 # giraffegotchi - Epic Breakdown

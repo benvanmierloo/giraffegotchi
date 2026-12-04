@@ -15,6 +15,13 @@ companions: []
 
 # Architecture Spine — giraffegotchi
 
+> **Historical (BMAD, 2026-06-30), moved here on 2026-12-04, unchanged apart from this note.** Source comments still cite the
+> AD ids below. Parts of it were superseded by later changes: the sprite renderer (compositing band,
+> magenta key, `restoreBg`, PNGs on LittleFS) by `2026-12-03-migrate-render-to-lvgl` and the parts rig
+> (art is compiled in; the parts arena is never re-allocated on swap), and the prank death by
+> `2026-12-04-kind-care-rules`. For current rules see `CLAUDE.md`, `docs/architecture.md` and
+> `openspec/specs/`.
+
 ## Design Paradigm
 
 **Layered, single-threaded game loop + a data-driven species registry.** The giraffe stops being hardcoded and becomes **one descriptor in a registry**; render and animation read the *active* descriptor, so a different animal is data, not a code fork. Dependencies point one way only:
