@@ -111,14 +111,23 @@ void spawnAmbient() {
   if (s->src != iconFor(s_ambKind)) { s->src = iconFor(s_ambKind); lv_image_set_src(s->img, s->src); }
 }
 
+// Ambient particles move together on a fixed cadence, not every frame: each moving
+// particle is its own invalidated area (a scene pass each), so six drifting flakes
+// moving every frame cost more than the rest of the idle scene (frame-time-regression).
+constexpr uint32_t AMB_STEP_MS = 66;
+uint32_t s_ambStepAt = 0;
+
 void tickParticles() {
   if (s_ambOn && (int32_t)(s_now - s_ambNext) >= 0) { s_ambNext = s_now + AMB_EVERY_MS; spawnAmbient(); }
+  const bool ambStep = (int32_t)(s_now - s_ambStepAt) >= 0;
+  if (ambStep) s_ambStepAt = s_now + AMB_STEP_MS;
   for (int i = 0; i < POOL; i++) {
     Slot& s = s_slot[i];
     if (!s.used) continue;
     const int32_t el = (int32_t)(s_now - s.t0) - (int32_t)s.delay;
     if (el < 0) continue;                            // still waiting its turn (hidden)
     if (el >= (int32_t)s.life) { release(s); continue; }
+    if (s.ambient && s.shown && !ambStep) continue;  // between ambient steps: stay put
     const uint32_t t = (uint32_t)el;
     const int32_t p = (int32_t)(t * 1000 / s.life);  // 0..999
     int x = s.x0, y = s.y0;
@@ -445,6 +454,7 @@ void pause(bool on, uint32_t now) {
   s_sayT0 += d;
   s_bT0 += d;
   s_ambNext += d;
+  s_ambStepAt += d;
   s_now = now;
 }
 
