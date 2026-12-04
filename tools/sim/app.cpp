@@ -7,6 +7,9 @@
 #include <lvgl.h>
 
 #include "pet.h"                 // Emotion (pure header, no hardware)
+#include "ui/theme.h"            // the real candy chrome (candy-redesign groups 1-2)
+#include "ui/actionbar.h"
+#include "ui/icons.h"
 // CMakeLists.txt defines SIM_HAVE_<SPECIES> for every src/art/<species>_parts.c
 // it found, so a species shows up here as soon as it has been cut.
 #ifdef SIM_HAVE_PANDA
@@ -106,6 +109,13 @@ lv_obj_t* rect(lv_obj_t* parent, int32_t x, int32_t y, int32_t w, int32_t h) {
   return o;
 }
 
+// Same table as ACTIONS[] in src/main.cpp (ids = ui::Btn).
+const ActionDef SIM_ACTIONS[] = {
+  {0, &icon_bowl, theme::MINT}, {1, &icon_drop, theme::SKY_CANDY}, {2, &icon_ball, theme::PLAY_PINK},
+  {3, &icon_soap, theme::LAVENDER}, {4, &icon_book, theme::SUN},
+};
+void onAction(lv_event_t* e) { printf("[sim] action %d pressed\n", (int)(intptr_t)lv_event_get_user_data(e)); }
+
 void paintScene() {
   lv_obj_set_style_bg_color(s_sky, c565(s_night ? s_sp->skyNight : s_sp->skyDay), 0);
   lv_obj_set_style_bg_color(s_ground, c565(s_night ? s_sp->groundNight : s_sp->groundDay), 0);
@@ -134,6 +144,7 @@ bool begin(bool parts_in_ram) {
   s_ground = rect(scr, 0, s_sp->horizon, SCR_W, SCR_H - s_sp->horizon);
   paintScene();
 
+  theme::init();
   s_rig.create(scr);
   s_prop = rect(scr, 0, 0, 12, 12);   // created after the rig: in front of the pet
   lv_obj_set_style_radius(s_prop, 6, 0);
@@ -145,6 +156,7 @@ bool begin(bool parts_in_ram) {
     fprintf(stderr, "[sim] rig attach failed\n");
     return false;
   }
+  actionbar::build(scr, SIM_ACTIONS, sizeof(SIM_ACTIONS) / sizeof(SIM_ACTIONS[0]), onAction);
   printf("[sim] %s: %u B of parts, RAM tier %u B, %u B copied into the %u B arena\n",
          ps.species, (unsigned)ps.totalBytes,
          (unsigned)ps.ramBytes, (unsigned)s_rig.arenaBytes(), (unsigned)ARENA_BYTES);
@@ -236,8 +248,10 @@ bool away() { return s_away; }
 
 void setNight(bool night) {
   s_night = night;
+  theme::setNight(night);
   paintScene();
 }
+void setLatched(int id, bool latched) { actionbar::setLatched((uint8_t)id, latched); }
 bool night() { return s_night; }
 
 void pickerRoundTrip() {

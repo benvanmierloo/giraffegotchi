@@ -337,17 +337,6 @@ SkyPhase currentSkyPhase() { return s_phaseId; }
 // ---------------------------------------------------------------- controls
 namespace ui {
 
-const Rect BOOK_HIT = { 256, 182, 64, 58 };
-
-static const Rect BTN_RECT[BTN_COUNT] = {
-  {  4, 198, 60, 38}, { 68, 198, 60, 38}, {132, 198, 60, 38}, {196, 198, 60, 38}, {260, 198, 60, 38},
-};
-// Labels come from the NL/EN table (core/text.h); BOOK is art-only (Count = no label).
-static const TextId   BTN_TEXT[BTN_COUNT] = {TextId::BtnFeed, TextId::BtnDrink, TextId::BtnPlay, TextId::BtnClean, TextId::Count};
-static lv_obj_t* s_btnLbl[BTN_COUNT];
-static const uint16_t BTN_BG[BTN_COUNT]    = {C_DARKGREEN, 0x019F, 0xC300, 0x6810, C_NAVY};
-static lv_obj_t* s_btn[BTN_COUNT];
-
 static const int      METER_X[4]     = {2, 80, 158, 236};
 static const uint16_t METER_COLOR[4] = {C_GREEN, C_CYAN, C_YELLOW, C_MAGENTA};
 static const TextId   METER_TEXT[4]  = {TextId::MeterHunger, TextId::MeterThirst, TextId::MeterFun, TextId::MeterClean};
@@ -356,14 +345,13 @@ static lv_obj_t* s_bar[4];
 static int s_meterVal[4] = {-1, -1, -1, -1};
 
 // Set a button label's text and keep every letter inside the button: a word too
-// wide for Fredoka 14 (WASSEN is 63 px in a 60 px button) drops to 12.
+// wide for Fredoka 14 drops to 12.
 static void setFittedLabel(lv_obj_t* l, const char* text, int maxW) {
   lv_label_set_text(l, text);
   lv_obj_set_style_text_font(l, &fredoka_14, 0);
   lv_obj_update_layout(l);
   if (lv_obj_get_width(l) > maxW) lv_obj_set_style_text_font(l, &fredoka_12, 0);
 }
-static const int BTN_TEXT_MAX_W = 54;   // 60 px button - 1 px border each side - 2 px air each side
 
 // Placeholder context button + status line (kind-care-rules D10); candy-redesign restyles both.
 static const Rect CTX_RECT = {244, 22, 72, 26};
@@ -373,29 +361,6 @@ static lv_obj_t* s_ctxLbl = nullptr;
 static TextId    s_ctxId  = TextId::CtxSnack;
 static lv_obj_t* s_status = nullptr;
 static TextId    s_statusId = TextId::Count;
-
-static void bookGlyphDraw(lv_event_t* e) {
-  DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e);
-  const int cx = a.x1 + 30, top = a.y1 + 11, bot = a.y1 + 30, pw = 13;   // open book, spine at cx
-  draw::fillTriangle(dc, cx, top, cx - pw, top + 3, cx - pw, bot, C_SILVER);
-  draw::fillTriangle(dc, cx, top, cx - pw, bot, cx, bot, C_SILVER);
-  draw::fillTriangle(dc, cx, top, cx + pw, top + 3, cx + pw, bot, C_SILVER);
-  draw::fillTriangle(dc, cx, top, cx + pw, bot, cx, bot, C_SILVER);
-  draw::fillRect(dc, cx, top, 1, bot - top, C_DARKGREY);
-  for (int i = 0; i < 3; i++) {
-    const int ly = top + 6 + i * 5;
-    draw::fillRect(dc, cx - pw + 3, ly, pw - 5, 1, C_DARKGREY);
-    draw::fillRect(dc, cx + 3, ly, pw - 5, 1, C_DARKGREY);
-  }
-}
-
-// The BOOK hit container forwards its pressed state to the visible button.
-static void bookPressStyle(lv_event_t* e) {
-  lv_obj_t* vis = static_cast<lv_obj_t*>(lv_event_get_user_data(e));
-  const lv_event_code_t c = lv_event_get_code(e);
-  if (c == LV_EVENT_PRESSED) lv_obj_add_state(vis, LV_STATE_PRESSED);
-  else if (c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST) lv_obj_remove_state(vis, LV_STATE_PRESSED);
-}
 
 static void styleButton(lv_obj_t* b, uint16_t bg) {
   lv_obj_remove_style_all(b);
@@ -431,38 +396,6 @@ void buildControls(lv_obj_t* screen) {
     s_bar[i] = b;
   }
 
-  // Buttons: care actions fire on LV_EVENT_PRESSED (main attaches the handlers).
-  for (int i = 0; i < BTN_COUNT; i++) {
-    const Rect& r = BTN_RECT[i];
-    if (i == BTN_BOOK) {
-      // BOOK sits in a transparent hit container matching the old BOOK_HIT, so the
-      // flaky panel edge still lands on it; the visible button is just art.
-      lv_obj_t* hit = draw::obj(screen, BOOK_HIT.x, BOOK_HIT.y, BOOK_HIT.w, BOOK_HIT.h);
-      lv_obj_set_flag(hit, LV_OBJ_FLAG_CLICKABLE, true);
-      lv_obj_t* vis = draw::obj(hit, r.x - BOOK_HIT.x, r.y - BOOK_HIT.y, r.w, r.h);
-      styleButton(vis, BTN_BG[i]);
-      // styleButton's remove_style_all also drops the LOCAL x/y/w/h set by
-      // draw::obj (LVGL 9 stores them as styles), so place + size it after.
-      lv_obj_set_pos(vis, r.x - BOOK_HIT.x, r.y - BOOK_HIT.y);
-      lv_obj_set_size(vis, r.w, r.h);
-      lv_obj_set_flag(vis, LV_OBJ_FLAG_CLICKABLE, false);
-      lv_obj_add_event_cb(vis, bookGlyphDraw, LV_EVENT_DRAW_MAIN, nullptr);
-      lv_obj_add_event_cb(hit, bookPressStyle, LV_EVENT_ALL, vis);   // darken on press, like the others
-      s_btn[i] = hit;
-      continue;
-    }
-    lv_obj_t* b = lv_button_create(screen);
-    styleButton(b, BTN_BG[i]);
-    lv_obj_set_pos(b, r.x, r.y);
-    lv_obj_set_size(b, r.w, r.h);
-    lv_obj_t* l = lv_label_create(b);
-    s_btnLbl[i] = l;
-    lv_obj_set_style_text_color(l, draw::col(C_WHITE), 0);
-    lv_obj_center(l);
-    setFittedLabel(l, tr(BTN_TEXT[i]), BTN_TEXT_MAX_W);
-    s_btn[i] = b;
-  }
-
   // Context button: the one extra care action (D10); main sets its label + action.
   s_ctxBtn = lv_button_create(screen);
   styleButton(s_ctxBtn, C_NAVY);
@@ -486,7 +419,6 @@ void buildControls(lv_obj_t* screen) {
   draw::show(s_status, false);
 }
 
-lv_obj_t* button(Btn b) { return s_btn[b]; }
 lv_obj_t* ctxButton() { return s_ctxBtn; }
 
 void setContext(TextId id) {
@@ -501,11 +433,9 @@ void setStatus(TextId id) {
   lv_label_set_text(s_status, tr(id));
   draw::show(s_status, true);
 }
-lv_obj_t* buttonLabel(Btn b) { return s_btnLbl[b]; }
 
 void relabel() {
   for (int i = 0; i < 4; i++) if (s_meterLbl[i]) lv_label_set_text(s_meterLbl[i], tr(METER_TEXT[i]));
-  for (int i = 0; i < BTN_COUNT; i++) if (s_btnLbl[i]) setFittedLabel(s_btnLbl[i], tr(BTN_TEXT[i]), BTN_TEXT_MAX_W);
   setContext(s_ctxId);
   setStatus(s_statusId);
 }

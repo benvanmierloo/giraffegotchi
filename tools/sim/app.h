@@ -31,7 +31,8 @@ void setBaby(bool baby, uint32_t now_ms, bool instant);
 bool baby();
 void setAway(bool away);               // away = the pet is not drawn
 bool away();
-void setNight(bool night);             // scene stub colours only
+void setNight(bool night);             // scene stub colours + the theme variant (candy chrome)
+void setLatched(int id, bool latched); // action-bar latched ring (ids 0..4: feed drink play clean book)
 bool night();
 // The firmware's animations on the rig (design D7), with a stand-in prop (a
 // small square: bamboo, ball, thought bubble) so the gaze has something to

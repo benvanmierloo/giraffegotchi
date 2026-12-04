@@ -21,6 +21,8 @@
 #include "setup/setup_mode.h"
 #include "setup/grownups.h"
 #include "ui/theme.h"
+#include "ui/actionbar.h"
+#include "ui/icons.h"
 
 // Developer seed values, injected from .env by tools/load_env.py (SEED_*; none in env:gift)
 // and read only by devSeed() (first-time-setup D16). The running firmware reads settings::.
@@ -784,6 +786,16 @@ static void touchRead(lv_indev_t*, lv_indev_data_t* d) {
   d->state = s_touchDown ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
+// The action bar (candy-redesign D5): one entry per round button, in order. Later
+// changes edit this table (context slot, extra actions); ids are ui::Btn.
+static const ActionDef ACTIONS[] = {
+  {ui::BTN_FEED,  &icon_bowl, theme::MINT},
+  {ui::BTN_DRINK, &icon_drop, theme::SKY_CANDY},
+  {ui::BTN_PLAY,  &icon_ball, theme::PLAY_PINK},
+  {ui::BTN_CLEAN, &icon_soap, theme::LAVENDER},
+  {ui::BTN_BOOK,  &icon_book, theme::SUN},
+};
+
 // One handler for all five buttons (LV_EVENT_PRESSED = the press edge): care
 // actions and the BOOK read. All of them rest while the pet is away.
 static void onButton(lv_event_t* e) {
@@ -932,8 +944,7 @@ void setup() {
   logHeap("foreground objects");
   ui::buildControls(scr);
   logHeap("controls");
-  for (int b = 0; b < ui::BTN_COUNT; b++)
-    lv_obj_add_event_cb(ui::button((ui::Btn)b), onButton, LV_EVENT_PRESSED, (void*)(intptr_t)b);
+  actionbar::build(scr, ACTIONS, sizeof(ACTIONS) / sizeof(ACTIONS[0]), onButton);
   lv_obj_add_event_cb(ui::ctxButton(), onContext, LV_EVENT_PRESSED, nullptr);
   applyContext();
   logHeap("objects built");
@@ -1005,11 +1016,7 @@ void loop() {
       ui::relabel();
       lv_obj_update_layout(lv_screen_active());
       Serial.printf("[lang] %s:", language() == Lang::NL ? "NL" : "EN");
-      for (int b = 0; b < ui::BTN_BOOK; b++) {
-        lv_obj_t* l = ui::buttonLabel((ui::Btn)b);
-        Serial.printf(" %s(%dpx)", lv_label_get_text(l), (int)lv_obj_get_width(l));
-      }
-      Serial.println();
+      Serial.printf(" %s / %s\n", tr(TextId::CtxHome), tr(TextId::PickChoose));
     }
     else if (!s_pickerOpen) {
       if      (c == 'F') { pet.update(3600000); logCare("+1h"); }
@@ -1115,7 +1122,7 @@ void loop() {
   // edge sticks. Reads the touch state latched by the indev; the tap (read)
   // already fired on the press.
   if (!s_pickerOpen) {
-    const bool bookTouched = s_touchDown && ui::BOOK_HIT.contains(s_tx, s_ty);
+    const bool bookTouched = s_touchDown && actionbar::hitRect(ui::BTN_BOOK).contains(s_tx, s_ty);
     if (bookTouched) {
       if (!s_bookHolding) { s_bookHolding = true; s_pressStart = now; s_longFired = false; }
       s_bookLastSeen = now;

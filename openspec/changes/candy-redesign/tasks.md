@@ -12,27 +12,27 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
 
 ## 1. Theme module and Fredoka font
 
-- [ ] 1.1 Vendor `assets/fonts/Fredoka-SemiBold.ttf` (the static instance) and `assets/fonts/OFL.txt`. Add a `fonts` script to `package.json` that runs `bunx lv_font_conv` for 12, 14 and 20 px (4 bpp, `-r 0x20-0x7E,0xC0-0xFF,0x2018-0x2019`, `--no-compress`, `--lv-include lvgl.h`) into `src/ui/fonts/fredoka_{12,14,20}.c`. Verify: `bun run fonts` writes the three files.
-- [ ] 1.2 Note the `pio run` flash-size line and the `[heap] setup done` line before the change. In `include/lv_conf.h`:
+- [x] 1.1 Vendor `assets/fonts/Fredoka-SemiBold.ttf` (the static instance) and `assets/fonts/OFL.txt`. Add a `fonts` script to `package.json` that runs `bunx lv_font_conv` for 12, 14 and 20 px (4 bpp, `-r 0x20-0x7E,0xC0-0xFF,0x2018-0x2019`, `--no-compress`, `--lv-include lvgl.h`) into `src/ui/fonts/fredoka_{12,14,20}.c`. Verify: `bun run fonts` writes the three files. _(Fredoka 600 instanced from the Google Fonts variable TTF with fontTools: the repo ships no static file now)_
+- [x] 1.2 Note the `pio run` flash-size line and the `[heap] setup done` line before the change. In `include/lv_conf.h`:
   - declare the three fonts via `LV_FONT_CUSTOM_DECLARE`;
   - set `LV_FONT_DEFAULT &fredoka_14`;
   - turn `LV_FONT_MONTSERRAT_12/14` off.
 
-  Verify: `bun compile` succeeds. If the generated fonts do not compile against LVGL 9, regenerate with LVGL's online converter using the same settings (design D2).
-- [ ] 1.3 Add `src/ui/theme.{h,cpp}` with the palette tokens, the shared styles (including the state-message pill), `theme::init()` and `theme::setNight(bool)` (design D1). Call `theme::init()` in `setup()` before any control is built. Verify: `bun compile` succeeds and the device boots to the scene.
-- [ ] 1.4 Restyle the species picker (`buildPicker` / `pickerButton` / `label` in `src/main.cpp`) through theme styles: cream panel, pink and mint tiles, ink text, a pink back button. Its title, back, more and swapping texts keep coming from `tr(TextId::Pick*)`, which `kind-care-rules` already added. Verify on the device:
+  Verify: `bun compile` succeeds. If the generated fonts do not compile against LVGL 9, regenerate with LVGL's online converter using the same settings (design D2). _(flash 2,461,857 -> 2,472,861 B incl. icons/theme; RAM 101,088 -> 101,312 B. `[heap]` needs the device)_
+- [x] 1.3 Add `src/ui/theme.{h,cpp}` with the palette tokens, the shared styles (including the state-message pill), `theme::init()` and `theme::setNight(bool)` (design D1). Call `theme::init()` in `setup()` before any control is built. Verify: `bun compile` succeeds and the device boots to the scene. _(sim/compile-verified; on-device check pending after merge)_
+- [ ] 1.4 _(DEFERRED by the group 1-2 agent: it edits the picker code in `src/main.cpp`, which `parts-all-animals` group 7 is rewriting; the theme picker styles exist, and the picker gear now shows "..." because Fredoka has no `LV_SYMBOL` glyphs)_ Restyle the species picker (`buildPicker` / `pickerButton` / `label` in `src/main.cpp`) through theme styles: cream panel, pink and mint tiles, ink text, a pink back button. Its title, back, more and swapping texts keep coming from `tr(TextId::Pick*)`, which `kind-care-rules` already added. Verify on the device:
   - the picker reads "Kies je dier" and "Terug" by default, and the English texts after switching language;
   - a temporary name "Zoë’s café" renders with no missing-glyph boxes;
   - the picker opens, shows every animal with a readable Fredoka name, and swaps and backs out as before;
   - `[heap] picker open` is no lower than before.
-- [ ] 1.5 Relax `kind-care-rules`' ASCII-only table test (`test/test_text/test_text.cpp`) to: every string is valid UTF-8, with every code point in the converted font range (design D11). Keep that range in one constant shared with the `fonts` script. Keep `LV_USE_FONT_PLACEHOLDER 0` explicit in `lv_conf.h`, with a comment that the test is the guard. Verify:
+- [x] 1.5 Relax `kind-care-rules`' ASCII-only table test (`test/test_text/test_text.cpp`) to: every string is valid UTF-8, with every code point in the converted font range (design D11). Keep that range in one constant shared with the `fonts` script. Keep `LV_USE_FONT_PLACEHOLDER 0` explicit in `lv_conf.h`, with a comment that the test is the guard. Verify:
   - `bun native` passes;
   - temporarily adding "€" to a table string makes it fail.
-- [ ] 1.6 Record the new flash size and the delta in the commit message. Verify: the firmware is still well inside the 2 MB app slot.
-
+- [x] 1.6 Record the new flash size and the delta in the commit message. Verify: the firmware is still well inside the 2 MB app slot.
+ _(2,472,857 B of the 3 MB app partition, +~11 KB total for fonts+theme+icons+action bar; the "2 MB slot" in the task is stale)_
 ## 2. Picture icons and the round action bar
 
-- [ ] 2.1 Add the icon sources to `img/ui/` as PNG, at the sizes in design D6:
+- [x] 2.1 Add the icon sources to `img/ui/` as PNG, at the sizes in design D6:
   - actions: bowl, drop, ball, soap, book;
   - context actions: house, medicine, moon, treat;
   - need icons at 10 and 16 px;
@@ -40,9 +40,9 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
   - particles: heart, star, spark, flake, petal, leaf;
   - props: cake and pumpkin.
 
-  Make them from the mock's SVG symbols with a resvg CLI via `bunx`, behind an `icons:raster` script, or draw them by hand. Draw a book, house and medicine icon to match. Verify: the PNGs look right at 4× zoom.
-- [ ] 2.2 Add `tools/ui_icons.py`, which emits `src/ui/icons.{c,h}` as const RGB565A8 `lv_image_dsc_t` with 8-bit alpha. Reuse `pet-parts-rig`'s C emitter if it can be imported. Add an `icons` script to `package.json` and a line in `bun run help`. Verify: a second `bun run icons` regenerates byte-identical files.
-- [ ] 2.3 Add `src/ui/actionbar.{h,cpp}` (design D5):
+  Make them from the mock's SVG symbols with a resvg CLI via `bunx`, behind an `icons:raster` script, or draw them by hand. Draw a book, house and medicine icon to match. Verify: the PNGs look right at 4× zoom. _(drawn with Pillow in tools/draw_ui_icons.py, `bun run icons:draw`; no resvg)_
+- [x] 2.2 Add `tools/ui_icons.py`, which emits `src/ui/icons.{c,h}` as const RGB565A8 `lv_image_dsc_t` with 8-bit alpha. Reuse `pet-parts-rig`'s C emitter if it can be imported. Add an `icons` script to `package.json` and a line in `bun run help`. Verify: a second `bun run icons` regenerates byte-identical files.
+- [x] 2.3 Add `src/ui/actionbar.{h,cpp}` (design D5):
   - `ActionDef`, `build`, `setIcon`, `setLatched`, `hitRect`;
   - hit containers that tile y 196–240;
   - 36 px circles with a bottom rim;
@@ -50,7 +50,7 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
   - the `>6` guard that logs.
 
   Verify: `bun compile` succeeds.
-- [ ] 2.4 In `src/ui.{h,cpp}`, remove the old buttons from `buildControls`. In `src/main.cpp`:
+- [x] 2.4 In `src/ui.{h,cpp}`, remove the old buttons from `buildControls`. In `src/main.cpp`:
   - add `static const ActionDef ACTIONS[]` for FEED, DRINK, PLAY, CLEAN and BOOK with the design D1 colours;
   - build the bar with `onButton`;
   - replace `ui::BOOK_HIT` with `actionbar::hitRect(BTN_BOOK)` in the hold-to-picker check.
@@ -59,9 +59,9 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
   - five round picture buttons, evenly spaced, each firing on the press edge;
   - a tap beside a circle and a tap on the bottom edge still hit;
   - a tap on the pet's feet hits no button;
-  - holding BOOK opens the picker.
-- [ ] 2.5 Temporarily build with a seven-entry `ACTIONS` list. Verify: the `[actionbar]` error is logged and six buttons show. Revert the list afterwards.
-- [ ] 2.6 Add a short "Adding an action" note to `docs/architecture.md`: one `ACTIONS[]` entry plus an icon in `img/ui/`, then `bun run icons`. Verify: the steps match the code.
+  - holding BOOK opens the picker. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 2.5 Temporarily build with a seven-entry `ACTIONS` list. Verify: the `[actionbar]` error is logged and six buttons show. Revert the list afterwards. _(checked in the simulator)_
+- [x] 2.6 Add a short "Adding an action" note to `docs/architecture.md`: one `ACTIONS[]` entry plus an icon in `img/ui/`, then `bun run icons`. Verify: the steps match the code.
 
 ## 3. Top bar, heart meters and day/night chrome
 
@@ -82,7 +82,7 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
   - a need under the threshold makes its icon hop, and the hop stops after care;
   - a temporary 12-character name truncates with "…" while all 16 hearts stay visible;
   - a temporary `hud::setBadge("school")` shows the yellow badge without moving the meters.
-- [ ] 3.4 Call `theme::setNight(...)` from `setSkyPhase()` in `src/ui.cpp`. Verify with `DAYNIGHT_DEMO 1`: the bar turns navy at dusk and light at dawn, in the same frame as the sky.
+- [ ] 3.4 _(already wired in group 1: `ui.cpp` `setSkyPhase()` calls `theme::setNight`)_ Call `theme::setNight(...)` from `setSkyPhase()` in `src/ui.cpp`. Verify with `DAYNIGHT_DEMO 1`: the bar turns navy at dusk and light at dawn, in the same frame as the sky.
 - [ ] 3.5 Retune `Biome::palette` in each `src/species/{giraffe,groundhog,flamingo,cheetah,duck,panda}.cpp` toward pastel days and navy nights, keeping each world distinct (design D3). Verify with `DAYNIGHT_DEMO 1`: every animal's sky reads pastel by day and navy at night, and the moon crescent still looks right.
 - [ ] 3.6 In the same species files, retune `anchors.dreamCy` to ≥ 63 and `sleepY1` to ≥ 34, so the dream cloud and the sleep Z's clear the 26 px bar (design Risks). Verify on every animal: a daydream (debug key `z`) and the night sleep Z's show fully below the top bar.
 - [ ] 3.7 Compare `[heap] setup done` with the line noted in 1.2. Verify: the drop is no more than about 15 KB.

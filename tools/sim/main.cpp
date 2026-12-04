@@ -137,6 +137,15 @@ static bool handleKey(SDL_Keycode k, uint32_t now) {
   return true;
 }
 
+// Shot mode has no mouse: a scripted pointer so --press really goes through LVGL's
+// hit-testing (the action bar's touch containers) and fires the real handlers.
+static lv_point_t s_fakePt = {0, 0};
+static bool s_fakeDown = false;
+static void fakePointerRead(lv_indev_t*, lv_indev_data_t* d) {
+  d->point = s_fakePt;
+  d->state = s_fakeDown ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
 static int usage(const char* bad) {
   fprintf(stderr, "pet_sim: bad argument '%s' (see the header of tools/sim/main.cpp,\n"
                   "or docs/development-guide.md \"Desktop simulator\")\n", bad);
@@ -148,7 +157,7 @@ int main(int argc, char** argv) {
   const char* shot = nullptr;
   bool inRam = true, baby = false, bench = false, away = false, night = false, press = false;
   int frames = 60, scale = 3, zoom = 3, toggleAt = -1, pickerAt = -1, swapAt = -1, emotion = 0;
-  int ptrX = -1, ptrY = -1;
+  int ptrX = -1, ptrY = -1, latch = -1;
   const char* play = nullptr;
   const char* idle = nullptr;
   RigInput ovr;
@@ -160,6 +169,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(a, "--frames")) { if (!(v = next()) || (frames = atoi(v)) < 1) return usage(a); }
     else if (!strcmp(a, "--pointer")) { if (!(v = next()) || sscanf(v, "%d,%d", &ptrX, &ptrY) != 2) return usage(a); }
     else if (!strcmp(a, "--press")) press = true;
+    else if (!strcmp(a, "--latch")) { if (!(v = next())) return usage(a); latch = atoi(v); }
     else if (!strcmp(a, "--emotion")) {
       if (!(v = next()) || (emotion = app::emotionByName(v)) < 0) {
         fprintf(stderr, "pet_sim: unknown emotion '%s'; one of:", v ? v : "");
@@ -214,6 +224,9 @@ int main(int argc, char** argv) {
     lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565);
     lv_display_set_buffers(disp, s_fb, nullptr, sizeof(s_fb), LV_DISPLAY_RENDER_MODE_DIRECT);
     lv_display_set_flush_cb(disp, flushNop);
+    lv_indev_t* fake = lv_indev_create();
+    lv_indev_set_type(fake, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(fake, fakePointerRead);
   } else {
     disp = lv_sdl_window_create(W, H);
     lv_sdl_window_set_zoom(disp, (float)zoom);
@@ -227,6 +240,8 @@ int main(int argc, char** argv) {
   if (baby) app::setBaby(true, 0, true);
   if (away) app::setAway(true);
   if (night) app::setNight(true);
+  if (latch >= 0) app::setLatched(latch, true);
+  if (press && ptrX >= 0) { s_fakePt.x = ptrX; s_fakePt.y = ptrY; }   // goes down at frame 5, once layout exists
   if (play) {
     if (!strcmp(play, "eat")) app::playEat(0);
     else if (!strcmp(play, "kick")) app::playKick(0);
@@ -238,6 +253,7 @@ int main(int argc, char** argv) {
     double renderNs = 0;
     for (int f = 0; f < frames; f++) {
       s_fakeMs += 33;
+      if (f == 5 && press && ptrX >= 0) s_fakeDown = true;   // after the first layout pass, or the press misses
       if (f == toggleAt) app::setBaby(!app::baby(), s_fakeMs, false);
       if (f == pickerAt) app::pickerRoundTrip();
       if (f == swapAt) app::swapRoundTrip();
