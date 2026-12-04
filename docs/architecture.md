@@ -1,6 +1,6 @@
 # Architecture — Giraffegotchi
 
-_Updated 2026-12-04 — as-built after the swappable-animals refactor, the LVGL migration and the glow-up run (kind care rules, setup mode, the parts rig for all six animals, the candy UI, hatch-and-grow, play-and-games; on branch `glow-up`, not yet merged to `main`)._
+_Updated 2026-12-04 — as-built after the swappable-animals refactor, the LVGL migration and the glow-up run (kind care rules, setup mode, the parts rig for all six animals, the candy UI, hatch-and-grow, play-and-games; merged to `main`)._
 
 The giraffe is no longer hardcoded: it's **one data descriptor in a registry**, and animals
 are switched on-device. Render and animation read the *active* descriptor, so a new animal is

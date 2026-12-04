@@ -93,7 +93,7 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 
 ## State (2026-12-04)
 
-Six species (giraffe, groundhog, flamingo "frances", cheetah "spot", duck "waddles", panda "oreo" = default), each with its own biome, food, egg look and part set. The glow-up run (a gift for a 9-year-old) implemented and archived, on branch **`glow-up`** (NOT yet merged to `main`; local commits, never pushed): kind-care-rules, pet-parts-rig, first-time-setup, parts-all-animals, candy-redesign, hatch-and-grow, play-and-games (`openspec/changes/archive/2026-12-04-*`), plus the frame-time fix (`_bmad-output/implementation-artifacts/frame-time-regression.md`). `bun native` = 106 tests. Main specs: `openspec/specs/` (12). **`grove-and-rooms` is ON HOLD** (the user's call): proposed, not started.
+Six species (giraffe, groundhog, flamingo "frances", cheetah "spot", duck "waddles", panda "oreo" = default), each with its own biome, food, egg look and part set. The glow-up run (a gift for a 9-year-old) implemented and archived, merged to `main` and pushed (2026-12-04, also on branch `glow-up`): kind-care-rules, pet-parts-rig, first-time-setup, parts-all-animals, candy-redesign, hatch-and-grow, play-and-games (`openspec/changes/archive/2026-12-04-*`), plus the frame-time fix (`_bmad-output/implementation-artifacts/frame-time-regression.md`). `bun native` = 106 tests. Main specs: `openspec/specs/` (12). **`grove-and-rooms` is ON HOLD** (the user's call): proposed, not started.
 
 Open questions and the on-device "morning checks" (touch and visuals nobody has seen yet): `_bmad-output/implementation-artifacts/glow-up-overnight.md`. The earlier LVGL migration (`2790dfe`) is on `main`.
 
