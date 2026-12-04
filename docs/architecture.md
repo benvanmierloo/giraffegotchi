@@ -150,3 +150,94 @@ Per-species folders on LittleFS (`data/<species>/`, identical filenames). `tools
 keys transparent source → magenta, aligns frames, despeckles, sizes by asset type, and reports
 the flash budget (fails if over: `FS_BUDGET = 0x1E0000`, the 1.875 MB LittleFS partition of `no_ota.csv`). See the
 [development guide](./development-guide.md) and the README's "Adding an animal".
+
+## 9. Pet rig (pet-parts-rig)
+
+An animal whose descriptor has a part set (`Species::parts`, a generated
+`art/<species>_parts.{c,h}` `PartSet`) is drawn by `rig/pet_rig` from separate parts instead of
+whole-pose sprites. Today that is the panda; the other five animals still use their sprites
+through the same `pet_view` seam.
+
+**Roles and slots.** A part has a stable `PartRole` id (`rig/part_role.h`; appended, never
+renumbered), a rectangle in rig space (the grown-up canvas), an `attach` (moves and scales with
+the HEAD or the BODY) and a tier (`ram`). The panda's cut (`tools/parts/panda.toml`) has these
+roles:
+
+| Group | Roles |
+|---|---|
+| base (required) | `body`, `head`, `pupil_l`, `pupil_r`, `closed_l`, `closed_r`, `mouth_smile`, `mouth_open` |
+| drawn-in eyes | `eyes_star_l/r`, `eyes_sad_l/r`, `eyes_hungry_l/r`, `eyes_tired_l/r`, `eyes_bored_l/r`, `eyes_read_l/r` |
+| mouths | `mouth_grin`, `mouth_frown`, `mouth_wavy`, `mouth_o`, `mouth_tongue`, `mouth_flat` |
+| extras | `sweat`, `sick_face`, `dirt_face`, `dirt_body`, `fly`, `book`, `sleep_gear`, `tail` |
+| kick bodies | `body_kick1`, `body_kick2` |
+| reserved | `ear_l`, `ear_r` (not cut for the panda: its ears are part of the head) |
+
+The rig owns one transparent full-screen container and 15 slot `lv_image`s, created once, back
+to front: tail, body, dirt_body, book, ear L/R, head, sick_face, dirt_face, eye L/R, mouth,
+sweat, sleep_gear, fly. An expression or animation only re-points a slot at another role's
+descriptor (`lv_image_set_src`), moves it whole pixels, or scales it (proportions, the half-blink
+squash). Nothing ever sets opacity or a transform on the container (no layer buffers without
+PSRAM). A per-slot cache of the last position and scale means an unchanged frame invalidates
+nothing.
+
+**Expressions** (`rig/expression.cpp`, pure, native-tested): `expressionFor(emotion, roles)`
+gives eyes, mouth, extras and motion (breathing speed, blink, head drop, follow, hop, fly buzz).
+A missing special eye set falls back to the pupils, a missing mouth to the smile, a missing
+extra to nothing.
+
+| Emotion | Eyes | Mouth | Extras |
+|---|---|---|---|
+| Happy | pupils | smile (idle: grin) | — |
+| Excited | star | open | — (a hop on entry) |
+| Hungry | hungry | o | — |
+| Thirsty | tired | tongue | sweat |
+| Bored | bored | flat | — (head 1 px lower) |
+| Sad | sad | frown | — (head 2 px lower) |
+| Sick | pupils (slow) | wavy | sick_face |
+| Dirty | pupils | smile | dirt_face, dirt_body, fly (buzzing) |
+| Sleepy | closed (under the mask) | smile | sleep_gear (slow breath, no blink/follow/mouth) |
+| Reading | read | smile | book (no follow) |
+| Grumpy | bored | frown | — |
+
+**Animations** (`pet_view` → rig):
+
+| Writer / animation | Rig behaviour |
+|---|---|
+| idle rotation `happy` / `happy2` / `happy3` | neutral / a 2 px lean + glance to alternating sides / the grin |
+| tic `blink` | `blinkNow()` (the rig also blinks by itself, sometimes twice) |
+| tic `ears_up` / `ears_down` | ears ±2 px if the set has ears, else a 2 px head hop up and back |
+| tic `tail_left` | the tail part shows for the tic |
+| kick `showSpecial(Kick1/Kick2)` | the body slot shows `body_kick1/2` on the kick timing; the head stays rig-driven |
+| eat / drink | the pupils watch the item drop; the mouth closes, opens as it arrives, then opens and closes once per bite |
+| play: butterfly / bubbles / kick | the pupils watch the butterfly / the newest bubble (mouth open) / the ball |
+| clean | the pupils watch the first sparkle |
+| daydream | a glance at the bubble |
+| sleep | the Sleepy expression; the Z's rise from beside the head, clear of the sleep gear |
+
+Animation cues are per frame (`pet_view::lookAt(x, y, prio)`, `pet_view::mouthCue`), set by
+`anim::show*` / `main.cpp` and cleared after each `pet_view::tick()`. A finger always wins over a
+look target. While an animation watches its prop, the open pupils show even over drawn-in eyes
+(eating and playing happen while Excited, whose star eyes cannot follow anything).
+
+**The arena.** While a parts species is active nothing draws the 72,000 B pose buffer, so the
+rig borrows it: `attach()` copies the RAM-tier parts (base parts plus the promoted star eyes and
+grin, 65,556 B for the panda) into it, largest first, 4-byte aligned, ~9.5 ms. Everything else
+draws straight from the const flash arrays. The picker's icons overwrite the buffer, so
+`closePicker()` → `pet_view::restoreAfterArena()` re-copies; a swap re-attaches or detaches.
+If the RAM tier does not fit, the rig logs `[rig] arena too small` and draws everything from
+flash (slower, still correct).
+
+**Anchors.** `pet_view::anchors()` returns the live mouth (the smile's centre on the head) and
+derives the food drop, sleep-Z path and daydream bubble from the live head top and half-width,
+so they track breathing, lean and proportions; sprite species get their descriptor's fixed
+anchors. `petHeadAnchor(x, y, halfW)` (in `anim/pet_view.h`) is the public head anchor for later
+changes; it returns false for a sprite species or while the pet is hidden.
+
+**Proportions.** `setProportions({body, head, eye}, tweenMs)` tweens with smoothstep, feet
+planted; at exactly 1.0 every part is a plain blit again. The baby preset is a `DEBUG_KEYS` dev
+toggle (`g`) until hatch-and-grow owns the stages.
+
+Debug (`-DDEBUG_KEYS`): a `[rig]` line every 3 s (whole-refresh ms, the pet's own draw ms, heap),
+`[rig] head anchor` once a second (10×/s while tweening), `[rig] idle <pose>`; keys `e` (emotion
+override), `a` (away), `g` (baby), `w` (a 10 s synthetic finger sweep). Measurements:
+`openspec/changes/archive/2026-12-04-pet-parts-rig/measurements.md`.

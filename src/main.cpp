@@ -392,6 +392,7 @@ static void showBall(bool on) {
   if (on) {
     lv_obj_set_pos(s_ballImg, play_.nbx - KICK_BALL_R, play_.nby - KICK_BALL_R);
     lv_image_set_rotation(s_ballImg, kickBallAngle(play_.nbx) * 10);   // 0.1° units
+    pet_view::lookAt(play_.nbx, play_.nby, pet_view::LOOK_PROP);       // rig: eyes on the ball
   }
   draw::show(s_ballImg, on);
 }
@@ -434,6 +435,7 @@ static void tickClean(uint32_t now) {
     const float f = (float)t / CLEAN_MS;
     s = 10 - (int)(20.0f * (f < 0.5f ? 0.5f - f : f - 0.5f));   // 0..10..0
   }
+  if (cln.active && cln.n) pet_view::lookAt(POOP_PX[0], POOP_PY[0], pet_view::LOOK_PROP);   // rig: watch the sweep
   for (int i = 0; i < Pet::MAX_POOP; i++) {
     const bool on = cln.active && i < cln.n && s > 0;
     if (on && s != s_sparkleS) lv_obj_invalidate(s_sparkle[i]);
@@ -923,6 +925,8 @@ void loop() {
         Serial.printf("[rig] debug away %s (visible=%d)\n", s_dbgAway ? "on" : "off", pet_view::visible());
       }
       else if (c == 'z') { dream.next = now; }
+      else if (c == 'g') pet_view::toggleBaby(now);        // dev preset: baby <-> grown-up proportions
+      else if (c == 'w') pet_view::sweep(now, 10000);      // synthetic finger for 10 s (frame-time runs)
       else if (c == 'o') { pet.load(pet.hunger(), pet.thirst(), pet.fun(), pet.hygiene(), Pet::MAX_POOP); }
     }
   }

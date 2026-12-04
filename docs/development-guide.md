@@ -46,7 +46,7 @@ One-time: `bun setup` creates `.venv/` and installs Pillow (Python 3.14 has no P
 `tools/sim/` is a Mac simulator for the pet rig (openspec `pet-parts-rig`, design D12). It compiles the **real** `src/rig/` and the generated `src/art/*_parts.c` against LVGL **9.6.0**, the same tag `platformio.ini` pins, and renders with the firmware's own `include/lv_conf.h`. So a part, expression or proportion looks the same as on the board, with no flashing.
 - It does not build `main.cpp` or anything board-specific.
 - The scene is a stub: a flat sky and ground in the panda grove's colours.
-- The feet stand at the bottom-centre of the panda's `geom` box, (160, 194).
+- The feet stand where the firmware puts them: the part set's `box_feet` inside the panda's `geom` box, (155, 191).
 
 One-time setup: `brew install cmake sdl2` (Homebrew's `sdl2` is sdl2-compat over SDL3, which works). The first build also needs network: CMake fetches LVGL v9.6.0 into `tools/sim/build/_deps/`.
 
@@ -68,11 +68,12 @@ bun run sim -- --zoom 2     # smaller window
 | `g` | baby ↔ grown-up proportions (0.6 s tween) |
 | `n` | night sky on / off (scene stub only) |
 | `p` | picker round-trip: scribble over the arena, re-copy the parts |
-| `f` / `k` / `d` | eat / kick / daydream |
+| `f` / `k` / `d` | eat / kick / daydream, with a small square standing in for the bamboo / ball / bubble |
+| `i` | the next idle look or tic (happy2, happy3, ears_up, tail_left, blink, happy) |
 | `q` / Esc | quit |
 
 - The terminal prints `fps` every 3 s. It counts only redrawn frames, so it reads low while the pet is idle.
-- Every emotion shows its rig expression (`src/rig/expression.cpp`); `bun run sim:shots` writes `emotion_<name>.png` for each. `f` / `k` / `d` print a stub line until pet-parts-rig **group 5**.
+- Every emotion shows its rig expression (`src/rig/expression.cpp`); `bun run sim:shots` writes `emotion_<name>.png` for each. The animations use the firmware's timing and cues: the pupils watch the prop, the mouth chomps per bite, the kick swaps in the kick bodies.
 
 **Headless screenshots (the visual check for agents and CI):** no window. The sim renders N frames on a fake 33 ms clock with a fixed blink seed, then writes a 320x240 PNG, upscaled 3x by default. The same flags always give the same image.
 
@@ -97,6 +98,8 @@ bun run sim:shots                                                 # the whole se
 | `--toggle-at F` | start the baby ↔ grown-up tween at frame F |
 | `--picker-at F` | do a picker round-trip at frame F |
 | `--swap-at F` | do a species-swap round-trip at frame F (detach, scribble over the arena, attach again) |
+| `--play eat\|kick\|dream` | start that animation at frame 0 (frame F is at (F+1)×33 ms) |
+| `--idle POSE` | play an idle look / tic by pose name (unknown names are ignored) |
 | `--in-ram 0\|1` | copy the RAM tier into a 72,000 B arena (default 1), or draw everything from the const data |
 | `--scale S` | PNG upscale (default 3) |
 | `--aa 0\|1` | bilinear scaling of scaled parts |

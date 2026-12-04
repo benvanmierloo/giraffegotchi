@@ -36,4 +36,19 @@ q --shot "$OUT/sad_left.png"      --frames 40 --emotion sad --pointer 10,90     
 q --shot "$OUT/sleepy_touch.png"  --frames 40 --emotion sleepy --pointer 160,170 --press   # asleep: no mouth
 q --shot "$OUT/baby_sad.png"      --frames 40 --emotion sad --baby      # fixed eyes scale with the head
 q --shot "$OUT/baby_sick.png"     --frames 40 --emotion sick --baby     # overlays scale with their part
+# Animations on the rig (group 5). Eating and play run under Excited (as on the
+# board): the open pupils watch the prop instead of the star eyes.
+q --shot "$OUT/eat_drop.png"      --frames 6  --emotion excited --play eat    # ~230 ms: mouth closed, eyes up
+q --shot "$OUT/eat_arrive.png"    --frames 12 --emotion excited --play eat    # ~430 ms: mouth opens
+q --shot "$OUT/eat_chomp.png"     --frames 17 --emotion excited --play eat    # ~590 ms: a bite closes it
+q --shot "$OUT/kick_roll.png"     --frames 10 --emotion excited --play kick   # ball rolling in, eyes on it
+q --shot "$OUT/kick_windup.png"   --frames 31 --emotion excited --play kick   # ~1056 ms: kick1 body
+q --shot "$OUT/kick_extend.png"   --frames 36 --emotion excited --play kick   # ~1221 ms: kick2 body
+q --shot "$OUT/kick_flight.png"   --frames 55 --emotion excited --play kick   # ball up-right, eyes follow
+q --shot "$OUT/daydream.png"      --frames 30 --play dream                    # glance up-right at the bubble
+q --shot "$OUT/idle_glance.png"   --frames 30 --idle happy2
+q --shot "$OUT/idle_grin.png"     --frames 30 --idle happy3
+q --shot "$OUT/idle_hop.png"      --frames 30 --idle ears_up
+q --shot "$OUT/idle_tail.png"     --frames 30 --idle tail_left
+q --shot "$OUT/idle_unknown.png"  --frames 30 --idle no_such_pose             # ignored: the rest look
 echo "wrote $(ls "$OUT"/*.png | wc -l | tr -d ' ') shots to tools/sim/shots/"

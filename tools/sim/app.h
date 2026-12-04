@@ -25,10 +25,15 @@ void setAway(bool away);               // away = the pet is not drawn
 bool away();
 void setNight(bool night);             // scene stub colours only
 bool night();
-// Animation hooks for the keys / flags: stubs until pet-parts-rig group 5.
-void playEat();
-void playKick();
-void playDaydream();
+// The firmware's animations on the rig (design D7), with a stand-in prop (a
+// small square: bamboo, ball, thought bubble) so the gaze has something to
+// follow. Same timing and cues as src/anim/engine.cpp / src/main.cpp.
+void playEat(uint32_t now_ms);
+void playKick(uint32_t now_ms);
+void playDaydream(uint32_t now_ms);
+// An idle look / tic by pose name (happy, happy2, happy3, blink, ears_up,
+// ears_down, tail_left); unknown names are ignored, like on the board.
+void playIdle(const char* name);
 
 // The picker round-trip: something else scribbles over the arena (the picker
 // borrows the pose buffer for its icons), then the rig re-copies its parts.

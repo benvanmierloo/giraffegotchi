@@ -30,9 +30,22 @@ struct RigInput {
   // Optional look target from an animation (food, ball, bubble). The finger wins.
   bool has_target = false;
   int32_t tx = 0, ty = 0;
-  // Overrides for screenshots / tests (-1 = automatic).
+  // An animation is watching its target (food, ball, butterfly, sparkle,
+  // bubble): show the open pupils on it even if the expression has drawn-in
+  // eyes (Excited's stars), and follow even if the expression doesn't.
+  bool watch = false;
+  // Overrides (-1 = automatic). Animations use force_mouth for the chomp.
   int8_t force_blink = -1;   // 0 open, 1 half, 2 closed
-  int8_t force_mouth = -1;   // 0 the expression's mouth, 1 open
+  int8_t force_mouth = -1;   // 0 the expression's mouth, 1 open, 2 closed (the smile)
+};
+
+// Live anchor points in screen px (design D9), from the parts as last placed.
+// They track breathing, lean and proportions.
+struct RigAnchors {
+  int32_t headX, headY;   // top-centre of the head
+  int32_t headHalfW;      // half the head's drawn width
+  int32_t mouthX, mouthY; // centre of the mouth (the smile's spot)
+  int32_t feetX, feetY;   // where the feet stand
 };
 
 // Relative proportions: 1.0 = the grown-up parts as cut. `eye` is a boost on
@@ -76,6 +89,17 @@ class PetRig {
   // The roles the attached part set has (0 when detached).
   RoleMask roles() const;
 
+  // Body slot override (design D7, the kick): show `role` (R_BODY_KICK1/2) in
+  // place of R_BODY; -1 or a role the set lacks = the standing body.
+  void setBody(int role) { body_role_ = (int16_t)role; }
+
+  // Idle looks and tics by pose name (design D7): happy (neutral), happy2 (a
+  // lean + glance to one side), happy3 (grin), blink, ears_up / ears_down (ears
+  // if the set has them, else a small head hop), tail_left (tail flick).
+  // Unknown names are ignored. setExpression() clears them.
+  void playIdle(const char* name);
+  void blinkNow() { next_blink_ = 0; }
+
   // Tween to new proportions over `tween_ms` (smoothstep; 0 = snap).
   void setProportions(const RigProportions& p, uint32_t tween_ms, uint32_t now_ms);
   const RigProportions& proportionsTarget() const { return to_; }
@@ -86,6 +110,13 @@ class PetRig {
 
   // Is screen point (x, y) on the pet (head or body rectangle, as last placed)?
   bool contains(int32_t x, int32_t y) const;
+
+  // Live anchors (design D9). False when detached, hidden or not placed yet.
+  bool anchors(RigAnchors& a) const;
+  bool tweening() const { return tween_ms_ != 0; }
+
+  // The container (for the debug draw-time probe; never style it).
+  lv_obj_t* root() const { return root_; }
 
   // Bytes copied into the arena by the last attach (0 = drawing from flash).
   uint32_t arenaBytes() const { return arena_used_; }
@@ -105,9 +136,17 @@ class PetRig {
   void setSlotRole(Slot s, int role);
   void resetCache();
   bool has(int role) const { return set_ && role >= 0 && role < R_COUNT && set_->parts[role].img; }
+  const lv_image_dsc_t* src(int role) const {
+    return ram_of_[role] >= 0 ? &ram_dsc_[ram_of_[role]] : set_->parts[role].img;
+  }
+  void clearIdle();
 
+  // Only the RAM-tier roles need a descriptor of their own (pointing into the
+  // arena); flash-tier roles use the part set's const descriptor directly.
+  static const int MAX_RAM_PARTS = 16;
   const PartSet* set_ = nullptr;
-  lv_image_dsc_t dsc_[R_COUNT] = {};    // RAM-tier descriptors point into the arena
+  lv_image_dsc_t ram_dsc_[MAX_RAM_PARTS] = {};
+  int8_t ram_of_[R_COUNT];              // role -> ram_dsc_ index, -1 = flash
   uint32_t arena_used_ = 0;
 
   lv_obj_t* root_ = nullptr;
@@ -121,6 +160,13 @@ class PetRig {
   float body_x_ = 0, body_y_ = 0, head_x_ = 0, head_y_ = 0, sb_ = 1, sh_ = 1;
 
   Expression expr_;
+  int16_t body_role_ = -1;              // kick body override (-1 = R_BODY)
+  // Idle overlays (playIdle), cleared by setExpression.
+  bool idle_grin_ = false, idle_tail_ = false;
+  int8_t idle_look_ = 0;                // glance side: -1 left, 1 right
+  int8_t idle_head_dy_ = 0;             // ear tic without ears: head hop px
+  int8_t idle_ear_dy_ = 0;              // ear tic with ears
+  int8_t glance_side_ = 1;
   bool hop_pending_ = false;
   uint32_t hop_t0_ = 0;
   float breath_ph_ = 0.f;               // 0..1, advanced by dt / the expression's period

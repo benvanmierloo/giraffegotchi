@@ -74,6 +74,7 @@ namespace {
 
 const int      FOOD_R = 13;
 const uint32_t SLEEP_CYCLE_MS = 2400;
+const uint32_t SLEEP_STEP_MS = 100;
 const int      SLEEP_ZS = 3;
 const int      DREAM_OBJ = 64;     // dream-object size (px) == prep_sprite DREAM_PX
 const int      BUBBLES = 4;
@@ -89,7 +90,10 @@ bool            s_foodOk   = false;
 lv_obj_t* s_foodImg;
 lv_obj_t* s_apple;     int s_appleR = 0;          // drawn apple (species with no food sprite)
 lv_obj_t* s_glass;     int s_glassFill = -1;
-lv_obj_t* s_z[SLEEP_ZS]; int s_zSize[SLEEP_ZS] = {0};
+// The sleep Z's share ONE object spanning their path: a frame where any Z moved
+// invalidates one small area instead of up to six (old + new per Z). Measured on
+// the board: the per-area redraw overhead of six areas cost ~20 ms a frame.
+lv_obj_t* s_zBox; int s_zX[SLEEP_ZS], s_zY[SLEEP_ZS], s_zSize[SLEEP_ZS] = {0};
 lv_obj_t* s_dream;     lv_obj_t* s_dreamImg;
 lv_obj_t* s_fly;       bool s_flyFlap = false;
 lv_obj_t* s_bub[BUBBLES]; int s_bubKind[BUBBLES] = {0};   // r (3/4) or -3 (pop sparkle)
@@ -111,8 +115,7 @@ void appleDraw(lv_event_t* e) { DrawCtx dc = draw::ctx(e); const lv_area_t a = c
 void glassDraw(lv_event_t* e) { DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e); drawDrink(dc, a.x1 + 9, a.y1 + 12, s_glassFill); }
 void zDraw(lv_event_t* e) {
   DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e);
-  const int i = (int)(intptr_t)lv_event_get_user_data(e);
-  drawZ(dc, a.x1, a.y1, s_zSize[i], 0x000F);
+  for (int i = 0; i < SLEEP_ZS; i++) drawZ(dc, a.x1 + s_zX[i], a.y1 + s_zY[i], s_zSize[i], 0x000F);
 }
 void dreamDraw(lv_event_t* e) {
   DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e);
@@ -164,11 +167,8 @@ void buildForeground(lv_obj_t* parent) {
   draw::show(s_foodImg, false);
   s_apple = draw::obj(parent, 0, 0, 32, 36, appleDraw);  draw::show(s_apple, false);
   s_glass = draw::obj(parent, 0, 0, 18, 24, glassDraw);  draw::show(s_glass, false);
-  for (int i = 0; i < SLEEP_ZS; i++) {
-    s_z[i] = draw::obj(parent, 0, 0, 16, 22);
-    lv_obj_add_event_cb(s_z[i], zDraw, LV_EVENT_DRAW_MAIN, (void*)(intptr_t)i);
-    draw::show(s_z[i], false);
-  }
+  s_zBox = draw::obj(parent, 0, 0, 16, 22, zDraw);
+  draw::show(s_zBox, false);
   s_dream = draw::obj(parent, 0, 0, 110, 92, dreamDraw);
   s_dreamImg = lv_image_create(s_dream);
   lv_obj_set_pos(s_dreamImg, 56 - DREAM_OBJ / 2, 35 - DREAM_OBJ / 2);
@@ -186,14 +186,20 @@ void showEat(bool active, uint32_t t, Consume kind) {
   const bool water = active && kind == Consume::Water;
   const bool food  = active && kind == Consume::Apple;
   int y = 0, step = 0;
+  const SpeciesAnchors a = pet_view::anchors();   // live mouth on the rig
   if (active) {
-    const SpeciesAnchors& a = activeSpecies().anchors;
     const bool dropping = t < EAT_DROP_MS;
     y = a.mouthY;
     if (dropping) y = a.foodDropY + (int)((a.mouthY - a.foodDropY) * ((float)t / EAT_DROP_MS));
     step = dropping ? -1 : (int)((t - EAT_DROP_MS) / EAT_BITE_MS);   // 0..EAT_BITES-1
+    // Rig (design D7): watch the item come down; the mouth opens as it
+    // arrives, then opens and closes once per bite.
+    pet_view::lookAt(a.mouthX, y, pet_view::LOOK_PROP);
+    if (dropping) pet_view::mouthCue(t * 10 >= EAT_DROP_MS * 6 ? pet_view::Mouth::Open : pet_view::Mouth::Closed);
+    else pet_view::mouthCue((t - EAT_DROP_MS) % EAT_BITE_MS < EAT_BITE_MS / 2 ? pet_view::Mouth::Open
+                                                                               : pet_view::Mouth::Closed);
   }
-  const int mx = activeSpecies().anchors.mouthX;
+  const int mx = a.mouthX;
 
   // Water: the glass drains in gulps (universal, never per-species).
   if (water) {
@@ -226,17 +232,33 @@ void showEat(bool active, uint32_t t, Consume kind) {
 }
 
 void showSleepZ(bool active, uint32_t sinceStart) {
-  const SpeciesAnchors& a = activeSpecies().anchors;
-  for (int i = 0; i < SLEEP_ZS; i++) {
-    if (active) {
-      const uint32_t ph = (sinceStart + (uint32_t)i * (SLEEP_CYCLE_MS / SLEEP_ZS)) % SLEEP_CYCLE_MS;
+  if (active) {
+    const SpeciesAnchors a = pet_view::anchors();   // beside the live head, clear of the sleep gear
+    // The box spans the path (Z cell 16x22 at the largest size).
+    const int bx = a.sleepX0 < a.sleepX1 ? a.sleepX0 : a.sleepX1;
+    const int by = a.sleepY0 < a.sleepY1 ? a.sleepY0 : a.sleepY1;
+    const int bw = (a.sleepX1 > a.sleepX0 ? a.sleepX1 - a.sleepX0 : a.sleepX0 - a.sleepX1) + 16;
+    const int bh = (a.sleepY1 > a.sleepY0 ? a.sleepY1 - a.sleepY0 : a.sleepY0 - a.sleepY1) + 22;
+    if (lv_obj_get_width(s_zBox) != bw || lv_obj_get_height(s_zBox) != bh) lv_obj_set_size(s_zBox, bw, bh);
+    moveTo(s_zBox, bx, by);
+    // The Z's step at 10 fps (~2 px a step): each step is a redraw of the box,
+    // and they drift slowly anyway.
+    const uint32_t t = sinceStart - sinceStart % SLEEP_STEP_MS;
+    bool changed = false;
+    for (int i = 0; i < SLEEP_ZS; i++) {
+      const uint32_t ph = (t + (uint32_t)i * (SLEEP_CYCLE_MS / SLEEP_ZS)) % SLEEP_CYCLE_MS;
       const float p = (float)ph / SLEEP_CYCLE_MS;
       const int s = 1 + (int)(p * 2.0f);          // grows 1 -> 3 as it rises
-      moveTo(s_z[i], a.sleepX0 + (int)((a.sleepX1 - a.sleepX0) * p), a.sleepY0 + (int)((a.sleepY1 - a.sleepY0) * p));
-      if (s != s_zSize[i]) { s_zSize[i] = s; lv_obj_invalidate(s_z[i]); }
+      const int x = a.sleepX0 + (int)((a.sleepX1 - a.sleepX0) * p) - bx;
+      const int y = a.sleepY0 + (int)((a.sleepY1 - a.sleepY0) * p) - by;
+      if (x != s_zX[i] || y != s_zY[i] || s != s_zSize[i]) {
+        s_zX[i] = x; s_zY[i] = y; s_zSize[i] = s;
+        changed = true;
+      }
     }
-    draw::show(s_z[i], active);
+    if (changed) lv_obj_invalidate(s_zBox);
   }
+  draw::show(s_zBox, active);
 }
 
 void setDreamScratch(uint8_t* data, size_t cap) {
@@ -264,26 +286,33 @@ bool showDaydream(bool show, int icon) {
     else s_dreamBuf.path[0] = 0;                   // no art -> no bubble (and don't retry every frame)
   }
   const bool ok = s_dreamBuf.path[0] != 0;
-  if (ok) moveTo(s_dream, sp.anchors.dreamCx - 56, sp.anchors.dreamCy - 35);
+  if (ok) {
+    const SpeciesAnchors a = pet_view::anchors();   // up-right of the live head
+    moveTo(s_dream, a.dreamCx - 56, a.dreamCy - 35);
+    pet_view::lookAt(a.dreamCx, a.dreamCy, pet_view::LOOK_DREAM);   // glance at the bubble
+  }
   draw::show(s_dream, ok);
   return ok;
 }
 
 void showButterfly(bool active, uint32_t t, uint32_t period) {
   if (active) {
-    const SpeciesAnchors& a = activeSpecies().anchors;
+    const SpeciesAnchors a = pet_view::anchors();
     const float ph = (float)t / period * 6.2832f;                    // one loop
     const int x = a.mouthX + (int)(42.0f * sinf(ph));
     const int y = 80       + (int)(26.0f * sinf(ph * 2.0f));          // figure-8
     const bool flap = (t / 110) & 1;
     moveTo(s_fly, x - 15, y - 9);
+    pet_view::lookAt(x, y, pet_view::LOOK_PROP);                      // eyes track the butterfly
     if (flap != s_flyFlap) { s_flyFlap = flap; lv_obj_invalidate(s_fly); }
   }
   draw::show(s_fly, active);
 }
 
 void showBubbles(bool active, uint32_t t) {
-  const SpeciesAnchors& a = activeSpecies().anchors;
+  const SpeciesAnchors a = pet_view::anchors();
+  if (active) pet_view::mouthCue(pet_view::Mouth::Open);   // blowing bubbles
+  int newest = -1, nx = 0, ny = 0;
   for (int i = 0; i < BUBBLES; i++) {
     bool on = false;
     if (active) {
@@ -295,11 +324,13 @@ void showBubbles(bool active, uint32_t t) {
         const int y = a.mouthY - (int)(54.0f * life);
         const int kind = life > 0.82f ? -3 : 3 + (i & 1);
         moveTo(s_bub[i], x - 4, y - 4);
+        if (i > newest) { newest = i; nx = x; ny = y; }
         if (kind != s_bubKind[i]) { s_bubKind[i] = kind; lv_obj_invalidate(s_bub[i]); }
       }
     }
     draw::show(s_bub[i], on);
   }
+  if (newest >= 0) pet_view::lookAt(nx, ny, pet_view::LOOK_PROP);   // watch the newest bubble
 }
 
 void onSpeciesChanged() {

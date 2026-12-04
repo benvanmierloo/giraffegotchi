@@ -14,6 +14,7 @@
 //                 [--baby] [--away] [--night] [--blink 0|1|2] [--mouth 0|1]
 //                 [--frames N] [--toggle-at F] [--scale S] [--aa 0|1]
 //                 [--in-ram 0|1] [--picker-at F] [--swap-at F] [--bench]
+//                 [--play eat|kick|dream] [--idle POSE]   (frame f is at (f+1)*33 ms)
 //   bun run sim -- --list-emotions
 // Exit status: 0 ok, 1 attach / PNG write failed, 2 bad arguments.
 #include <lvgl.h>
@@ -118,9 +119,15 @@ static bool handleKey(SDL_Keycode k, uint32_t now) {
     case 'g': app::setBaby(!app::baby(), now, false); break;
     case 'n': app::setNight(!app::night()); break;
     case 'p': app::pickerRoundTrip(); break;
-    case 'f': app::playEat(); break;
-    case 'k': app::playKick(); break;
-    case 'd': app::playDaydream(); break;
+    case 'f': app::playEat(now); break;
+    case 'k': app::playKick(now); break;
+    case 'd': app::playDaydream(now); break;
+    case 'i': {   // cycle the idle looks / tics
+      static const char* IDLE[] = {"happy2", "happy3", "ears_up", "tail_left", "blink", "happy"};
+      static int n = 0;
+      app::playIdle(IDLE[n++ % 6]);
+      break;
+    }
     case 'q': case SDLK_ESCAPE: return false;
     default: break;
   }
@@ -139,6 +146,8 @@ int main(int argc, char** argv) {
   bool inRam = true, baby = false, bench = false, away = false, night = false, press = false;
   int frames = 60, scale = 3, zoom = 3, toggleAt = -1, pickerAt = -1, swapAt = -1, emotion = 0;
   int ptrX = -1, ptrY = -1;
+  const char* play = nullptr;
+  const char* idle = nullptr;
   RigInput ovr;
   for (int i = 1; i < argc; i++) {
     const char* a = argv[i];
@@ -173,6 +182,11 @@ int main(int argc, char** argv) {
     else if (!strcmp(a, "--aa")) { if (!(v = next())) return usage(a); PetRig::antialias = atoi(v) != 0; }
     else if (!strcmp(a, "--in-ram")) { if (!(v = next())) return usage(a); inRam = atoi(v) != 0; }
     else if (!strcmp(a, "--bench")) bench = true;
+    else if (!strcmp(a, "--play")) {   // eat | kick | dream, starting at frame 0
+      if (!(play = next()) || (strcmp(play, "eat") && strcmp(play, "kick") && strcmp(play, "dream")))
+        return usage(play ? play : a);
+    }
+    else if (!strcmp(a, "--idle")) { if (!(idle = next())) return usage(a); }
     else return usage(a);
   }
 
@@ -188,7 +202,7 @@ int main(int argc, char** argv) {
   } else {
     disp = lv_sdl_window_create(W, H);
     lv_sdl_window_set_zoom(disp, (float)zoom);
-    lv_sdl_window_set_title(disp, "giraffegotchi sim  (mouse = finger, e/E emotion, a away, g baby, q quit)");
+    lv_sdl_window_set_title(disp, "giraffegotchi sim  (mouse = finger, e/E emotion, a away, g baby, f/k/d eat/kick/dream, i idle, q quit)");
     mouse = lv_sdl_mouse_create();
     SDL_AddEventWatch(keyWatch, nullptr);
   }
@@ -198,6 +212,12 @@ int main(int argc, char** argv) {
   if (baby) app::setBaby(true, 0, true);
   if (away) app::setAway(true);
   if (night) app::setNight(true);
+  if (play) {
+    if (!strcmp(play, "eat")) app::playEat(0);
+    else if (!strcmp(play, "kick")) app::playKick(0);
+    else app::playDaydream(0);
+  }
+  if (idle) app::playIdle(idle);
 
   if (shot) {
     double renderNs = 0;

@@ -3,6 +3,7 @@
 #include <lvgl.h>
 #include "../pet.h"              // Emotion
 #include "../render/sprite.h"    // SpriteBuf (the pose buffer)
+#include "../species/species.h"  // SpeciesAnchors
 
 // The ONE seam between the pose writers and whichever drawing path the active
 // species uses (openspec pet-parts-rig, design D5). It branches once on
@@ -38,10 +39,31 @@ void restoreAfterArena();
 void setVisible(bool visible);
 bool visible();
 
+// Where the animations attach (design D9): for a rig species, derived every
+// frame from the live head / mouth (they track breathing, lean, proportions);
+// for a sprite species, the descriptor's fixed anchors, unchanged.
+SpeciesAnchors anchors();
+
+// Per-frame animation cues (design D7), cleared after each tick(). The finger
+// keeps priority over any look target; of several targets the highest `prio`
+// wins. Ignored by sprite species.
+enum : uint8_t { LOOK_DREAM = 1, LOOK_PROP = 2 };
+void lookAt(int x, int y, uint8_t prio);   // watch this point with the open pupils
+enum class Mouth : uint8_t { Auto, Open, Closed };
+void mouthCue(Mouth m);
+
 // Every frame, before lv_timer_handler(): breathing, blink, gaze (rig only).
 void tick(uint32_t now, bool touchDown, int tx, int ty);
 
 bool onRig();   // is the active species drawn by the rig?
+
+#ifdef DEBUG_KEYS
+// Dev preset (design D10): toggle the spike's baby proportions (600 ms tween).
+void toggleBaby(uint32_t now);
+// A synthetic finger sweeping the screen for `ms` (frame-time evidence when
+// nobody can touch the board): fed to the rig only, never to the LVGL indev.
+void sweep(uint32_t now, uint32_t ms);
+#endif
 
 #ifdef DEBUG_KEYS
 // [rig] frame-time + heap line every 3 s (design D13).
@@ -49,3 +71,9 @@ void debugStats(uint32_t now);
 #endif
 
 }  // namespace pet_view
+
+// The live head anchor for later changes (speech bubbles, the gift accessory;
+// design D9): (x, y) = screen top-centre of the head, halfW = half its drawn
+// width; they track breathing, lean and proportions. False when the active
+// animal is not on the rig or the pet is hidden: callers use their own placement.
+bool petHeadAnchor(int& x, int& y, int& halfW);

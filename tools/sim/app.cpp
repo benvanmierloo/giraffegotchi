@@ -27,6 +27,10 @@ uint8_t s_arena[ARENA_BYTES] __attribute__((aligned(4)));
 const uint32_t BABY_TWEEN_MS = 600;
 
 PetRig s_rig;
+lv_obj_t* s_prop = nullptr;   // stand-in for the food / ball / bubble
+enum Anim { A_NONE, A_EAT, A_KICK, A_DREAM };
+Anim s_anim = A_NONE;
+uint32_t s_animT0 = 0;
 lv_obj_t* s_sky = nullptr;
 lv_obj_t* s_ground = nullptr;
 int s_emotion = 0;
@@ -77,6 +81,9 @@ bool begin(bool parts_in_ram) {
   paintScene();
 
   s_rig.create(scr);
+  s_prop = rect(scr, 0, 0, 12, 12);   // created after the rig: in front of the pet
+  lv_obj_set_style_radius(s_prop, 6, 0);
+  lv_obj_set_hidden(s_prop, true);
   const PartSet& ps = PANDA_PARTSET;
   s_rig.setFeet(GEOM_X + (ps.boxFeetX >= 0 ? ps.boxFeetX : GEOM_W / 2),
                 GEOM_Y + (ps.boxFeetY >= 0 ? ps.boxFeetY : GEOM_H));
@@ -90,7 +97,59 @@ bool begin(bool parts_in_ram) {
   return true;
 }
 
-void tick(const RigInput& in) { s_rig.update(in); }
+// Mirrors anim::showEat / tickKick / showDaydream (timings from engine.h, main.cpp).
+const uint32_t EAT_DROP_MS = 450, EAT_BITE_MS = 200, EAT_TOTAL_MS = EAT_DROP_MS + 3 * EAT_BITE_MS;
+const uint32_t KICK_MS = 2400, KICK_ROLL_END = 600, KICK_LAUNCH = 1150, DREAM_MS = 3800;
+const int32_t KICK_CONTACT_X = 195, KICK_REST_Y = 150;
+
+void tick(const RigInput& in0) {
+  RigInput in = in0;
+  bool prop = false;
+  int32_t px = 0, py = 0;
+  lv_color_t pc = lv_color_hex(0x3A9A3A);
+  const uint32_t t = in.now_ms - s_animT0;
+  RigAnchors a;
+  const bool live = s_rig.anchors(a);
+  if (s_anim == A_EAT && live) {
+    if (t >= EAT_TOTAL_MS) { s_anim = A_NONE; }
+    else {
+      const int32_t drop = a.headY + 11;
+      px = a.mouthX;
+      py = t < EAT_DROP_MS ? drop + (int32_t)((a.mouthY - drop) * ((float)t / EAT_DROP_MS)) : a.mouthY;
+      if (t < EAT_DROP_MS) in.force_mouth = t * 10 >= EAT_DROP_MS * 6 ? 1 : 2;
+      else in.force_mouth = (t - EAT_DROP_MS) % EAT_BITE_MS < EAT_BITE_MS / 2 ? 1 : 2;
+      prop = true;
+    }
+  } else if (s_anim == A_KICK) {
+    if (t >= KICK_MS) { s_anim = A_NONE; s_rig.setBody(-1); }
+    else {
+      const int pose = t < KICK_LAUNCH - 150 ? 0 : t < KICK_LAUNCH ? 1 : t < KICK_LAUNCH + 200 ? 2
+                       : t < KICK_LAUNCH + 400 ? 1 : 0;
+      s_rig.setBody(pose == 2 ? R_BODY_KICK2 : pose == 1 ? R_BODY_KICK1 : -1);
+      if (t < KICK_ROLL_END) { px = 305 + (int32_t)((KICK_CONTACT_X - 305) * ((float)t / KICK_ROLL_END)); py = KICK_REST_Y; }
+      else if (t < KICK_LAUNCH) { px = KICK_CONTACT_X; py = KICK_REST_Y; }
+      else {
+        const float tt = (float)(t - KICK_LAUNCH) / (KICK_MS - KICK_LAUNCH);
+        px = KICK_CONTACT_X + (int32_t)(155.f * tt);
+        py = KICK_REST_Y - (int32_t)(230.f * tt) + (int32_t)(120.f * tt * tt);
+      }
+      pc = lv_color_hex(0xE8562A);
+      prop = true;
+    }
+  } else if (s_anim == A_DREAM && live) {
+    if (t >= DREAM_MS) { s_anim = A_NONE; }
+    else { px = a.headX + a.headHalfW + 21; py = a.headY + 1; pc = lv_color_hex(0xFFFFFF); prop = true; }
+  }
+  if (prop) {
+    in.has_target = in.watch = true;
+    in.tx = px;
+    in.ty = py;
+    lv_obj_set_style_bg_color(s_prop, pc, 0);
+    lv_obj_set_pos(s_prop, px - 6, py - 6);
+  }
+  lv_obj_set_hidden(s_prop, !prop);
+  s_rig.update(in);
+}
 
 int emotionCount() { return EMOTION_COUNT; }
 const char* emotionName(int i) { return EMOTIONS[i].name; }
@@ -144,8 +203,9 @@ void swapRoundTrip() {
          (unsigned)s_rig.arenaBytes());
 }
 
-void playEat() { printf("[sim] eat: not on the rig yet (pet-parts-rig group 5)\n"); }
-void playKick() { printf("[sim] kick: not on the rig yet (pet-parts-rig group 5)\n"); }
-void playDaydream() { printf("[sim] daydream: not on the rig yet (pet-parts-rig group 5)\n"); }
+void playEat(uint32_t now_ms) { s_anim = A_EAT; s_animT0 = now_ms; printf("[sim] eat\n"); }
+void playKick(uint32_t now_ms) { s_anim = A_KICK; s_animT0 = now_ms; printf("[sim] kick\n"); }
+void playDaydream(uint32_t now_ms) { s_anim = A_DREAM; s_animT0 = now_ms; printf("[sim] daydream\n"); }
+void playIdle(const char* name) { s_rig.playIdle(name); printf("[sim] idle %s\n", name); }
 
 }  // namespace app

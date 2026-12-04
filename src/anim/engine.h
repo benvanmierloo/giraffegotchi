@@ -8,8 +8,10 @@
 // --- Foreground animation state (owned by orchestration; the engine shows it) ---
 // Foreground effects are LVGL objects created AFTER the pet image, so they sit in
 // front of it and cross the pet's area with no split code. They never touch the
-// pose buffer (AD-5). Anchors (mouth / sleep-Z / daydream) come from the active
-// descriptor.
+// pose buffer (AD-5). Anchors (mouth / sleep-Z / daydream) come from
+// pet_view::anchors(): the rig's live head and mouth for a parts species, the
+// descriptor's fixed anchors otherwise. The animations also tell pet_view what
+// the pet should watch (lookAt) and when to chomp (mouthCue).
 enum class Consume : uint8_t { Apple, Water };
 
 // Eat timing — shared: the show* functions use the breakdown, the loop the total.

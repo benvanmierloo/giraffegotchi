@@ -16,6 +16,14 @@ lv_obj_t*  s_petImg  = nullptr;
 bool       s_visible = true;
 bool       s_rigOn   = false;    // the active species is drawn by the rig
 RigInput   s_lastIn;               // last frame's input (re-placing the parts after an attach)
+// This frame's animation cues (lookAt / mouthCue), cleared after each tick.
+uint8_t    s_lookPrio = 0;
+int        s_lookX = 0, s_lookY = 0;
+pet_view::Mouth s_mouth = pet_view::Mouth::Auto;
+#ifdef DEBUG_KEYS
+bool       s_baby = false;
+uint32_t   s_sweepT0 = 0, s_sweepMs = 0;
+#endif
 
 const PartSet* activeParts() { return activeSpecies().parts; }
 
@@ -62,11 +70,15 @@ void onSpeciesChanged() {
   } else {
     s_rig.detach();   // before any decode: the slots must stop pointing into the arena
   }
+  s_rig.setBody(-1);   // a kick cut short by the swap leaves no kick body behind
   applyVisibility();
 }
 
 void showEmotion(Emotion e) {
   if (s_rigOn) {   // the expression for `e` from the parts it has; never a decode
+    // Like a sprite decode, the emotion replaces whatever showed before: the
+    // standing body (a kick cut short) and no idle overlay (setExpression).
+    s_rig.setBody(-1);
     s_rig.setExpression(expressionFor(e, s_rig.roles()));
     return;
   }
@@ -74,12 +86,22 @@ void showEmotion(Emotion e) {
 }
 
 void showIdleFrame(const char* pose) {
-  if (s_rigOn) return;   // pet-parts-rig group 5: rig.playIdle(pose)
+  if (s_rigOn) {   // idle looks + tics as motions of the parts (design D7)
+#ifdef DEBUG_KEYS
+    Serial.printf("[rig] idle %s\n", pose ? pose : "?");
+#endif
+    s_rig.playIdle(pose);
+    return;
+  }
   if (s_pose) sprite::decodePose(*s_pose, pose);
 }
 
 void showSpecial(Special s, Emotion e) {
-  if (s_rigOn) return;   // pet-parts-rig group 5: the kick bodies in the body slot
+  if (s_rigOn) {   // the kick bodies in the body slot; the head stays rig-driven
+    if (s == Special::None) showEmotion(e);
+    else s_rig.setBody(s == Special::Kick2 ? R_BODY_KICK2 : R_BODY_KICK1);
+    return;
+  }
   if (!s_pose) return;
   if (s == Special::Kick2)      sprite::decodePose(*s_pose, "kick2");   // a failed decode logs [png]
   else if (s == Special::Kick1) sprite::decodePose(*s_pose, "kick1");
@@ -98,9 +120,55 @@ void setVisible(bool visible) {
 
 bool visible() { return s_visible; }
 
+SpeciesAnchors anchors() {
+  const Species& sp = activeSpecies();
+  RigAnchors r;
+  if (!s_rigOn || !s_rig.anchors(r)) return sp.anchors;
+  // Derived from the live head (offsets match the sprite-era layout: the food
+  // drops from just below the head top, the Z's rise from beside the head and
+  // clear of any sleep gear, the daydream bubble sits up-right of the head).
+  SpeciesAnchors a;
+  a.mouthX = r.mouthX;
+  a.mouthY = r.mouthY;
+  a.foodDropY = r.headY + 11;
+  a.sleepX0 = r.headX + r.headHalfW + 12;
+  a.sleepY0 = r.headY + 40;
+  a.sleepX1 = a.sleepX0 + 14;
+  a.sleepY1 = r.headY - 4;
+  a.dreamCx = r.headX + r.headHalfW + 21;
+  a.dreamCy = r.headY + 1;
+  return a;
+}
+
+void lookAt(int x, int y, uint8_t prio) {
+  if (prio < s_lookPrio) return;
+  s_lookPrio = prio;
+  s_lookX = x;
+  s_lookY = y;
+}
+
+void mouthCue(Mouth m) { s_mouth = m; }
+
 void tick(uint32_t now, bool touchDown, int tx, int ty) {
-  if (!s_rigOn || !s_visible) return;
   RigInput& in = s_lastIn;
+  in.has_target = in.watch = s_lookPrio > 0;
+  in.tx = s_lookX;
+  in.ty = s_lookY;
+  in.force_mouth = s_mouth == Mouth::Open ? 1 : s_mouth == Mouth::Closed ? 2 : -1;
+  s_lookPrio = 0;
+  s_mouth = Mouth::Auto;
+  if (!s_rigOn || !s_visible) return;
+#ifdef DEBUG_KEYS
+  if (s_sweepMs && now - s_sweepT0 < s_sweepMs) {   // synthetic finger: an ellipse over the screen
+    const float ph = (float)(now - s_sweepT0) / 2500.f * 6.2831853f;
+    touchDown = true;
+    tx = 160 + (int)(130.f * sinf(ph));
+    ty = 120 + (int)(95.f * sinf(ph * 2.f + 0.7f));
+  } else if (s_sweepMs) {
+    s_sweepMs = 0;
+    Serial.println("[rig] sweep done");
+  }
+#endif
   in.now_ms = now;
   in.pointer = touchDown;   // eyes follow a finger anywhere on the screen
   in.pressed = touchDown;   // the rig opens the mouth only if it is ON the pet
@@ -112,24 +180,49 @@ void tick(uint32_t now, bool touchDown, int tx, int ty) {
 bool onRig() { return s_rigOn; }
 
 #ifdef DEBUG_KEYS
+void toggleBaby(uint32_t now) {
+  s_baby = !s_baby;
+  s_rig.setProportions(s_baby ? PetRig::BABY : PetRig::GROWN_UP, 600, now);
+  Serial.printf("[rig] proportions -> %s\n", s_baby ? "baby" : "grown-up");
+}
+
+void sweep(uint32_t now, uint32_t ms) {
+  s_sweepT0 = now;
+  s_sweepMs = ms;
+  Serial.printf("[rig] sweep %u ms (%s)\n", (unsigned)ms, s_baby ? "baby" : "grown-up");
+}
+#endif
+
+#ifdef DEBUG_KEYS
 // Render + flush time per refresh that actually drew something
-// (LV_EVENT_REFR_START .. REFR_READY, counted only after RENDER_START).
+// (LV_EVENT_REFR_START .. REFR_READY, counted only after RENDER_START), and the
+// share of it spent drawing the rig's own parts (the container's
+// DRAW_MAIN_BEGIN .. DRAW_POST_END, summed over the refresh's areas; without an
+// OS LVGL's software renderer draws synchronously, so this is the blit cost).
 namespace {
 uint32_t s_t0 = 0, s_frames = 0, s_sumUs = 0, s_maxUs = 0, s_statT0 = 0;
+uint32_t s_rigT0 = 0, s_rigFrameUs = 0, s_rigSumUs = 0, s_rigMaxUs = 0;
+uint32_t s_anchorNext = 0;
 bool s_drew = false, s_hooked = false;
 void onRefr(lv_event_t* e) {
   switch (lv_event_get_code(e)) {
-    case LV_EVENT_REFR_START:  s_t0 = micros(); s_drew = false; break;
+    case LV_EVENT_REFR_START:  s_t0 = micros(); s_drew = false; s_rigFrameUs = 0; break;
     case LV_EVENT_RENDER_START: s_drew = true; break;
     case LV_EVENT_REFR_READY:
       if (s_drew) {
         const uint32_t us = micros() - s_t0;
         s_frames++; s_sumUs += us;
         if (us > s_maxUs) s_maxUs = us;
+        s_rigSumUs += s_rigFrameUs;
+        if (s_rigFrameUs > s_rigMaxUs) s_rigMaxUs = s_rigFrameUs;
       }
       break;
     default: break;
   }
+}
+void onRigDraw(lv_event_t* e) {
+  if (lv_event_get_code(e) == LV_EVENT_DRAW_MAIN_BEGIN) s_rigT0 = micros();
+  else s_rigFrameUs += micros() - s_rigT0;
 }
 }  // namespace
 
@@ -140,18 +233,41 @@ void debugStats(uint32_t now) {
     lv_display_add_event_cb(d, onRefr, LV_EVENT_REFR_START, nullptr);
     lv_display_add_event_cb(d, onRefr, LV_EVENT_RENDER_START, nullptr);
     lv_display_add_event_cb(d, onRefr, LV_EVENT_REFR_READY, nullptr);
+    if (lv_obj_t* r = s_rig.root()) {
+      lv_obj_add_event_cb(r, onRigDraw, LV_EVENT_DRAW_MAIN_BEGIN, nullptr);
+      lv_obj_add_event_cb(r, onRigDraw, LV_EVENT_DRAW_POST_END, nullptr);
+    }
     s_hooked = true;
     s_statT0 = now;
     return;
   }
+  // petHeadAnchor once a second (every 100 ms while the proportions tween).
+  if ((int32_t)(now - s_anchorNext) >= 0) {
+    int x = 0, y = 0, hw = 0;
+    const bool ok = petHeadAnchor(x, y, hw);
+    if (ok) Serial.printf("[rig] head anchor: 1 x=%d y=%d halfW=%d\n", x, y, hw);
+    else    Serial.printf("[rig] head anchor: 0 (%s)\n", !s_rigOn ? "sprite species" : "hidden");
+    s_anchorNext = now + (s_rigOn && s_rig.tweening() ? 100 : 1000);
+  }
   if (now - s_statT0 < 3000) return;
-  Serial.printf("[rig] %s %s: %u frames, %.1f ms avg, %.1f ms max, free=%u largest8bit=%u\n",
+  Serial.printf("[rig] %s %s: %u frames, %.1f ms avg, %.1f ms max (pet parts %.1f avg, %.1f max), "
+                "free=%u largest8bit=%u\n",
                 activeSpecies().name, s_rigOn ? "rig" : "sprite", (unsigned)s_frames,
                 s_frames ? s_sumUs / 1000.f / s_frames : 0.f, s_maxUs / 1000.f,
+                s_frames ? s_rigSumUs / 1000.f / s_frames : 0.f, s_rigMaxUs / 1000.f,
                 (unsigned)ESP.getFreeHeap(), (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
-  s_frames = s_sumUs = s_maxUs = 0;
+  s_frames = s_sumUs = s_maxUs = s_rigSumUs = s_rigMaxUs = 0;
   s_statT0 = now;
 }
 #endif
 
 }  // namespace pet_view
+
+bool petHeadAnchor(int& x, int& y, int& halfW) {
+  RigAnchors r;
+  if (!s_rigOn || !s_visible || !s_rig.anchors(r)) return false;
+  x = r.headX;
+  y = r.headY;
+  halfW = r.headHalfW;
+  return true;
+}

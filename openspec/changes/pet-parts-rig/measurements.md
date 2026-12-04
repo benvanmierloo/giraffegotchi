@@ -78,3 +78,49 @@ Follow-up (place the parts right after every attach, so a picker closed by touch
 (release) / 75,460 (debug), ~460 B lower, because the slots' first placement (LVGL local style
 props for scale/position) now happens inside setup instead of on the first frame. Steady state is
 unchanged: the first debug `[rig]` lines read free=74,880 after this vs 74,872 before.
+
+## Group 5 (animations on the rig), board, `-DDEBUG_KEYS`, panda active, WiFi/NTP on
+
+The `[rig]` line now also reports **the pet's own draw time** ("pet parts"): the rig
+container's `LV_EVENT_DRAW_MAIN_BEGIN` .. `DRAW_POST_END`, summed over the areas of each
+refresh (without an OS, LVGL's software renderer draws synchronously, so this is the parts'
+blit cost). The whole-refresh figure still includes the scenery and the SPI flush.
+
+`PetRig::dsc_` (38 descriptors) became a 16-entry RAM-tier table + a role index (~630 B less
+.bss). Debug `setup done`: free=75,956–76,536, largest 17,396–18,420 across runs (it was
+75,460 / 17,396 before group 5; the largest block moves by 1 KB between builds with the
+object layout).
+
+**Head anchor** (`petHeadAnchor`, logged 1/s): `1 x=156 y=39..41 halfW=53` for the panda (y
+follows the 2 px breathing bob), `0 (hidden)` while away (`a`), `0 (sprite species)` for the
+giraffe / groundhog.
+
+**Sleep.** Parked on Sleepy (`e`): the frame time came from the sleep Z's, not the sleep gear.
+
+| Sleepy, 3 s windows | whole refresh avg | pet parts avg |
+|---|---|---|
+| before group 5 (3 Z objects at the descriptor anchors, over the gear) | 48–53 ms | — |
+| live anchors (Z's beside the head, clear of the gear) | 42–46 ms | 3–5 ms |
+| same, Z's switched off (temporary A/B key) | 22.6–23.2 ms | 3–4 ms |
+| groundhog sprite, Sleepy (no rig at all) | 39–46 ms | — |
+| **one Z box (all 3 Z's in one object)** | 32–38 ms | 3–4 ms |
+| **one Z box + 10 fps steps (shipped)** | **25–29 ms** | 2–4 ms |
+
+So the slow sleep predates the rig (the groundhog shows it too): every invalidated area costs a
+scene pass, and three Z's moving every frame made up to six areas a frame.
+
+**Kick** (`k` ×3, then the same with the pet hidden by `a`):
+
+| | whole refresh avg | whole refresh max | pet parts max |
+|---|---|---|---|
+| panda on the rig | 39–44 ms | 74–86 ms | 14–18.5 ms |
+| pet hidden (ball + scene only) | 30–31 ms | 54–59 ms | — |
+
+The pet's own draw stays under 40 ms (max 18.5 ms), but the whole-refresh max is over 40 ms
+even without the pet: the rotating ball alone takes the frame to 54–59 ms. The kick bodies are
+flash-tier (25 KB each, no arena room left); swapping them invalidates the body rectangle, so
+the scene behind it is redrawn too (+~25 ms on the worst frame).
+
+Care actions (`f d p p p k c z`), away/back, Sleepy via `e` and via `N` + `b` (tuck-in), and a
+swap to the giraffe and the groundhog ran without a crash or `[lv-assert]`. FEED's first food
+decode still keeps its 4.8 KB buffer (largest 18,420 → 13,300), as before this change.

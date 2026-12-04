@@ -54,6 +54,7 @@ void PetRig::create(lv_obj_t* parent) {
     slot_[s] = o;
     slot_role_[s] = -1;
   }
+  for (int r = 0; r < R_COUNT; r++) ram_of_[r] = -1;
   resetCache();
 }
 
@@ -78,7 +79,7 @@ bool PetRig::attach(const PartSet* set, uint8_t* arena, size_t cap) {
   int n = 0;
   uint32_t need = 0;
   for (int r = 0; r < R_COUNT; r++) {
-    dsc_[r] = set->parts[r].img ? *set->parts[r].img : lv_image_dsc_t{};
+    ram_of_[r] = -1;
     if (set->parts[r].img && set->parts[r].ram) {
       order[n++] = r;
       need += PART_PADDED_BYTES(set->parts[r].img->data_size);
@@ -91,7 +92,7 @@ bool PetRig::attach(const PartSet* set, uint8_t* arena, size_t cap) {
     cap = cap > skip ? cap - skip : 0;
     base = (uint8_t*)a;
   }
-  if (base && need <= cap) {
+  if (base && need <= cap && n <= MAX_RAM_PARTS) {
     for (int i = 0; i < n; i++)
       for (int j = i + 1; j < n; j++)
         if (set->parts[order[j]].img->data_size > set->parts[order[i]].img->data_size) {
@@ -102,18 +103,19 @@ bool PetRig::attach(const PartSet* set, uint8_t* arena, size_t cap) {
       const int r = order[i];
       const uint32_t sz = set->parts[r].img->data_size;
       memcpy(base + off, set->parts[r].img->data, sz);
-      dsc_[r].data = base + off;
+      ram_dsc_[i] = *set->parts[r].img;
+      ram_dsc_[i].data = base + off;
+      ram_of_[r] = (int8_t)i;
       off += PART_PADDED_BYTES(sz);
+      // The descriptor is the same object as before a re-copy: drop any cache
+      // entry so LVGL re-reads it (the cache is off today; this keeps it honest).
+      lv_image_cache_drop(&ram_dsc_[i]);
     }
     arena_used_ = off;
   } else if (base && n) {   // (no arena at all = drawing from flash on purpose)
-    RIG_LOG("[rig] arena too small (%u > %u B): %s draws from flash\n", (unsigned)need,
-            (unsigned)cap, set->species);
+    RIG_LOG("[rig] arena too small (%u B > %u B, %d parts, max %d): %s draws from flash\n",
+            (unsigned)need, (unsigned)cap, n, MAX_RAM_PARTS, set->species);
   }
-  // The descriptors are the same objects as before a re-copy: drop any cache
-  // entry so LVGL re-reads them (the cache is off today; this keeps it honest).
-  for (int r = 0; r < R_COUNT; r++)
-    if (set->parts[r].img) lv_image_cache_drop(&dsc_[r]);
 
   if (visible_) lv_obj_set_hidden(root_, false);
   return true;
@@ -157,6 +159,36 @@ void PetRig::setExpression(const Expression& x) {
   const bool hop = x.hop && !expr_.hop;   // hop only when an excited look starts
   expr_ = x;
   if (hop) hop_pending_ = true;
+  clearIdle();   // an idle look / tic belongs to the face it was played on
+}
+
+void PetRig::clearIdle() {
+  idle_grin_ = idle_tail_ = false;
+  idle_look_ = idle_head_dy_ = idle_ear_dy_ = 0;
+}
+
+void PetRig::playIdle(const char* name) {
+  if (!name) return;
+  const bool ears = has(R_EAR_L) || has(R_EAR_R);
+  if (!strcmp(name, "happy")) {              // the neutral face
+    clearIdle();
+  } else if (!strcmp(name, "happy2")) {      // a little lean + glance, alternating sides
+    clearIdle();
+    glance_side_ = (int8_t)-glance_side_;
+    idle_look_ = glance_side_;
+  } else if (!strcmp(name, "happy3")) {      // the grin
+    clearIdle();
+    idle_grin_ = true;
+  } else if (!strcmp(name, "blink")) {
+    blinkNow();
+  } else if (!strcmp(name, "ears_up")) {     // ears up, or (no ears) a hop up
+    if (ears) idle_ear_dy_ = -2; else idle_head_dy_ = -2;
+  } else if (!strcmp(name, "ears_down")) {   // ears down, or back down from the hop
+    if (ears) idle_ear_dy_ = 2; else idle_head_dy_ = 0;
+  } else if (!strcmp(name, "tail_left")) {   // tail flick (only if the set has a tail)
+    idle_tail_ = true;
+  }
+  // unknown names: ignored
 }
 
 RoleMask PetRig::roles() const {
@@ -170,7 +202,7 @@ RoleMask PetRig::roles() const {
 // ---- slots -------------------------------------------------------------------------
 void PetRig::setSlotRole(Slot s, int role) {
   if (slot_role_[s] == role) return;
-  lv_image_set_src(slot_[s], &dsc_[role]);
+  lv_image_set_src(slot_[s], src(role));
   slot_role_[s] = (int16_t)role;
 }
 
@@ -270,8 +302,11 @@ void PetRig::update(const RigInput& in) {
     ptr_ms_ = now;
   }
   const bool finger = ptr_seen_ && (in.pointer || (uint32_t)(now - ptr_ms_) < POINTER_HOLD_MS);
+  // An animation watching its prop shows the open pupils and follows it.
+  const bool watching = in.watch && in.has_target;
+  const bool follow = x.follow || watching;
   float tx = 0.f, ty = 0.f;
-  if (x.follow && (finger || in.has_target)) {
+  if (follow && (finger || in.has_target)) {
     const int32_t gx = finger ? ptr_x_ : in.tx, gy = finger ? ptr_y_ : in.ty;
     const PartDef& pl = p.parts[R_PUPIL_L];
     const PartDef& pr = p.parts[R_PUPIL_R];
@@ -281,6 +316,8 @@ void PetRig::update(const RigInput& in) {
     const float ey = neck_y + (eye_mid_y - p.neckY) * sh;
     tx = clampf((gx - ex) / LOOK_SPAN_X, -1.f, 1.f);
     ty = clampf((gy - ey) / LOOK_SPAN_Y, -1.f, 1.f);
+  } else if (follow && idle_look_) {
+    tx = (float)idle_look_;   // idle glance to one side (happy2)
   }
   const float k = 1.f - expf(-dt / (LOOK_SMOOTH_MS * (x.slowLook ? SLOW_LOOK_MUL : 1.f)));
   look_x_ += (tx - look_x_) * k;
@@ -291,20 +328,20 @@ void PetRig::update(const RigInput& in) {
   body_x_ = (float)feet_x_;
   body_y_ = (float)feet_y_;
   head_x_ = neck_x + roundf(look_x_ * HEAD_LEAN_X) * sh;
-  head_y_ = neck_y + (roundf(look_y_ * HEAD_LEAN_Y) - bob + x.headDrop - hop) * sh;
+  head_y_ = neck_y + (roundf(look_y_ * HEAD_LEAN_Y) - bob + x.headDrop - hop + idle_head_dy_) * sh;
   sb_ = sb;
   sh_ = sh;
 
-  show(S_BODY, R_BODY, 0, 0, sb, 1.f);
+  show(S_BODY, body_role_ >= 0 && has(body_role_) ? body_role_ : R_BODY, 0, 0, sb, 1.f);
   show(S_HEAD, R_HEAD, 0, 0, sh, 1.f);
 
   // Blink: open -> half (squashed pupils) -> closed arcs -> half -> open, ~0.2 s.
   // Only the open pupils blink; drawn-in eye sets stay as drawn.
-  const bool pupils = x.eyeL < 0 || x.eyeR < 0;
+  const bool pupils = watching || x.eyeL < 0 || x.eyeR < 0;
   int blink = 0;
   if (in.force_blink >= 0) {
     blink = in.force_blink;
-  } else if (pupils && x.blink) {
+  } else if (pupils && (x.blink || watching)) {
     if (!blinking_ && now >= next_blink_) { blinking_ = true; blink_t0_ = now; }
     if (blinking_) {
       const uint32_t e = now - blink_t0_;
@@ -349,10 +386,14 @@ void PetRig::update(const RigInput& in) {
   }
 
   // Mouth: open while a finger is down on the pet itself, else the expression's.
+  // An animation's cue (the chomp) wins over the touch; idle may swap the
+  // smile for the grin.
   const bool open = in.force_mouth >= 0 ? in.force_mouth == 1
                                         : (x.mouthOnTouch && in.pressed && contains(in.px, in.py));
-  const int mouth = open && has(R_MOUTH_OPEN) ? R_MOUTH_OPEN
-                    : has(x.mouth) ? x.mouth : R_MOUTH_SMILE;
+  int mouth = has(x.mouth) ? x.mouth : R_MOUTH_SMILE;
+  if (in.force_mouth == 2) mouth = R_MOUTH_SMILE;
+  else if (open && has(R_MOUTH_OPEN)) mouth = R_MOUTH_OPEN;
+  else if (idle_grin_ && mouth == R_MOUTH_SMILE && has(R_MOUTH_GRIN)) mouth = R_MOUTH_GRIN;
   show(S_MOUTH, mouth, 0, 0, sh, 1.f);
 
   // Extras: each overlay role has its own slot (z-order, design D8).
@@ -361,7 +402,7 @@ void PetRig::update(const RigInput& in) {
       {R_SICK_FACE, S_SICK_FACE}, {R_DIRT_FACE, S_DIRT_FACE}, {R_SWEAT, S_SWEAT},
       {R_SLEEP_GEAR, S_SLEEP_GEAR}, {R_FLY, S_FLY}};
   for (const auto& es : EXTRA_SLOTS) {
-    bool on = false;
+    bool on = es.role == R_TAIL && idle_tail_;
     for (int i = 0; i < EXPR_MAX_EXTRAS; i++) on |= x.extras[i] == es.role;
     if (!on) { hideSlot(es.slot); continue; }
     const PartDef& d = p.parts[es.role];
@@ -373,6 +414,26 @@ void PetRig::update(const RigInput& in) {
     }
     show(es.slot, es.role, ox, oy, s, 1.f);
   }
-  hideSlot(S_EAR_L);   // no part set has ears yet (parts-all-animals)
-  hideSlot(S_EAR_R);
+  // Ears (none for the panda; parts-all-animals cuts them where the art allows).
+  show(S_EAR_L, R_EAR_L, 0, idle_ear_dy_, sh, 1.f);
+  show(S_EAR_R, R_EAR_R, 0, idle_ear_dy_, sh, 1.f);
+}
+
+bool PetRig::anchors(RigAnchors& a) const {
+  if (!set_ || !visible_) return false;
+  const Placed& h = last_[S_HEAD];
+  if (!h.vis || h.sx == INT32_MIN) return false;
+  const PartSet& p = *set_;
+  const PartDef& hd = p.parts[R_HEAD];
+  const int32_t w = hd.w * h.sx / 256;
+  a.headHalfW = w / 2;
+  a.headX = h.x + w / 2;
+  a.headY = h.y;
+  // The mouth's spot is the smile's centre, carried by the head like show() does.
+  const PartDef& m = p.parts[R_MOUTH_SMILE];
+  a.mouthX = (int32_t)lroundf(head_x_ + (m.x + m.w * 0.5f - p.neckX) * sh_);
+  a.mouthY = (int32_t)lroundf(head_y_ + (m.y + m.h * 0.5f - p.neckY) * sh_);
+  a.feetX = feet_x_;
+  a.feetY = feet_y_;
+  return true;
 }
