@@ -592,6 +592,8 @@ def emit(species, roles, parts, anchors, look, ram_bytes, total_bytes, config_re
     c.append("  },")
     c.append(f"  .feetX = {anchors['feet'][0]}, .feetY = {anchors['feet'][1]},")
     c.append(f"  .neckX = {anchors['neck'][0]}, .neckY = {anchors['neck'][1]},")
+    c.append(f"  .boxFeetX = {anchors['box_feet'][0]}, .boxFeetY = {anchors['box_feet'][1]},"
+             f"   /* feet inside the sprite box (-1 = bottom-centre) */")
     c.append(f"  .lookL = {{{', '.join(map(str, look['l']))}}},   /* left, right, up, down px */")
     c.append(f"  .lookR = {{{', '.join(map(str, look['r']))}}},")
     c.append(f"  .ramBytes = {ram_bytes}u,")
@@ -670,8 +672,9 @@ def main(argv=None):
     b, hd = parts["body"], parts["head"]
     bh, bw = b["rgba"].shape[:2]
     hh, hw = hd["rgba"].shape[:2]
-    anchors = {"feet": (b["x"] + bw // 2, b["y"] + bh), "neck": (hd["x"] + hw // 2, first_body_row)}
-    print(f"  feet {anchors['feet']}  neck {anchors['neck']}")
+    anchors = {"feet": (b["x"] + bw // 2, b["y"] + bh), "neck": (hd["x"] + hw // 2, first_body_row),
+               "box_feet": tuple(cfg.get("box_feet", [-1, -1]))}
+    print(f"  feet {anchors['feet']}  neck {anchors['neck']}  box feet {anchors['box_feet']}")
 
     # recomposite check: grown-up, eyes centred, smile vs the voted reference
     ow, oh, _, _ = cut.grid()

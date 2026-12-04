@@ -2521,6 +2521,7 @@ const PartSet PANDA_PARTSET = {
   },
   .feetX = 56, .feetY = 158,
   .neckX = 57, .neckY = 97,
+  .boxFeetX = 70, .boxFeetY = 157,   /* feet inside the sprite box (-1 = bottom-centre) */
   .lookL = {11, 2, 7, 2},   /* left, right, up, down px */
   .lookR = {2, 11, 7, 2},
   .ramBytes = 58300u,

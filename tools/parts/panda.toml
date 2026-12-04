@@ -14,6 +14,12 @@ reference   = "happy"          # registration target + the base pose
 target_h    = 150              # grown-up height on the 240 px screen (device px)
 source_h    = 1112             # reference height it maps from (default: happy.png's opaque rows)
 arena_bytes = 72000            # RAM-tier budget = the pose buffer (150x160x3)
+# Where the rig's feet stand inside the species' sprite box (geom w x h, device
+# px), so the rig panda stands exactly where its whole-pose sprite stood. Measured
+# by matching the recomposite against data/panda/happy.png (best colour overlap:
+# rig (x, y) -> sprite (x + 14, y - 1), so the rig feet (56, 158) -> (70, 157)).
+# Leave it out for the bottom-centre of the box.
+box_feet    = [70, 157]
 
 # Colours are snapped to one palette built from these poses (pixel-art vote).
 # Add a pose here when its parts bring colours the others don't have.

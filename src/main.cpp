@@ -11,6 +11,7 @@
 #include "ui.h"
 #include "io/save.h"
 #include "anim/engine.h"
+#include "anim/pet_view.h"
 #include "render/display.h"
 #include "render/sprite.h"
 #include "core/care.h"
@@ -60,7 +61,8 @@ anim::Engine engine;   // data-driven animation engine (owns the emotion-base po
 
 // The pose buffer: ONE RGB565A8 allocation sized for the largest species, made
 // first thing at boot (least fragmented heap) and never reallocated on a swap.
-// The pet lv_image shows it; every pose writer decodes into it (render/sprite).
+// Sprite species: the pet lv_image shows it. Parts species: the pet rig borrows
+// it as its parts arena (pet-parts-rig D4). All pose writes go through pet_view.
 static SpriteBuf s_pose;
 static lv_obj_t* s_petImg = nullptr;
 static bool      s_wasHome = true;   // last frame's presence == Home (pet visible)
@@ -92,8 +94,8 @@ static void logHeap(const char* tag) {
 static const uint32_t EAT_TOTAL = EAT_DROP_MS + EAT_BITE_MS * EAT_BITES;  // consts from engine.h
 EatAnim eat;
 
-// Refresh the pose buffer for the given emotion (the decode invalidates the pet).
-static void updateGiraffe(Emotion e) { engine.forcePose(e, s_pose); }
+// Repaint the pet for the given emotion (through pet_view: decode or the rig).
+static void updateGiraffe(Emotion e) { engine.forcePose(e); }
 
 // Full scene repaint after a day/night phase flip (controls are separate objects).
 static bool s_pickerOpen = false;
@@ -341,9 +343,9 @@ static const uint32_t KICK_LAUNCH    = 1150;           // leg extends / ball lau
 
 static void setKickPose(int pose) {
   if (pose == s_kickPose) return;
-  if      (pose == 2) sprite::decodePose(s_pose, "kick2");   // a failed decode logs [png]
-  else if (pose == 1) sprite::decodePose(s_pose, "kick1");
-  else                sprite::decodeEmotion(s_pose, pet.emotion());
+  pet_view::showSpecial(pose == 2 ? pet_view::Special::Kick2
+                        : pose == 1 ? pet_view::Special::Kick1 : pet_view::Special::None,
+                        pet.emotion());
   s_kickPose = pose;
 }
 
@@ -475,8 +477,6 @@ static void reloadBall() {
   Serial.printf("[ball] %s: %s\n", activeSpecies().name, s_ballOk ? "ok" : "none");
 }
 
-static void placePet() { lv_obj_set_pos(s_petImg, spriteX(), spriteY()); }
-
 // Apply a latched species swap as ONE atomic sequence (AD-13). Only ever called
 // from the top of loop(), never inline mid-frame, so no frame straddles two
 // species. Nothing big is (re)allocated.
@@ -497,11 +497,11 @@ static void applySpeciesSwap(int idx) {
   anim::onSpeciesChanged();
   showBall(false); showKite(false, 0); tickClean(millis());
   s_ballOk = false;                   // reloaded for the new species when a kick starts
-  placePet();
-  engine.forcePose(pet.emotion(), s_pose);
+  pet_view::onSpeciesChanged();       // place; attach the rig (parts) or show the sprite image
+  engine.forcePose(pet.emotion());
   engine.enterIdle(millis());
   s_wasHome = pet.presence() == Presence::Home;   // an animal loaded at grandma's stays hidden
-  draw::show(s_petImg, s_wasHome);
+  pet_view::setVisible(s_wasHome);
 
   // 4. the NEW biome's palette at the current phase, then repaint the world
   setSkyPhase(currentSkyPhase());
@@ -517,7 +517,8 @@ static void applySpeciesSwap(int idx) {
 // A full-screen panel on lv_layer_top(): 4-column grid of tiles (icon + name),
 // back button. While it's up the scene is hidden, so the icons are decoded as
 // opaque RGB565 (key -> tile colour, 8 KB each) INTO THE POSE BUFFER as an arena
-// — the picker adds no heap. On close the pose is re-decoded.
+// — the picker adds no heap. On close pet_view restores it (re-decode the pose,
+// or re-copy the rig's parts arena).
 static const uint32_t LONG_PRESS_MS = 800;   // BOOK held this long -> open the picker
 static const uint32_t BOOK_GRACE    = 160;   // bridge brief touch flicker at the panel edge
 static uint32_t s_pressStart   = 0;
@@ -587,7 +588,7 @@ static void hidePicker() {
 }
 
 static void closePicker() {
-  sprite::reload(s_pose);               // the arena overwrote it: restore whatever pose it held
+  pet_view::restoreAfterArena();        // the icons overwrote the pose buffer: restore it first
   hidePicker();
   logHeap("picker closed");
 }
@@ -792,7 +793,9 @@ void setup() {
   logHeap("scene objects");
   s_petImg = lv_image_create(ui::sceneRoot());
   sprite::bind(s_pose, s_petImg);
-  placePet();
+  pet_view::begin(ui::sceneRoot(), &s_pose, s_petImg);   // rig objects right after the pet image
+  pet_view::onSpeciesChanged();                          // place; attach the rig if the active species has parts
+  logHeap("rig attached");
   anim::buildForeground(ui::sceneRoot());
   anim::setDreamScratch(s_ball.data, s_ball.cap);   // daydreams borrow the (idle) ball buffer
   s_ballImg = lv_image_create(ui::sceneRoot());
@@ -827,9 +830,9 @@ void setup() {
   applyContext();
 
   engine.start(millis());
-  engine.forcePose(pet.emotion(), s_pose);
+  engine.forcePose(pet.emotion());
   s_wasHome = pet.presence() == Presence::Home;
-  draw::show(s_petImg, s_wasHome);
+  pet_view::setVisible(s_wasHome);
 
   ui::setPoops(pet.poopCount());
   ui::setMeters(pet.hunger(), pet.thirst(), pet.fun(), pet.hygiene());
@@ -959,9 +962,9 @@ void loop() {
   // Pet ownership: eat expiry, emotion changes, ambient animations. Exactly one
   // pose writer per frame (kick > tic > emotion).
   const bool home = pet.presence() == Presence::Home;
-  if (home != s_wasHome) {              // left for / came back from grandma's
+  if (home != s_wasHome) {              // left for / came back from school / grandma's
     s_wasHome = home;
-    draw::show(s_petImg, home);
+    pet_view::setVisible(home);         // away = not drawn (sprite image or rig)
     if (!home) {                        // stop every foreground animation
       eat.active = play_.active = cln.active = dream.active = false;
       play_.nbx = play_.nby = -999;
@@ -988,7 +991,7 @@ void loop() {
       updateGiraffe(e);
       if (e == Emotion::Happy) engine.enterIdle(now);
     }
-    engine.tickIdle(now, s_pose);
+    engine.tickIdle(now);
 
     if (e == Emotion::Sleepy) {
       if (!slp.active) startSleep(now);
@@ -1063,6 +1066,10 @@ void loop() {
 
   save::tick(now, pet);   // persist on change, throttled (≤ once / 5 s)
 
+  pet_view::tick(now, s_touchDown, s_tx, s_ty);   // rig: breathe, blink, eyes follow the finger
+#ifdef DEBUG_KEYS
+  pet_view::debugStats(now);
+#endif
   lv_timer_handler();             // input (button events) + render what changed
 
   delay(5);

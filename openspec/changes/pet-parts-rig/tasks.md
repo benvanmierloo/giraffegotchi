@@ -38,8 +38,8 @@ Each numbered group is one story: one commit, verified before the next one start
 
 ## 3. The panda on the rig in the firmware (coexistence; heap gate)
 
-- [ ] 3.1 Add the trailing `const PartSet* parts;` field to `src/species/species.h`, with a forward-declared `struct PartSet;` and no LVGL include. Set `/* parts */ &PANDA_PARTSET` in `src/species/panda.cpp`. Verify: `bun compile` succeeds with the other five species files untouched, and `bun native` passes.
-- [ ] 3.2 Add `src/anim/pet_view.{h,cpp}` (design D5). Route all seven pose writers through it:
+- [x] 3.1 Add the trailing `const PartSet* parts;` field to `src/species/species.h`, with a forward-declared `struct PartSet;` and no LVGL include. Set `/* parts */ &PANDA_PARTSET` in `src/species/panda.cpp`. Verify: `bun compile` succeeds with the other five species files untouched, and `bun native` passes.
+- [x] 3.2 Add `src/anim/pet_view.{h,cpp}` (design D5). Route all seven pose writers through it:
   - `Engine::setPose`, `forcePose` and `tickIdle`;
   - `setKickPose`;
   - `applySpeciesSwap` and `closePicker`;
@@ -47,15 +47,17 @@ Each numbered group is one story: one commit, verified before the next one start
 
   Also add `pet_view::setVisible`. If kind-care-rules' away state already hides `s_petImg`, move that call into `setVisible`.
 
-  The sprite branch calls exactly what the code calls today. Verify: `grep -n "sprite::decode" src/anim/engine.cpp src/main.cpp` shows only the ball and picker uses. On the device, with the giraffe active, nothing looks or behaves differently.
-- [ ] 3.3 Build the rig objects right after `s_petImg` in `setup()`. Make `pet_view::onSpeciesChanged()` do one of two things:
+  The sprite branch calls exactly what the code calls today. Verify: `grep -n "sprite::decode" src/anim/engine.cpp src/main.cpp` shows only the ball and picker uses. On the device, with the giraffe active, nothing looks or behaves differently. _(serial/sim-verified; on-device visual/touch check pending)_
+  _(kind-care-rules landed first: no `die()`, so no `Frozen`. The three `draw::show(s_petImg, …)` sites (setup, swap, the home/away edge) now call `pet_view::setVisible`. The engine also keeps the food and dream decodes, which are not pose writes.)_
+- [x] 3.3 Build the rig objects right after `s_petImg` in `setup()`. Make `pet_view::onSpeciesChanged()` do one of two things:
   - for a parts species: attach the rig with `s_pose.data` / `s_pose.cap` as the arena, hide `s_petImg`, show the rig;
   - for a sprite species: hide the rig, show `s_petImg`, decode as today.
 
-  Call `pet_view::tick()` every frame. Pin the feet to the bottom-centre of the `geom` box. Verify on the device: the panda at rest matches its old `happy` sprite, in the same place. Swapping panda → giraffe → panda works with no leftovers. Opening and closing the picker leaves the panda intact.
-- [ ] 3.4 Feed `s_touchDown`/`s_tx`/`s_ty` into `RigInput`. Eye-follow works anywhere on the screen. The mouth opens only while the touch is inside the pet's head/body rectangles. Verify on the device: the eyes follow a finger, including on the buttons, and return to centre about 1.5 s after release. Holding the belly opens the mouth, and the meters don't change.
-- [ ] 3.5 Under `DEBUG_KEYS`, log the `[rig]` stats line every 3 s (design D13) and add `[heap] rig attached`. Verify on the device: after setup with the panda active, free heap and the largest block are within 4 KB of the same build point with `parts = nullptr`. Record both lines in `openspec/changes/pet-parts-rig/measurements.md`. **If this fails, stop and report before group 4.**
-- [ ] 3.6 Update the `CLAUDE.md` architecture and invariants with the new rules: the rig module; the pose buffer doubling as the parts arena; one `pet_view` seam for pose writes; and that the parts pointer selects the rig. Mention the rig in the `docs/architecture.md` layering. Verify: both files mention `src/rig/`, `pet_view` and the arena rule.
+  Call `pet_view::tick()` every frame. Pin the feet to the bottom-centre of the `geom` box. Verify on the device: the panda at rest matches its old `happy` sprite, in the same place. Swapping panda → giraffe → panda works with no leftovers. Opening and closing the picker leaves the panda intact. _(serial/sim-verified; on-device visual/touch check pending)_
+  _(Feet: the bottom-centre rule put the panda 5 px right and 3 px low of its sprite. The cut config now carries `box_feet = [70, 157]` (feet inside the geom box, measured against `data/panda/happy.png`) → `PartSet.boxFeetX/Y`, so the rig stands at (155,191). The sim rest shot matches the sprite's body rows best at offset (0,0). On the board: six swaps round the registry and a picker open/close, no crash, `[rig] panda attached` on each.)_
+- [x] 3.4 Feed `s_touchDown`/`s_tx`/`s_ty` into `RigInput`. Eye-follow works anywhere on the screen. The mouth opens only while the touch is inside the pet's head/body rectangles. Verify on the device: the eyes follow a finger, including on the buttons, and return to centre about 1.5 s after release. Holding the belly opens the mouth, and the meters don't change. _(serial/sim-verified; on-device visual/touch check pending)_
+- [x] 3.5 Under `DEBUG_KEYS`, log the `[rig]` stats line every 3 s (design D13) and add `[heap] rig attached`. Verify on the device: after setup with the panda active, free heap and the largest block are within 4 KB of the same build point with `parts = nullptr`. Record both lines in `openspec/changes/pet-parts-rig/measurements.md`. **If this fails, stop and report before group 4.** _(Passed: setup done free 75,960 / largest 17,396 with the rig vs 75,944 / 17,396 with `parts = nullptr`; see measurements.md.)_
+- [x] 3.6 Update the `CLAUDE.md` architecture and invariants with the new rules: the rig module; the pose buffer doubling as the parts arena; one `pet_view` seam for pose writes; and that the parts pointer selects the rig. Mention the rig in the `docs/architecture.md` layering. Verify: both files mention `src/rig/`, `pet_view` and the arena rule.
 
 ## 4. Expressions for every emotion
 

@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "pet_view.h"          // the one pose-write seam (sprite decode or the rig)
 #include "../ui.h"                 // art primitives + geometry accessors
 #include "../species/registry.h"   // activeSpecies() — specs + anchors from the descriptor
 #include <math.h>
@@ -11,17 +12,17 @@ void Engine::start(uint32_t now) {
   loaded_  = false;   // force the pose to be (re)decoded on the next setPose/forcePose
 }
 
-bool Engine::setPose(Emotion e, SpriteBuf& buf) {
-  if (e == emotion_ && loaded_) return false;   // unchanged floor — leave the buffer
+bool Engine::setPose(Emotion e) {
+  if (e == emotion_ && loaded_) return false;   // unchanged floor — leave the pet as is
   emotion_ = e;
-  sprite::decodeEmotion(buf, e);                // emotion -> pose -> active descriptor folder
+  pet_view::showEmotion(e);                     // sprite: emotion -> pose -> descriptor folder; rig: expression
   loaded_ = true;
   return true;
 }
 
-void Engine::forcePose(Emotion e, SpriteBuf& buf) {
+void Engine::forcePose(Emotion e) {
   emotion_ = e;
-  sprite::decodeEmotion(buf, e);
+  pet_view::showEmotion(e);
   loaded_ = true;
 }
 
@@ -36,7 +37,7 @@ void Engine::enterIdle(uint32_t now) {
 
 // Advance the idle rotation + tics while Happy. Exactly one pose write per frame:
 // step an active tic > start the next tic > advance the face rotation.
-void Engine::tickIdle(uint32_t now, SpriteBuf& buf) {
+void Engine::tickIdle(uint32_t now) {
   if (emotion_ != Emotion::Happy) return;
   const AnimSet* set = activeSpecies().anims;
   if (!set) return;
@@ -46,22 +47,22 @@ void Engine::tickIdle(uint32_t now, SpriteBuf& buf) {
     if (now >= ticStepNext_) {
       ticIdx_++;
       if (ticIdx_ < t.n) {
-        sprite::decodePose(buf, t.frames[ticIdx_]);
+        pet_view::showIdleFrame(t.frames[ticIdx_]);
         ticStepNext_ = now + t.cadenceMs;
       } else {                                        // tic done -> resume the current rotation frame
         ticActive_ = false;
-        if (set->idle.n) sprite::decodePose(buf, set->idle.frames[rotIdx_]);
+        if (set->idle.n) pet_view::showIdleFrame(set->idle.frames[rotIdx_]);
         ticNext_ = now + 3500 + (now % 5000);         // 3.5–8.5 s until the next tic
       }
     }
   } else if (set->ticN && now >= ticNext_) {          // start the next tic (cycles kinds)
     ticKind_   = (ticKind_ + 1) % set->ticN;
     ticActive_ = true; ticIdx_ = 0;
-    sprite::decodePose(buf, set->tics[ticKind_].frames[0]);
+    pet_view::showIdleFrame(set->tics[ticKind_].frames[0]);
     ticStepNext_ = now + set->tics[ticKind_].cadenceMs;
   } else if (set->idle.n && now >= rotNext_) {        // idle face rotation
     rotIdx_ = (rotIdx_ + 1) % set->idle.n;
-    sprite::decodePose(buf, set->idle.frames[rotIdx_]);
+    pet_view::showIdleFrame(set->idle.frames[rotIdx_]);
     rotNext_ = now + set->idle.cadenceMs;
   }
 }

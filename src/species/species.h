@@ -77,6 +77,9 @@ struct Firefly { int16_t x, y; };                      // firefly home position 
 // (render/draw.h: fillRect/fillCircle/fillTriangle/line, screen coords, RGB565);
 // species.h stays hardware-free via this forward declaration.
 struct DrawCtx;
+// A species drawn from parts carries its generated part set (src/rig/part_set.h,
+// LVGL); species.h only forward-declares it so it stays hardware-free.
+struct PartSet;
 typedef void (*TreeDrawFn)(DrawCtx& dc, int x, int baseY);
 
 struct Biome {
@@ -102,4 +105,6 @@ struct Species {
   const FoodItem* food;     // Epic 2/5 (null => drawn apple)
   const char*     icon;     // picker icon sprite name, 64x64 (null => name-only tile)
   uint8_t         dreamN;   // daydream wish-objects in <folder>/objects/ (dream1..dreamN.png; 0 => no daydreams)
+  // Trailing on purpose: species that leave it out get nullptr (aggregate init).
+  const PartSet*  parts;    // non-null => drawn by the pet rig (src/rig/); null => whole-pose sprites
 };

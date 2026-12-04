@@ -15,9 +15,9 @@ const int32_t SCR_W = 320, SCR_H = 240;
 
 // The panda's scene, from src/species/panda.cpp: geom {150, 160, 85, 34,
 // horizon 165} and the grove's DAY / NIGHT sky + ground colours. The feet
-// stand on the bottom-centre of the geom box (design D9).
+// stand where the firmware puts them (anim/pet_view.cpp): the part set's
+// boxFeet inside the geom box, or its bottom-centre.
 const int32_t GEOM_X = 85, GEOM_Y = 34, GEOM_W = 150, GEOM_H = 160, HORIZON_Y = 165;
-const int32_t FEET_X = GEOM_X + GEOM_W / 2, FEET_Y = GEOM_Y + GEOM_H;
 const uint16_t SKY_DAY = 0x861C, GROUND_DAY = 0x4469, SKY_NIGHT = 0x0845, GROUND_NIGHT = 0x0903;
 
 // The board's pose buffer (150 x 160 x RGB565A8) doubles as the parts arena.
@@ -77,7 +77,9 @@ bool begin(bool parts_in_ram) {
   paintScene();
 
   s_rig.create(scr);
-  s_rig.setFeet(FEET_X, FEET_Y);
+  const PartSet& ps = PANDA_PARTSET;
+  s_rig.setFeet(GEOM_X + (ps.boxFeetX >= 0 ? ps.boxFeetX : GEOM_W / 2),
+                GEOM_Y + (ps.boxFeetY >= 0 ? ps.boxFeetY : GEOM_H));
   if (!s_rig.attach(&PANDA_PARTSET, parts_in_ram ? s_arena : nullptr, ARENA_BYTES)) {
     fprintf(stderr, "[sim] rig attach failed\n");
     return false;

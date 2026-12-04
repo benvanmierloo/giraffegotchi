@@ -39,35 +39,35 @@ void setDreamScratch(uint8_t* data, size_t cap);
 }
 
 // The data-driven animation engine (AD-12). Species-agnostic: it plays the
-// AnimSpecs of the active descriptor and resolves the single pose-buffer writer
-// per frame by priority (dead > kick > tic > emotion, AD-5). It writes the pose
-// buffer only; the bound lv_image is invalidated by the decode (render/sprite).
+// AnimSpecs of the active descriptor and resolves the single pose writer per
+// frame by priority (kick > tic > emotion, AD-5). Every pose write goes through
+// anim/pet_view (sprite decode or the pet rig, by the active species).
 namespace anim {
 
 class Engine {
 public:
   void start(uint32_t now);                    // (re)start play timers + force a pose redraw
 
-  // Pose floor: ensure `buf` holds the sprite for emotion `e`. Decodes only when
-  // the emotion actually changed (or after a forced repaint); returns true when
-  // it (re)wrote the buffer. Exactly one pose writer per frame (AD-5).
-  bool setPose(Emotion e, SpriteBuf& buf);
+  // Pose floor: show emotion `e`. Writes only when the emotion actually changed
+  // (or after a forced repaint); returns true when it wrote. Exactly one pose
+  // writer per frame (AD-5).
+  bool setPose(Emotion e);
 
-  // Set the emotion and decode it unconditionally — used on discrete events
-  // (feed/eat-end, kick-end, revive, boot) where the buffer must be repainted
-  // even if the emotion is unchanged (e.g. a kick pose is sitting in it).
-  void forcePose(Emotion e, SpriteBuf& buf);
+  // Set the emotion and show it unconditionally — used on discrete events
+  // (feed/eat-end, kick-end, swap, boot) where the pet must be repainted even if
+  // the emotion is unchanged (e.g. a kick pose is showing).
+  void forcePose(Emotion e);
 
   // Idle pose overlays (played while the base emotion is Happy): the content
   // face-rotation + occasional tics, from the active descriptor's AnimSet.
   void enterIdle(uint32_t now);                 // reset rotation + tic timers (on entering Happy)
-  void tickIdle(uint32_t now, SpriteBuf& buf);  // advance rotation/tics; one writer/frame (AD-5)
+  void tickIdle(uint32_t now);                  // advance rotation/tics; one writer/frame (AD-5)
 
   Emotion emotion() const { return emotion_; }
 
 private:
   Emotion  emotion_ = Emotion::Happy;
-  bool     loaded_  = false;   // is emotion_ currently decoded into the buffer?
+  bool     loaded_  = false;   // is emotion_ currently showing?
   uint32_t started_ = 0;
 
   // Idle overlay state — defaults mirror the pre-refactor globals so boot timing

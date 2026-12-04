@@ -50,6 +50,9 @@ typedef struct PartSet {
   PartDef parts[R_COUNT];
   int16_t feetX, feetY;           // rig-space bottom-centre of the body
   int16_t neckX, neckY;           // rig-space point the head hangs from
+  // Where the feet stand inside the species' sprite box (geom w x h), so the
+  // rig stands where the whole-pose sprite stood. -1 = bottom-centre (w/2, h).
+  int16_t boxFeetX, boxFeetY;
   int8_t lookL[4], lookR[4];      // measured pupil travel, px: left, right, up, down
   uint32_t ramBytes;              // sum of the ram=1 parts, each padded to PART_ARENA_ALIGN
   uint32_t totalBytes;            // sum of every part's pixel bytes
