@@ -2023,9 +2023,10 @@ void setup() {
   }
   // The first frame, then the backlight: the one place a boot lights the screen (D8).
   // TODO(power-saving 6.2/6.3): a quiet / night boot skips this and starts in Dark.
+  logHeap("setup done");               // before the first frame: comparable with the earlier runs
   lv_refr_now(nullptr);
   backlight(BL_FULL);
-  logHeap("setup done");
+  logHeap("first frame");
 }
 
 void loop() {
