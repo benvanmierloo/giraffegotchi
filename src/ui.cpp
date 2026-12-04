@@ -2,6 +2,10 @@
 #include "ui/theme.h"
 #include "ui/decor.h"
 #include <math.h>
+#if __has_include("src/core/lv_obj_event_private.h")
+#include "src/core/lv_obj_event_private.h"   // lv_cover_check_info_t: the sky claims its area
+#define SKY_COVERS 1
+#endif
 
 // RGB565 colours (the TFT_eSPI names these used to have).
 static const uint16_t C_WHITE = 0xFFFF, C_RED = 0xF800, C_GREEN = 0x07E0, C_CYAN = 0x07FF;
@@ -171,6 +175,24 @@ static void skyDraw(lv_event_t* e) {
     for (int i = 0; i < bio->starN; i++) draw::pixel(dc, bio->stars[i].x, bio->stars[i].y, 0xFFFF);
 }
 
+// The sky + ground rects paint every pixel of the screen, so the sky tells LVGL it
+// covers any area: each refresh area then starts drawing at the sky instead of at the
+// (transparent) screen and scene root, saving their draw calls once per area.
+// (lv_event_set_cover_res only strengthens a result, and the base class has already
+// said NOT_COVER because the sky has no background style, hence the direct write.)
+static void skyCover(lv_event_t* e) {
+#ifdef SKY_COVERS
+  lv_cover_check_info_t* info = static_cast<lv_cover_check_info_t*>(lv_event_get_param(e));
+  lv_area_t c;
+  lv_obj_get_coords(static_cast<lv_obj_t*>(lv_event_get_current_target(e)), &c);
+  if (info->res != LV_COVER_RES_MASKED && info->area->x1 >= c.x1 && info->area->x2 <= c.x2 &&
+      info->area->y1 >= c.y1 && info->area->y2 <= c.y2)
+    info->res = LV_COVER_RES_COVER;
+#else
+  (void)e;
+#endif
+}
+
 static void treesDraw(lv_event_t* e) {
   const Biome* bio = biome();
   if (!bio || !bio->treeDraw) return;
@@ -227,6 +249,7 @@ void buildScene(lv_obj_t* screen) {
   lv_obj_set_style_bg_opa(screen, LV_OPA_TRANSP, 0);   // the sky layer paints every pixel
   s_root  = draw::obj(screen, 0, 0, SCR_W, SCR_H);
   s_sky   = draw::obj(s_root, 0, 0, SCR_W, SCR_H, skyDraw);
+  lv_obj_add_event_cb(s_sky, skyCover, LV_EVENT_COVER_CHECK, nullptr);
   int cx, cy; celBox(s_celX, s_celY, cx, cy);
   s_cel   = draw::obj(s_root, cx, cy, CEL_W, CEL_H, celDraw);
   s_trees = draw::obj(s_root, 0, 0, SCR_W, SCR_H, treesDraw);
@@ -251,9 +274,35 @@ lv_obj_t* sceneRoot() { return s_root; }
 
 void repaint() { if (s_root) lv_obj_invalidate(s_root); }
 
+// Shrink a full-width layer to the rows it can draw in: LVGL runs an object's draw
+// callback for every invalidated area it overlaps, so a full-screen grass / tree layer
+// cost a callback per falling flake, bird and pet part (frame-time-regression).
+static void fitBand(lv_obj_t* o, int y0, int y1) {
+  if (y1 < y0) { y0 = 0; y1 = 0; }
+  if (lv_obj_get_y(o) != y0 || lv_obj_get_height(o) != y1 - y0 + 1) {
+    lv_obj_set_pos(o, 0, y0);
+    lv_obj_set_size(o, SCR_W, y1 - y0 + 1);
+  }
+}
+
 void onSpeciesChanged() {
   decor::setHorizon(horizonY());
   const Biome* bio = biome();
+  int gy0 = SCR_H, gy1 = -1, ty0 = SCR_H, ty1 = -1;
+  if (bio) {
+    for (int i = 0; i < bio->grassN; i++) {           // bladeBox's rows
+      const Blade& b = bio->grass[i];
+      if (b.y - b.h - 1 < gy0) gy0 = b.y - b.h - 1;
+      if (b.y > gy1) gy1 = b.y;
+    }
+    if (bio->treeDraw) for (int i = 0; i < bio->treeN; i++) {   // treesDraw's cull box
+      const TreePos& t = bio->trees[i];
+      if (t.baseY - 62 < ty0) ty0 = t.baseY - 62;
+      if (t.baseY - 1 > ty1) ty1 = t.baseY - 1;
+    }
+  }
+  fitBand(s_grass, gy0, gy1);
+  fitBand(s_trees, ty0, ty1);
   for (int i = 0; i < MAX_BLADES; i++) s_bladeDx[i] = (bio && i < bio->grassN) ? (int8_t)bladeDxLive(bio->grass[i]) : 0;
   for (int i = 0; i < MAX_FF; i++) draw::show(s_ff[i], false);   // previous biome's fireflies; re-lit next tick
   repaint();
@@ -266,6 +315,11 @@ static void moveTo(lv_obj_t* o, int x, int y) {
 }
 
 static bool s_sceneryOn = true;
+
+static void areaJoin(lv_area_t& r, const lv_area_t& a, const lv_area_t& b) {
+  r.x1 = a.x1 < b.x1 ? a.x1 : b.x1; r.y1 = a.y1 < b.y1 ? a.y1 : b.y1;
+  r.x2 = a.x2 > b.x2 ? a.x2 : b.x2; r.y2 = a.y2 > b.y2 ? a.y2 : b.y2;
+}
 
 // Game mode (play-and-games D5): the moving scenery (clouds, birds, critters, grass, trees) is hidden; the
 // sky / ground and the sun or moon stay as the backdrop. Off = skipped in animateScenery().
@@ -291,14 +345,31 @@ void animateScenery() {
     return;
   }
 
-  // Grass: invalidate only the blades whose tip moved (absolute coords; the grass
-  // layer covers the screen at 0,0).
-  if (bio) for (int i = 0; i < bio->grassN && i < MAX_BLADES; i++) {
-    const int dx = bladeDxLive(bio->grass[i]);
-    if (dx == s_bladeDx[i]) continue;
-    s_bladeDx[i] = (int8_t)dx;
-    lv_area_t a; bladeBox(bio->grass[i], a);
-    lv_obj_invalidate_area(s_grass, &a);
+  // Grass: invalidate only the blades whose tip moved (absolute coords), merged into a
+  // few clusters. Every invalidated area costs a whole scene pass, and LVGL only joins
+  // areas that touch, so 16 swaying blades meant up to 16 passes a frame and (with the
+  // seasonal particles) overflowed LVGL's 32-area buffer into full-screen redraws.
+  // A blade joins a cluster when that adds fewer pixels than a pass costs.
+  if (bio) {
+    constexpr int MAX_CL = 4, MERGE_PX = 1200;
+    lv_area_t cl[MAX_CL];
+    int ncl = 0;
+    for (int i = 0; i < bio->grassN && i < MAX_BLADES; i++) {
+      const int dx = bladeDxLive(bio->grass[i]);
+      if (dx == s_bladeDx[i]) continue;
+      s_bladeDx[i] = (int8_t)dx;
+      lv_area_t a; bladeBox(bio->grass[i], a);
+      int best = -1, bestCost = 0;
+      for (int k = 0; k < ncl; k++) {
+        lv_area_t u;
+        areaJoin(u, cl[k], a);
+        const int cost = (int)lv_area_get_size(&u) - (int)lv_area_get_size(&cl[k]) - (int)lv_area_get_size(&a);
+        if (best < 0 || cost < bestCost) { best = k; bestCost = cost; }
+      }
+      if (best >= 0 && (bestCost < MERGE_PX || ncl == MAX_CL)) { const lv_area_t c = cl[best]; areaJoin(cl[best], c, a); }
+      else cl[ncl++] = a;
+    }
+    for (int k = 0; k < ncl; k++) lv_obj_invalidate_area(s_grass, &cl[k]);
   }
 
   // Clouds drift slowly; birds fly and flap.
