@@ -58,6 +58,8 @@ void swapRoundTrip();
 // Candy chrome (candy-redesign groups 3-6): the real top bar and effects.
 void setNeeds(int hunger, int thirst, int fun, int hygiene);     // hearts + the low hop (< 30)
 void setHudText(const char* name, const char* age, const char* badge);   // null = leave as is
+void showBath(int pct, int sx, int sy, uint32_t now_ms);   // the sponge bath: a bar at pct, the sponge at (sx, sy) (play-and-games 3)
+void fxBurstAt(int kind, int n, int x, int y);   // a few particles at the finger (the cuddle heart)
 void fxBurst(int kind, int n);              // 0 hearts, 1 stars, 2 sparkles at the middle of the scene
 // Seasons / special days / birthday (candy-redesign group 7): the date the firmware
 // would read from the clock. setBirthday before setDate; month 0 = no birthday.

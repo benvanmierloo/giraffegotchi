@@ -47,6 +47,10 @@ void mouthCue(Mouth m);
 // Every frame, before lv_timer_handler(): breathing, blink, gaze (rig only).
 void tick(uint32_t now, bool touchDown, int tx, int ty);
 
+// A small hop (play-and-games 2.3, a tap on the pet): the feet lift ~14 px and land over
+// ~380 ms. Moves the rig's feet placement only; no pose write. No-op while hidden.
+void hop(uint32_t now);
+
 bool onRig();   // is a part set attached? (always, for a shipped species)
 
 // The life-stage proportions (hatch-and-grow D8, life::stageProfile): body / head /

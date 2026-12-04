@@ -18,6 +18,7 @@
 #include "core/life.h"
 #include "ui/egg.h"
 #include "ui/gift.h"
+#include "ui/bath.h"
 #include "species/egg_looks.h"
 // CMakeLists.txt defines SIM_HAVE_<SPECIES> for every src/art/<species>_parts.c
 // it found, so a species shows up here as soon as it has been cut.
@@ -183,6 +184,7 @@ bool begin(bool parts_in_ram) {
   hud::setName(s_sp->name);
   hud::setNeeds(s_needs, 30);
   actionbar::build(scr, SIM_ACTIONS, sizeof(SIM_ACTIONS) / sizeof(SIM_ACTIONS[0]), onAction);
+  bath::build(scr);                        // sponge + bar + bubbles (hidden), under the egg screen
   egg::build(scr);                         // the egg screen overlay (hidden)
   fx::buildBanner(scr);                    // after the action bar: draws over the buttons
   printf("[sim] %s: %u B of parts, RAM tier %u B, %u B copied into the %u B arena\n",
@@ -262,6 +264,11 @@ void fxBurst(int kind, int n) {
   static const fx::Particle K[] = {fx::Particle::Heart, fx::Particle::Star, fx::Particle::Spark};
   fx::burst(K[((kind % 3) + 3) % 3], 160, 120, (uint8_t)n);
 }
+void fxBurstAt(int kind, int n, int x, int y) {
+  static const fx::Particle K[] = {fx::Particle::Heart, fx::Particle::Star, fx::Particle::Spark};
+  fx::burst(K[((kind % 3) + 3) % 3], x, y, (uint8_t)n, 8);
+}
+void showBath(int pct, int sx, int sy, uint32_t now_ms) { bath::debugShow(pct, sx, sy, now_ms); }
 void setDate(int month, int day) { decor::setDate(month, day); }
 void setBirthday(int month, int day, const char* name) { decor::setBirthday(month, day, name); }
 void setLanguageEn(bool en) { setLanguage(en ? Lang::EN : Lang::NL); }

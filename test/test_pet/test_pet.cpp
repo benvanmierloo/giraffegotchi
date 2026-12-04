@@ -91,6 +91,17 @@ void test_clean_restores_hygiene(void) {
   TEST_ASSERT_EQUAL_UINT8(80, p.hygiene());  // 40 + CLEAN_AMOUNT
 }
 
+// A cuddle (play-and-games D8b): clamped +Fun, no weight burn, not a care action.
+void test_add_fun_clamps_and_is_not_a_play(void) {
+  Pet p(100, 100, 50, 100);
+  const uint8_t w = p.weight();
+  p.addFun(3);
+  TEST_ASSERT_EQUAL_UINT8(53, p.fun());
+  TEST_ASSERT_EQUAL_UINT8(w, p.weight());
+  p.addFun(200);
+  TEST_ASSERT_EQUAL_UINT8(100, p.fun());
+}
+
 // ---- meal / snack / weight ----
 
 void test_snack_and_play_weight(void) {
@@ -439,6 +450,7 @@ void test_state_round_trip_and_clamp(void) {
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_decay_tick);
+  RUN_TEST(test_add_fun_clamps_and_is_not_a_play);
   RUN_TEST(test_meal);
   RUN_TEST(test_meal_clamp);
   RUN_TEST(test_meal_partial_clamp);

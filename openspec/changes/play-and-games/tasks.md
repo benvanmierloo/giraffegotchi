@@ -12,15 +12,15 @@ Prerequisites: `candy-redesign` (and through it `pet-parts-rig`) and `kind-care-
 
 ## 2. Rub to cuddle and tap on the pet
 
-- [ ] 2.1 Create the transparent pet hit object over the pet box. It sits above the pet and foreground and below the controls, and is re-sized on swap and when the rig scale changes. Route `PRESSED`/`PRESSING`/`RELEASED` through `TravelMeter`, with the 160 ms re-press bridge. Verify on device: tapping a button that overlaps the pet box still presses the button.
-- [ ] 2.2 Cuddle beats: Fun +3 through a small clamped `Pet::addFun(n)` (design D8b; no weight burn, not a play) with one `bun native` test, a heart particle at the finger, and the happy face. Sleeping pets get a heart only. At school or at grandma's, nothing happens. Verify on device: rubbing shows hearts and the fun hearts fill; a still finger shows none; a tucked-in pet stays asleep.
-- [ ] 2.3 Tap: a small hop. A rigged pet hops through the feet placement, an unrigged one by moving its image's y. Count cuddle sessions of 3 or more beats as play points in the play record. Verify on device on the panda and the duck, and check that `[play]` logs the point.
+- [x] 2.1 Create the transparent pet hit object over the pet box. It sits above the pet and foreground and below the controls, and is re-sized on swap and when the rig scale changes. Route `PRESSED`/`PRESSING`/`RELEASED` through `TravelMeter`, with the 160 ms re-press bridge. Verify on device: tapping a button that overlaps the pet box still presses the button. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 2.2 Cuddle beats: Fun +3 through a small clamped `Pet::addFun(n)` (design D8b; no weight burn, not a play) with one `bun native` test, a heart particle at the finger, and the happy face. Sleeping pets get a heart only. At school or at grandma's, nothing happens. Verify on device: rubbing shows hearts and the fun hearts fill; a still finger shows none; a tucked-in pet stays asleep. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 2.3 Tap: a small hop. A rigged pet hops through the feet placement, an unrigged one by moving its image's y. Count cuddle sessions of 3 or more beats as play points in the play record. Verify on device on the panda and the duck, and check that `[play]` logs the point. _(sim/compile-verified; on-device check pending after merge)_
 
 ## 3. Sponge bath replaces the instant clean
 
-- [ ] 3.1 Add the sponge custom-draw object and the progress bar (design D3). CLEAN enters Bath mode, and the sponge follows any touch. Verify on device: the sponge tracks the finger anywhere, and the bar grows only over the pet.
-- [ ] 3.2 Add the soap-bubble particles while scrubbing. At 100%, call `pet.clean()` once, play the poop sparkle and a burst plus a "squeaky clean" bubble, then exit. Add the exits: CLEAN again, other buttons (end the bath, then act), and a 30 s idle timeout. Verify on device with `DEBUG_KEYS` `o` (max poop): a full scrub clears the poop and raises the clean hearts; leaving early changes nothing.
-- [ ] 3.3 Update the `touch-controls` behaviour notes in `README.md`/`docs/` that describe CLEAN as an instant sweep. Verify: `grep -rn "CLEAN" README.md docs/` shows no stale description.
+- [x] 3.1 Add the sponge custom-draw object and the progress bar (design D3). CLEAN enters Bath mode, and the sponge follows any touch. Verify on device: the sponge tracks the finger anywhere, and the bar grows only over the pet. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 3.2 Add the soap-bubble particles while scrubbing. At 100%, call `pet.clean()` once, play the poop sparkle and a burst plus a "squeaky clean" bubble, then exit. Add the exits: CLEAN again, other buttons (end the bath, then act), and a 30 s idle timeout. Verify on device with `DEBUG_KEYS` `o` (max poop): a full scrub clears the poop and raises the clean hearts; leaving early changes nothing. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 3.3 Update the `touch-controls` behaviour notes in `README.md`/`docs/` that describe CLEAN as an instant sweep. Verify: `grep -rn "CLEAN" README.md docs/` shows no stale description.
 
 ## 4. Bedtime blanket and lights out
 

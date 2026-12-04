@@ -98,6 +98,7 @@ public:
   void drink();
   void play();
   void clean();   // removes all poop + restores Hygiene
+  void addFun(uint8_t n);   // a cuddle (play-and-games D8b): clamped +Fun; not a care action, no weight, not a play
   void medicine();   // cures a sick pet; no-op otherwise
   void read();       // Reading window (outranks the rest while active)
   void callHome();   // grandma's -> home at half needs (nothing lost); school -> home early
