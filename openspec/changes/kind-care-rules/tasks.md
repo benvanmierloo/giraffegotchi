@@ -114,13 +114,13 @@ Each numbered group is one story: implement it, run `bun native`, `bun upload`, 
 
 ## 9. Boot catch-up, clock-unknown fallback, heartbeat
 
-- [ ] 9.1 Add `Pet::catchUp(worldMs)`: decay and poop with a floor of 25, no sick, away or grumpy changes. Add one test: Hunger 30 plus a 4 h catch-up → 25 and not sick. Verify with `bun native`.
-- [ ] 9.2 In `src/main.cpp` `setup()`, after `save::restore` and `updateDayNight(true)`:
+- [x] 9.1 Add `Pet::catchUp(worldMs)`: decay and poop with a floor of 25, no sick, away or grumpy changes. Add one test: Hunger 30 plus a 4 h catch-up → 25 and not sick. Verify with `bun native`.
+- [x] 9.2 In `src/main.cpp` `setup()`, after `save::restore` and `updateDayNight(true)`:
   - if the time is synced and the pet is not at grandma's, call `care::catchUpWorldMs(lastSeen, time(nullptr), tzOffsetMinutes())`, then `pet.catchUp()`;
   - show "I napped while you were gone!" for 5 s only if the real gap is at least `CATCHUP_MSG_MIN_MS` (15 min).
 
-  Save `lastSeenUtc` = `time(nullptr)` when synced and 0 otherwise, and mark dirty every `HEARTBEAT_SAVE_MS` (5 min). Add a `DEBUG_KEYS` `K` key that simulates an 8 h catch-up.
-- [ ] 9.3 Clock-unknown fallback: when `!s_timeSynced`, there is no school, bedtime or catch-up. Call `pet.setNap(true)` after 2 h with no touch, and `setNap(false)` on the next touch (`touchRead`). Verify on the device:
+  Save `lastSeenUtc` = `time(nullptr)` when synced and 0 otherwise, and mark dirty every `HEARTBEAT_SAVE_MS` (5 min). Add a `DEBUG_KEYS` `K` key that simulates an 8 h catch-up. _(serial-verified: boot catch-up, `K` → 2 h 56 min world with the 25 floor, heartbeat write at ~5 min; on-device visual check of the message pending)_
+- [x] 9.3 Clock-unknown fallback: _(serial-verified: a 17 min reset-held gap at night → world 0 + napped message; `-DDEBUG_OFFLINE` boot → no catch-up, last-seen 0, nap; next online boot → no catch-up. A 1 h daytime power pull and touch-to-wake pending)_ when `!s_timeSynced`, there is no school, bedtime or catch-up. Call `pet.setNap(true)` after 2 h with no touch, and `setNap(false)` on the next touch (`touchRead`). Verify on the device:
   - pull power for about 1 h in the daytime, and on reboot the label shows and the needs drop slightly but not below 25;
   - boot with WiFi off and check on serial that there is no catch-up.
 

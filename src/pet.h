@@ -68,6 +68,7 @@ public:
   static constexpr uint16_t SICK_MIN_MAX       = 1440;  // saved time-sick cap (24 h)
   static constexpr uint32_t TUCK_GRACE_MS      = 3600000; // not tucked in this long after bedtime (real time) => grumpy morning
   static constexpr uint32_t GRUMPY_MS          = 1800000; // grumpy for this much awake time after wake (real time)
+  static constexpr uint8_t  CATCHUP_FLOOR      = 25;    // boot catch-up never takes a need below one heart
   static constexpr uint32_t SCHOOL_SLOWDOWN    = care::SCHOOL_SLOWDOWN;  // at school the world clock runs at 1/4 speed
 
   Pet() = default;
@@ -113,6 +114,17 @@ public:
   // Advance decay, poop spawning, and the sick/idle timers.
   void update(uint32_t elapsedMs);
 
+  // Boot catch-up (D5): decay + poop for worldMs (already night/school-weighted
+  // by care::catchUpWorldMs), never taking a need below CATCHUP_FLOOR (a need
+  // already below it is left alone). No sick, away or grumpy changes.
+  void catchUp(uint32_t worldMs);
+
+  // Clock-unknown fallback (D7): main naps the pet after 2 h untouched and wakes
+  // it on the next touch. The nap pauses the world like night, with no bedtime
+  // bookkeeping.
+  void setNap(bool nap) { napMode_ = nap; }
+  bool napping() const { return napMode_; }
+
   // Driven by main from the configured bedtime..wake window (care::inNight).
   // While night-asleep, decay/poop/sickness pause. The first call after boot only
   // sets the level; later changes are edges (bedtime resets tonight's tuck-in,
@@ -146,6 +158,7 @@ private:
   uint32_t sinceFeed_ = EXCITED_MS; // ms since last care action (drives Excited + Sleepy)
   uint32_t sinceRead_ = READING_MS; // ms since last read
   bool     nightMode_ = false;      // set by main; true during the night window
+  bool     napMode_      = false;   // offline nap (clock unknown); not saved
   bool     nightKnown_   = false;   // a first setNight() has set the level (later calls are edges)
   uint32_t nightElapsed_ = 0;       // real ms since bedtime without a tuck-in (not saved)
   uint32_t grumpyMs_     = 0;       // real awake ms of grumpy mood left (not saved)

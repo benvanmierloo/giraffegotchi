@@ -11,6 +11,10 @@ static constexpr uint32_t CATCHUP_CAP_MS       = 14400000;  // 4 h of world time
 static constexpr uint32_t CATCHUP_MAX_DAYS     = 14;        // stop walking a gap after this many days
 static constexpr int64_t  CATCHUP_MIN_VALID_UTC = 1735689600; // 2025-01-01: older last-seen = unknown
 static constexpr uint32_t SCHOOL_SLOWDOWN      = 4;         // school time counts 1/4
+static constexpr uint32_t CATCHUP_MSG_MIN_MS   = 900000;    // real gap >= 15 min => "I napped while you were gone!"
+static constexpr uint32_t CATCHUP_MSG_SHOW_MS  = 5000;      // how long that message shows
+static constexpr uint32_t HEARTBEAT_SAVE_MS    = 300000;    // keep last-seen <= 5 min stale while the clock is known
+static constexpr uint32_t NO_CLOCK_NAP_MS      = 7200000;   // clock unknown: nap after 2 h untouched
 
 struct Schedule {
   uint8_t  schoolDays;          // weekday bitmask, Sun = bit 0

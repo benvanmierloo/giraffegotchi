@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <Preferences.h>
 #include <string.h>
+#include <time.h>
 
 // Per-species care state (survives power loss). One block per animal + the active
 // id + last-seen, versioned by SAVE_MAGIC. Restore is as-is — catch-up for the
@@ -40,6 +41,7 @@ namespace {
 
   Preferences prefs;
   PetSaveV2 s_blob;
+  bool     s_clockKnown = false;           // NTP time set at boot (last-seen is meaningful)
   bool     s_dirty    = false;
   uint32_t s_lastSave = 0;
 
@@ -156,9 +158,14 @@ void save::restore(Pet& pet) {
 
 void save::writeNow(const Pet& pet) {
   captureActive(pet);
-  s_blob.activeIdx = activeSpeciesIndex();
+  s_blob.activeIdx   = activeSpeciesIndex();
+  s_blob.lastSeenUtc = s_clockKnown ? (uint32_t)time(nullptr) : 0;   // D7: unknown clock -> 0
   prefs.putBytes("pet", &s_blob, sizeof(s_blob));
+  Serial.printf("[save] write %s last-seen %lu\n", activeSpecies().name, (unsigned long)s_blob.lastSeenUtc);
 }
+
+void save::setClockKnown(bool known) { s_clockKnown = known; }
+uint32_t save::lastSeen() { return s_blob.lastSeenUtc; }
 
 void save::markDirty() { s_dirty = true; }
 

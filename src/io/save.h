@@ -17,4 +17,6 @@ namespace save {
   void writeNow(const Pet& pet);                      // capture active + persist immediately
   void markDirty();                                   // note state changed since last write
   void tick(uint32_t now, const Pet& pet);            // throttled write (<= once / 5 s, only when dirty)
+  void setClockKnown(bool known);                     // every write stamps last-seen = time(nullptr), or 0 if unknown
+  uint32_t lastSeen();                                // last-seen UTC as restored/last written (0 = unknown)
 }

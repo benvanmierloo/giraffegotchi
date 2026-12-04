@@ -222,6 +222,37 @@ static void logCare(const char* tag) {
                 PRESENCE_NAME[(int)pet.presence()], EMO_NAME[(int)pet.emotion()]);
 }
 
+// Boot catch-up (D8): the active pet lives through the time it was off, weighted
+// by night/school and capped (care::catchUpWorldMs), then floored (Pet::catchUp).
+// Persisted at once (fresh last-seen), so a quick reset can't re-apply the gap.
+static uint32_t s_nappedUntil = 0;   // millis() until which "I napped..." shows (0 = off)
+static void runCatchUp(int64_t lastSeenUtc, const char* tag) {
+  if (!s_timeSynced) {
+    Serial.printf("[care] catch-up %s: skipped (clock unknown)\n", tag);
+    if (save::lastSeen() != 0) save::writeNow(pet);   // forget a stale last-seen now (no double-count later)
+    return;
+  }
+  if (pet.presence() == Presence::Grandma) {
+    Serial.printf("[care] catch-up %s: skipped (at grandma's)\n", tag);
+    save::writeNow(pet);
+    return;
+  }
+  const int64_t nowUtc = (int64_t)time(nullptr);
+  const uint32_t worldMs = care::catchUpWorldMs(s_schedule, lastSeenUtc, nowUtc, tzOffsetMinutes());
+  const bool valid = lastSeenUtc >= care::CATCHUP_MIN_VALID_UTC && lastSeenUtc < nowUtc;
+  const int64_t gapS = valid ? nowUtc - lastSeenUtc : 0;
+  pet.catchUp(worldMs);
+  Serial.printf("[care] catch-up %s: last-seen %lld gap %llds -> world %lus\n", tag, (long long)lastSeenUtc,
+                (long long)gapS, (unsigned long)(worldMs / 1000));
+  if (gapS * 1000 >= (int64_t)care::CATCHUP_MSG_MIN_MS) {
+    s_nappedUntil = millis() + care::CATCHUP_MSG_SHOW_MS;
+    if (s_nappedUntil == 0) s_nappedUntil = 1;
+    Serial.println("[care] napped message");
+  }
+  logCare("caught up");
+  save::writeNow(pet);
+}
+
 static void startEat(uint32_t now, int kind) {
   eat.kind = kind;
   const Emotion e = pet.emotion();     // Excited after feed/drink
@@ -417,6 +448,13 @@ static void lightsOut() {
   s_lightsOutPending = false;
   Serial.println("[care] lights out");
 }
+
+// --- clock-unknown fallback (D7): nap after NAP_AFTER_MS untouched, wake on touch ---
+#ifdef DEBUG_OFFLINE
+static const uint32_t NAP_AFTER_MS = 20000;               // dev build: nap quickly to verify the fallback
+#else
+static const uint32_t NAP_AFTER_MS = care::NO_CLOCK_NAP_MS;
+#endif
 
 // --- runtime species swap (AD-13) ---
 static int s_pendingSwap = -1;   // latched swap request (registry index); applied atop loop()
@@ -649,8 +687,10 @@ static void applyContext() {
   }
   s_ctx = want;
   const Presence at = pet.presence();
+  if (s_nappedUntil && (int32_t)(millis() - s_nappedUntil) >= 0) s_nappedUntil = 0;
   const TextId status = at == Presence::Grandma ? TextId::MsgGrandma
                       : at == Presence::School  ? TextId::MsgSchool
+                      : s_nappedUntil           ? TextId::MsgNapped
                                                 : TextId::Count;
   if ((int)status != statusShown) { statusShown = (int)status; ui::setStatus(status); }
 }
@@ -684,6 +724,7 @@ static void touchRead(lv_indev_t*, lv_indev_data_t* d) {
       s_ty = constrain(map(p.y, TS_MINY, TS_MAXY, 0, SCR_H), 0, SCR_H - 1);
       s_touchDown = true;
       wakeScreen(millis());
+      if (pet.napping()) { pet.setNap(false); Serial.println("[care] nap over (touch)"); }
     }
   }
   if (!s_touchDown && s_lightsOutPending) lightsOut();   // BED tap released: lights out
@@ -721,7 +762,11 @@ void setup() {
   // WiFi + NTP BEFORE LVGL: the WiFi driver needs ~55 KB of heap while it's up,
   // and it's only used this once (then switched off). Built after LVGL's object
   // tree, the driver failed to init its rx buffers.
+#ifdef DEBUG_OFFLINE
+  Serial.println("[daynight] DEBUG_OFFLINE: WiFi/NTP skipped (clock unknown)");
+#else
   syncTime();             // one-shot NTP clock set (non-fatal)
+#endif
   logHeap("wifi off");
 
   tft.init();
@@ -737,7 +782,9 @@ void setup() {
   // Filesystem + persisted state: save::restore sets the ACTIVE species.
   if (!LittleFS.begin()) Serial.println("LittleFS mount failed — run 'bun uploadfs'");
   save::begin();
+  save::setClockKnown(s_timeSynced);   // every write stamps last-seen (0 while the clock is unknown)
   save::restore(pet);   // v2 (or a one-time v1 migration); a v1 dead=1 migrates to away
+  const uint32_t lastSeenAtBoot = save::lastSeen();
 
   // Object tree, back to front: scene, pet, foreground, controls; picker on top.
   lv_obj_t* scr = lv_screen_active();
@@ -776,6 +823,8 @@ void setup() {
   lv_timer_set_period(lv_indev_get_read_timer(indev), 10);   // ~100 Hz, like the old polling
 
   updateDayNight(true);   // starting phase (scene exists now) before the first paint
+  runCatchUp(lastSeenAtBoot, "boot");   // after restore + the first night/school flags (D8)
+  applyContext();
 
   engine.start(millis());
   engine.forcePose(pet.emotion(), s_pose);
@@ -836,6 +885,7 @@ void loop() {
       else if (c == 'x' && homeNow) { pet.snack(); startEat(now, (int)Consume::Apple); logCare("snack"); }
       else if (c == 'D') { s_dbgNight = 0; pet.setNight(false); logCare("forced day"); }
       else if (c == 'N') { s_dbgNight = 1; pet.setNight(true);  logCare("forced night"); }
+      else if (c == 'K') runCatchUp((int64_t)time(nullptr) - 8 * 3600, "K (8 h)");
       else if (c == 'b') { pet.tuckIn(); if (pet.tucked()) lightsOut(); logCare("tuck-in"); }
       else if (c == 'S') {                    // toggle forced school (weekday school time)
         s_dbgSchool = s_dbgSchool == 1 ? 0 : 1;
@@ -907,7 +957,7 @@ void loop() {
   ui::animateScenery();   // move movers / sway grass; LVGL redraws only what changed
 
   // Pet ownership: eat expiry, emotion changes, ambient animations. Exactly one
-  // pose writer per frame (dead > kick > tic > emotion).
+  // pose writer per frame (kick > tic > emotion).
   const bool home = pet.presence() == Presence::Home;
   if (home != s_wasHome) {              // left for / came back from grandma's
     s_wasHome = home;
@@ -999,6 +1049,16 @@ void loop() {
         cs.tucked != lastCare.tucked || cs.missedBedtime != lastCare.missedBedtime) logCare("change");
     lastCare = cs;
     save::markDirty();
+  }
+
+  // Heartbeat: keep the saved last-seen <= 5 min stale while the clock is known (D8).
+  static uint32_t nextHeartbeat = care::HEARTBEAT_SAVE_MS;
+  if (s_timeSynced && now >= nextHeartbeat) { nextHeartbeat = now + care::HEARTBEAT_SAVE_MS; save::markDirty(); }
+
+  // Clock unknown: no night window, so nap after NAP_AFTER_MS untouched (D7).
+  if (!s_timeSynced && !pet.napping() && now - s_lastInteract >= NAP_AFTER_MS) {
+    pet.setNap(true);
+    logCare("offline nap");
   }
 
   save::tick(now, pet);   // persist on change, throttled (≤ once / 5 s)

@@ -225,10 +225,33 @@ void Pet::update(uint32_t elapsedMs) {
   }
 }
 
-// Asleep for the night = it's the night window AND no care action recently
+// Lower v by d, but never below CATCHUP_FLOOR; a value already at/below it stays.
+static uint8_t floorSub(uint8_t v, uint32_t d) {
+  if (v <= Pet::CATCHUP_FLOOR) return v;
+  return (uint32_t)(v - Pet::CATCHUP_FLOOR) > d ? (uint8_t)(v - d) : Pet::CATCHUP_FLOOR;
+}
+
+void Pet::catchUp(uint32_t worldMs) {
+  if (away_ || worldMs == 0) return;      // at grandma's nothing is caught up
+  const uint64_t p = (uint64_t)poopAccum_ + worldMs;
+  const uint32_t ticks = (uint32_t)(p / POOP_INTERVAL_MS);
+  poopAccum_ = (uint32_t)(p % POOP_INTERVAL_MS);
+  uint8_t& hy = stats_[int(StatId::Hygiene)];
+  for (uint32_t i = 0; i < ticks; i++) {
+    if (poop_ < MAX_POOP) poop_++;
+    hy = floorSub(hy, POOP_SPAWN_PENALTY);
+  }
+  const uint64_t a = (uint64_t)accum_ + worldMs;
+  const uint32_t steps = (uint32_t)(a / DECAY_INTERVAL_MS);
+  accum_ = (uint32_t)(a % DECAY_INTERVAL_MS);
+  for (uint8_t i = 0; i < STAT_COUNT; i++)
+    if (i != int(StatId::Hygiene)) stats_[i] = floorSub(stats_[i], steps * DECAY_STEP);
+}
+
+// Asleep = the offline nap, or the night window with no care action recently
 // (a feed/drink/play/clean wakes it for NIGHT_WAKE_MS, then it sleeps again).
 bool Pet::nightSleeping() const {
-  return nightMode_ && sinceFeed_ >= NIGHT_WAKE_MS;
+  return napMode_ || (nightMode_ && sinceFeed_ >= NIGHT_WAKE_MS);
 }
 
 Emotion Pet::emotion() const {

@@ -383,6 +383,20 @@ void test_missed_bedtime_grumpy_morning(void) {
   ASSERT_EMOTION(Emotion::Happy, p);
 }
 
+// ---- boot catch-up ----
+
+void test_catch_up_floor_and_not_sick(void) {
+  Pet p(30, 10, 100, 100);
+  p.catchUp(4UL * 3600000);                     // 4 h of world time
+  TEST_ASSERT_EQUAL_UINT8(25, p.hunger());      // stops at one heart
+  TEST_ASSERT_EQUAL_UINT8(10, p.thirst());      // already below the floor: untouched
+  TEST_ASSERT_EQUAL_UINT8(50, p.fun());         // 100 - 50 steps
+  TEST_ASSERT_EQUAL_UINT8(3, p.poopCount());    // 3 poop ticks in 4 h
+  TEST_ASSERT_EQUAL_UINT8(55, p.hygiene());
+  TEST_ASSERT_FALSE(p.sick());
+  TEST_ASSERT_EQUAL_UINT16(0, p.state().zeroMin);
+}
+
 // ---- persistence ----
 
 void test_load_restores_state(void) {
@@ -468,6 +482,7 @@ int main(int, char**) {
   RUN_TEST(test_night_wake_on_action);
   RUN_TEST(test_night_off_is_normal);
   RUN_TEST(test_missed_bedtime_grumpy_morning);
+  RUN_TEST(test_catch_up_floor_and_not_sick);
   RUN_TEST(test_load_restores_state);
   RUN_TEST(test_load_clamps_corrupt);
   RUN_TEST(test_state_round_trip_and_clamp);
