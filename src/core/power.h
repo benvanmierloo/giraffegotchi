@@ -38,6 +38,11 @@ public:
   // as an edge: the reported stage becomes Awake too.
   void reset(uint32_t now);
 
+  // A boot that starts with the screen dark (the nightly time check, a reset at night;
+  // power-saving D8): Dark at once, reported as already Dark (no edge). Only activity() /
+  // litWake() leave it; a lit wake restarts the chain from then.
+  void startDark(uint32_t now);
+
   // A touch, care action or BOOT press. Returns to Awake from any stage, restarts the
   // chain from `now`, cancels lights-out. Call it before the press is handled.
   void activity(uint32_t now);

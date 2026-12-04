@@ -43,6 +43,9 @@
 #include <esp_random.h>
 #include <esp_sleep.h>     // light sleep (power-saving D5/D6)
 #include <driver/gpio.h>
+#include <esp_sntp.h>      // sntp_get_sync_status: a real NTP answer, not just a plausible kept clock
+#include <esp_timer.h>     // esp_timer_get_time: the drift measure's monotonic clock
+#include <sys/time.h>
 
 // Developer seed values, injected from .env by tools/load_env.py (SEED_*; none in env:gift)
 // and read only by devSeed() (first-time-setup D16). The running firmware reads settings::.
@@ -207,37 +210,117 @@ static SkyPhase s_dayPhase   = PHASE_DAY;
 // include/care_config.h; setup() replaces it with settings::schedule() at boot.
 static care::Schedule s_schedule = care::defaultSchedule();
 
+// --- the nightly time check's record and the dark boots (power-saving D8) ---
+// RTC_NOINIT: survives esp_restart() (SW_CPU_RESET) and a panic reset, together with time() (spike 1.3);
+// an EN reset or a power-up (POWERON) loses both, so the magic is only trusted after another reset.
+// Written fresh at every boot: reason cleared, the last sync / last check carried forward.
+struct PowerBootRec {
+  uint32_t magic;
+  uint32_t reason;         // POWER_REC_TIME_CHECK: the restart was the nightly time check
+  int64_t  utcBefore;      // time() just before that restart (a kept clock must not be older)
+  int64_t  lastSyncUtc;    // the last real NTP sync on this chip (0 = none): the drift's "over H h", and
+                           // the proof that a kept clock was once synced
+  int64_t  lastCheckUtc;   // the last nightly check (0 = none): the once-a-night latch (care::timeCheckUtc)
+};
+static const uint32_t POWER_REC_MAGIC      = 0x50574231;   // "PWB1"
+static const uint32_t POWER_REC_TIME_CHECK = 1;
+RTC_NOINIT_ATTR static PowerBootRec s_powerRec;
+enum class DarkBoot : uint8_t { None, TimeCheck, NightReset };
+static DarkBoot s_darkBoot    = DarkBoot::None;   // this boot starts with the screen dark
+static bool     s_recKept     = false;            // the record survived the reset (a software / panic reset)
+static int64_t  s_utcBefore   = 0;
+static int64_t  s_lastSyncUtc = 0;
+static int64_t  s_lastCheckUtc = 0;
+
+// First thing in setup(): read and re-arm the record.
+static void takePowerRec() {
+  const esp_reset_reason_t rr = esp_reset_reason();
+  s_recKept = s_powerRec.magic == POWER_REC_MAGIC && rr != ESP_RST_POWERON;
+  if (s_recKept) {
+    s_lastSyncUtc  = s_powerRec.lastSyncUtc;
+    s_lastCheckUtc = s_powerRec.lastCheckUtc;
+    if (rr == ESP_RST_SW && s_powerRec.reason == POWER_REC_TIME_CHECK) {
+      s_darkBoot  = DarkBoot::TimeCheck;
+      s_utcBefore = s_powerRec.utcBefore;
+    }
+  }
+  s_powerRec = {POWER_REC_MAGIC, 0, 0, s_lastSyncUtc, s_lastCheckUtc};
+  Serial.printf("[power] boot: reset reason %d, record %s%s\n", (int)rr, s_recKept ? "kept" : "new",
+                s_darkBoot == DarkBoot::TimeCheck ? ", nightly time check" : "");
+}
+
 // One-shot clock set from the stored settings (first-time-setup 4.3): join the
 // stored network (~10s cap), NTP-sync with the stored POSIX TZ, then drop WiFi —
 // the ESP32 RTC keeps time after. Non-fatal; no network or a failure -> the
 // clock-unknown rules, never setup mode or an error screen.
+// After a software / panic reset the clock kept running (power-saving D8). It is waited out with a real
+// NTP answer (sntp sync status: getLocalTime() alone would return at once on the kept clock, before NTP
+// replies), the drift against it is logged, and when the sync fails a kept clock that this chip once
+// synced (record) and that is not older than the restart counts as known: the nightly check without
+// network keeps school and night.
 static void syncTime() {
   const setup_rules::SetupValues& v = settings::values();
-  if (!v.ssid[0]) { Serial.println("[daynight] no network stored: clock unknown"); return; }
   const char* tz = settings::posixTz()[0] ? settings::posixTz() : setup_rules::BRUSSELS_TZ;
-  Serial.printf("[daynight] connecting to WiFi '%s' (tz %s) ...\n", v.ssid, tz);
-  WiFi.persistent(false);        // the driver keeps no copy of the credentials (D15)
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(v.ssid, v.pass);
-  uint32_t t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 10000) delay(200);
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("[daynight] WiFi connected (%s), syncing NTP ...\n",
-                  WiFi.localIP().toString().c_str());
-    logHeap("wifi connected");
-    configTzTime(tz, "pool.ntp.org", "time.nist.gov");
-    struct tm ti;
-    s_timeSynced = getLocalTime(&ti, 8000);
-    if (s_timeSynced)
-      Serial.printf("[daynight] time = %04d-%02d-%02d %02d:%02d:%02d local\n",
-                    ti.tm_year + 1900, ti.tm_mon + 1, ti.tm_mday,
-                    ti.tm_hour, ti.tm_min, ti.tm_sec);
-  } else {
-    Serial.println("[daynight] WiFi connect FAILED");
+  setenv("TZ", tz, 1);           // also for a kept clock without a join: local time in the stored zone
+  tzset();
+  struct timeval kept0;
+  gettimeofday(&kept0, nullptr);
+  const int64_t mono0 = esp_timer_get_time();
+  const bool keptOk = s_recKept && s_lastSyncUtc && kept0.tv_sec >= care::CATCHUP_MIN_VALID_UTC &&
+                      kept0.tv_sec >= s_lastSyncUtc && kept0.tv_sec >= s_utcBefore;
+  bool synced = false;
+  bool join = v.ssid[0] != 0;
+  if (!join) Serial.println("[daynight] no network stored: clock unknown");
+#ifdef POWER_TEST_NTP_FAIL
+  if (join && s_darkBoot == DarkBoot::TimeCheck) {   // developer only: the router-off stand-in
+    Serial.println("[daynight] POWER_TEST_NTP_FAIL: join skipped (router-off stand-in)");
+    join = false;
   }
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_OFF);
-  if (!s_timeSynced) Serial.println("[daynight] time sync failed — staying in daytime");
+#endif
+  if (join) {
+    Serial.printf("[daynight] connecting to WiFi '%s' (tz %s) ...\n", v.ssid, tz);
+    WiFi.persistent(false);        // the driver keeps no copy of the credentials (D15)
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(v.ssid, v.pass);
+    uint32_t t0 = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 10000) delay(200);
+    if (WiFi.status() == WL_CONNECTED) {
+      Serial.printf("[daynight] WiFi connected (%s), syncing NTP ...\n",
+                    WiFi.localIP().toString().c_str());
+      logHeap("wifi connected");
+      configTzTime(tz, "pool.ntp.org", "time.nist.gov");
+      const uint32_t t1 = millis();
+      while (!(synced = sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) && millis() - t1 < 8000) delay(20);
+    } else {
+      Serial.println("[daynight] WiFi connect FAILED");
+    }
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+  }
+  struct timeval now;
+  gettimeofday(&now, nullptr);
+  struct tm ti;
+  localtime_r(&now.tv_sec, &ti);
+  if (synced) {
+    s_timeSynced = true;
+    Serial.printf("[daynight] time = %04d-%02d-%02d %02d:%02d:%02d local\n",
+                  ti.tm_year + 1900, ti.tm_mon + 1, ti.tm_mday,
+                  ti.tm_hour, ti.tm_min, ti.tm_sec);
+    if (keptOk) {   // the kept clock vs NTP: (kept0 + elapsed) - now; + = the kept clock ran fast
+      const int64_t keptUs = (int64_t)kept0.tv_sec * 1000000LL + kept0.tv_usec + (esp_timer_get_time() - mono0);
+      const int64_t nowUs  = (int64_t)now.tv_sec * 1000000LL + now.tv_usec;
+      Serial.printf("[power] clock drift %+.1f s over %.1f h\n", (double)(keptUs - nowUs) / 1e6,
+                    (double)(now.tv_sec - s_lastSyncUtc) / 3600.0);
+    }
+    s_lastSyncUtc = now.tv_sec;
+    s_powerRec.lastSyncUtc = s_lastSyncUtc;
+  } else if (keptOk) {
+    s_timeSynced = true;
+    Serial.printf("[daynight] time sync failed: keeping the clock (%02d:%02d:%02d local, last sync %.1f h ago)\n",
+                  ti.tm_hour, ti.tm_min, ti.tm_sec, (double)(now.tv_sec - s_lastSyncUtc) / 3600.0);
+  } else {
+    Serial.println("[daynight] time sync failed — staying in daytime");
+  }
 }
 
 // UTC offset in minutes (DST included), derived by diffing local vs GMT for
@@ -1460,12 +1543,55 @@ static void lightForEdge(uint32_t now) {
   powerStep();
 }
 
+// --- the nightly time check (power-saving D8) ---
+// Once a night, at TIME_CHECK_MIN, while dark with a known clock: save, write the record, esp_restart();
+// the quiet boot re-syncs the clock over Wi-Fi with the screen dark (Wi-Fi only works before LVGL). Lit
+// at that moment: postponed to the next dark moment before the wake time, else skipped that night.
+// ONE function decides (care::timeCheckUtc, with the RTC latch s_lastCheckUtc): the dark point consumes
+// a due check, the dark timer only arms a future one.
+static int64_t timeCheckAt(int64_t nowUtc) {   // 0 = none (clock unknown, no network to ask, no night)
+  if (!s_timeSynced || !settings::values().ssid[0]) return 0;
+  return care::timeCheckUtc(s_schedule, TIME_CHECK_MIN, nowUtc, tzOffsetMinutes(), s_lastCheckUtc);
+}
+static bool timeCheckDue() {
+  const int64_t now = (int64_t)time(nullptr);
+  const int64_t t = timeCheckAt(now);
+  return t && t <= now;
+}
+[[noreturn]] static void timeCheckRestart() {
+  const int64_t now = (int64_t)time(nullptr);
+  logCare("time check");                          // compare with the quiet boot's: no need may change
+  save::markDirty();                              // a fresh last-seen: the boot catch-up sees seconds
+  save::flushIfDirty(millis(), pet);
+  play_save::flushIfDirty();
+  s_powerRec = {POWER_REC_MAGIC, POWER_REC_TIME_CHECK, now, s_lastSyncUtc, now};
+  Serial.printf("[power] time check: restart (last sync %.1f h ago)\n",
+                s_lastSyncUtc ? (double)(now - s_lastSyncUtc) / 3600.0 : -1.0);
+  Serial.flush();
+  esp_restart();
+}
+// Once a minute (and on wake passes): log a check that waits for a lit screen, and one skipped at the wake time.
+static void timeCheckPoll() {
+  static int64_t s_postponed = 0;
+  const int64_t now = (int64_t)time(nullptr);
+  const int64_t t = timeCheckAt(now);
+  if (t && t <= now) {
+    if (s_postponed != t && s_idle.stage() != power::Stage::Dark) {
+      s_postponed = t;
+      Serial.println("[power] time check: postponed (screen lit)");
+    }
+  } else if (s_postponed) {
+    s_postponed = 0;
+    Serial.println("[power] time check: skipped tonight (lit until the wake time)");
+  }
+}
+
 // The timer wake for the next dark sleep: the earliest moment that changes the world clock, + 1 s.
 // Each candidate is guarded like the code that consumes it (chargeCare / refreshCareFlags), so an
 // overdue one is applied on the next pass instead of re-arming. Recomputed from time() and the current
-// UTC offset before every sleep. Group 6 adds the nightly time check (TIME_CHECK_MIN) as one more.
-enum class DarkTimer : uint8_t { None, Edge, OfflineNap, NapStart, NapEnd, Test };
-static const char* const DARK_TIMER_NAME[] = {"none", "edge", "offline nap", "nap start", "nap end", "test"};
+// UTC offset before every sleep. The nightly time check (TIME_CHECK_MIN) is one more.
+enum class DarkTimer : uint8_t { None, Edge, OfflineNap, NapStart, NapEnd, TimeCheck, Test };
+static const char* const DARK_TIMER_NAME[] = {"none", "edge", "offline nap", "nap start", "nap end", "time check", "test"};
 static const uint64_t DARK_TIMER_MARGIN_US = 1000000ULL;   // 1 s past the moment: never wake just before it
 static uint64_t darkTimerUs(DarkTimer& why) {
   uint64_t best = 0;
@@ -1481,6 +1607,9 @@ static uint64_t darkTimerUs(DarkTimer& why) {
     gettimeofday(&tv, nullptr);
     const int64_t edge = care::nextEdgeUtc(s_schedule, (int64_t)tv.tv_sec, tzOffsetMinutes());
     if (edge) offer((edge - (int64_t)tv.tv_sec) * 1000000LL - (int64_t)tv.tv_usec, DarkTimer::Edge);
+    // A due check never gets here (powerDarkPoint restarts instead of sleeping): only a future one.
+    const int64_t check = timeCheckAt((int64_t)tv.tv_sec);
+    if (check > (int64_t)tv.tv_sec) offer((check - (int64_t)tv.tv_sec) * 1000000LL - (int64_t)tv.tv_usec, DarkTimer::TimeCheck);
   } else if (!pet.napping() && !s_eggOn) {
     offer((int64_t)(int32_t)(s_lastInteract + NAP_AFTER_MS - now) * 1000LL, DarkTimer::OfflineNap);
   }
@@ -1586,6 +1715,7 @@ static void powerDarkPoint() {
       save::flushIfDirty(millis(), pet);            // D7 "save, then sleep" on every silent re-entry, when dirty
       play_save::flushIfDirty();
     }
+    if (timeCheckDue()) timeCheckRestart();         // D8: dark, clock known, due tonight: the quiet restart
     const DarkWake w = darkSleep();
     s_wakePass = true;                              // the pass below charges the gap, then refreshes flags + life
     const uint32_t now = millis();
@@ -2003,6 +2133,28 @@ static void devSeed() {
 #endif
 }
 
+// Which boots start with the screen dark (power-saving D8, "The screen never lights by itself at night"):
+// the nightly time check (record), and an unexpected reset (panic, watchdog, brownout) inside the night
+// window by the clock (synced, or kept: syncTime ran first). Power-on and settings restarts light.
+static void decideDarkBoot() {
+  const esp_reset_reason_t rr = esp_reset_reason();
+  if (s_darkBoot == DarkBoot::None && s_timeSynced &&
+      (rr == ESP_RST_PANIC || rr == ESP_RST_INT_WDT || rr == ESP_RST_TASK_WDT || rr == ESP_RST_WDT ||
+       rr == ESP_RST_BROWNOUT)) {
+    const time_t t = time(nullptr);
+    struct tm lt;
+    localtime_r(&t, &lt);
+    if (care::inNight(s_schedule, lt.tm_hour * 60 + lt.tm_min)) s_darkBoot = DarkBoot::NightReset;
+  }
+  if (s_darkBoot != DarkBoot::None && kNoSleep) {   // a POWER_NO_SLEEP build cannot stay dark: boot lit
+    Serial.println("[power] dark boot skipped (POWER_NO_SLEEP)");
+    s_darkBoot = DarkBoot::None;
+  }
+  if (s_darkBoot != DarkBoot::None)
+    Serial.printf("[power] dark boot (%s, reset reason %d): the backlight stays 0\n",
+                  s_darkBoot == DarkBoot::TimeCheck ? "time check" : "reset at night", (int)rr);
+}
+
 void setup() {
   // Backlight off FIRST (power-saving D8): nothing lights the panel before a frame is drawn. The
   // bootloader's ~0.3 s before this is out of firmware reach (GPIO21 floats there).
@@ -2012,6 +2164,7 @@ void setup() {
   for (uint8_t p : RGB_LED) { pinMode(p, OUTPUT); digitalWrite(p, HIGH); }
   Serial.begin(115200);
   logHeap("boot");
+  takePowerRec();                      // the nightly time check's record (before anything restarts again)
 
   // Boot gate (first-time-setup D2), before anything heavy: no completed settings
   // or a request to open settings -> setup mode, which never builds the pet and
@@ -2055,6 +2208,7 @@ void setup() {
   syncTime();             // one-shot NTP clock set (non-fatal)
 #endif
   logHeap("wifi off");
+  decideDarkBoot();       // after syncTime: the night is read from the (synced or kept) clock
 
   displayBegin();
   logHeap("lvgl display");
@@ -2136,6 +2290,9 @@ void setup() {
   grownups::begin({openSettingsFromPet, settings::factoryReset});   // BOOT button; 3 s erase hold = factory reset (D15)
 
   updateDayNight(true);   // starting phase (scene exists now) before the first paint
+  // A boot inside the night is not a bedtime and not a care action: the pet is asleep at once (no
+  // fresh wake window that would decay a need or show it awake; the quiet restart changes no need).
+  if (pet.night()) { pet.sleepNow(); Serial.println("[care] boot at night: asleep at once"); }
   if (save::lifeRec(activeSpeciesIndex()).kind == (uint8_t)life::Kind::Hatched)
     runCatchUp(lastSeenAtBoot, "boot"); // after restore + the first night/school flags (D8)
   else
@@ -2168,9 +2325,14 @@ void setup() {
     Serial.printf("[setup] child name '%s', birthday %s %u/%u, language %s\n", settings::childName(),
                   bday ? "set" : "none", (unsigned)bd, (unsigned)bm, settings::language() == UI_LANG_EN ? "EN" : "NL");
   }
-  // The first frame, then the backlight: the one place a boot lights the screen (D8).
-  // TODO(power-saving 6.2/6.3): a quiet / night boot skips this and starts in Dark.
   logHeap("setup done");               // before the first frame: comparable with the earlier runs
+  if (s_darkBoot != DarkBoot::None) {  // D8: no frame, no backlight; the panel sleeps, the loop starts Dark
+    s_idle.startDark(lastTick);
+    enterDark();                       // save, backlight 0, panel asleep: exactly the state after a normal enterDark
+    logCare("dark boot");
+    return;
+  }
+  // The first frame, then the backlight: the one place a boot lights the screen (D8).
   lv_refr_now(nullptr);
   backlight(BL_FULL);
   logHeap("first frame");
@@ -2241,6 +2403,7 @@ void loop() {
     else if (c == 'h') logHeap("probe");
     else if (c == 'G') { save::writeNow(pet); setupmode::restartInto(setupmode::Intent::Settings); }
     else if (c == 'U') { save::writeNow(pet); setupmode::restartInto(setupmode::Intent::FirstTime); }
+    else if (c == '!') { Serial.println("[power] DEBUG: abort (a crash at night must boot dark)"); Serial.flush(); abort(); }
     else if (c == 'X') { save::writeNow(pet); settings::forget(); Serial.flush(); esp_restart(); }   // dev: drop the settings (re-seed)
     else if (c == 'L' && !s_pickerOpen) {   // toggle NL/EN and relabel (picker re-reads tr() on open)
       setLanguage(language() == Lang::NL ? Lang::EN : Lang::NL);
@@ -2251,7 +2414,15 @@ void loop() {
     }
     else if (!s_pickerOpen) {
       if      (c == 'F') { pet.update(3600000); logCare("+1h"); }
-      else if (c == 'i') logCare("state");
+      else if (c == 'i') {
+        logCare("state");
+        const time_t t = time(nullptr);
+        struct tm lt;
+        localtime_r(&t, &lt);
+        Serial.printf("[daynight] clock %s, %02d:%02d:%02d local, last sync %lld, last check %lld\n",
+                      s_timeSynced ? "known" : "unknown", lt.tm_hour, lt.tm_min, lt.tm_sec,
+                      (long long)s_lastSyncUtc, (long long)s_lastCheckUtc);
+      }
       else if (c == 'H') { pet.callHome(); logCare("home"); }
       else if (c == 'm') { pet.medicine(); logCare("medicine"); }
       else if (c == 'x' && homeNow) { pet.snack(); startEat(now, (int)Consume::Snack); logCare("snack"); }
@@ -2368,6 +2539,7 @@ void loop() {
   if (s_wakePass || now >= nextDayNight) {
     nextDayNight = now + 60000;
     if (refreshCareFlags()) lightForEdge(now);
+    timeCheckPoll();
   }
 #endif
   // Life minutes: every whole minute elapsed (a dark gap too), and a stage/age refresh on each dark wake pass.

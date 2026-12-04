@@ -55,4 +55,13 @@ uint32_t catchUpWorldMs(const Schedule& s, int64_t lastSeenUtc, int64_t nowUtc, 
 // returns 0 when there is no edge (bedtime == wake and no school day in range).
 int64_t nextEdgeUtc(const Schedule& s, int64_t nowUtc, int tzOffsetMin);
 
+// The nightly time check (power-saving D8): the UTC of the next check moment that is not yet
+// done. The check is at local minute checkMin of each night (bedtime..wake); a night counts as
+// done when lastCheckUtc (the last check's UTC, 0 = never) lies at or after that night's
+// bedtime, so a clock that NTP stepped back a little never repeats it. Due now when the result
+// is <= nowUtc (still due until the wake time: a postponed check runs at the next chance that
+// night, else is skipped). 0 = never: no night, or checkMin outside the night window. ONE
+// fixed tzOffsetMin, like nextEdgeUtc.
+int64_t timeCheckUtc(const Schedule& s, int checkMin, int64_t nowUtc, int tzOffsetMin, int64_t lastCheckUtc);
+
 }  // namespace care

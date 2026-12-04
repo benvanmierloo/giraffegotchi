@@ -95,6 +95,38 @@ void test_next_edge_night_wraps_midnight(void) {
   TEST_ASSERT_EQUAL_INT64(0, care::nextEdgeUtc(none, utcOf(2026, 12, 4, 12, 0, 0), 0));
 }
 
+// ---- timeCheckUtc (power-saving D8) ----
+
+void test_time_check_due_once_a_night(void) {
+  const care::Schedule s = care::defaultSchedule();      // night 20:00-07:00
+  const int C = 180;                                      // 03:00
+  const int64_t at0300 = utcOf(2026, 12, 5, 3, 0, 60);
+  // evening (night, before the check) and daytime: the coming 03:00
+  TEST_ASSERT_EQUAL_INT64(at0300, care::timeCheckUtc(s, C, utcOf(2026, 12, 4, 21, 0, 60), 60, 0));
+  TEST_ASSERT_EQUAL_INT64(at0300, care::timeCheckUtc(s, C, utcOf(2026, 12, 4, 12, 0, 60), 60, 0));
+  // 03:00:30 and 06:59: due (postponed while lit, still due until the wake time)
+  TEST_ASSERT_EQUAL_INT64(at0300, care::timeCheckUtc(s, C, at0300 + 30, 60, 0));
+  TEST_ASSERT_EQUAL_INT64(at0300, care::timeCheckUtc(s, C, utcOf(2026, 12, 5, 6, 59, 60), 60, 0));
+  // 07:00: the wake time skips it to the next night
+  TEST_ASSERT_EQUAL_INT64(at0300 + 86400, care::timeCheckUtc(s, C, utcOf(2026, 12, 5, 7, 0, 60), 60, 0));
+  // done tonight (at 03:00:05): the next night, also when NTP stepped the clock back to 02:58
+  TEST_ASSERT_EQUAL_INT64(at0300 + 86400, care::timeCheckUtc(s, C, at0300 + 20, 60, at0300 + 5));
+  TEST_ASSERT_EQUAL_INT64(at0300 + 86400, care::timeCheckUtc(s, C, at0300 - 120, 60, at0300 + 5));
+  // a check last night does not block tonight's
+  TEST_ASSERT_EQUAL_INT64(at0300, care::timeCheckUtc(s, C, at0300 + 30, 60, at0300 - 86400 + 5));
+}
+
+void test_time_check_outside_night_or_no_night(void) {
+  care::Schedule s = care::defaultSchedule();
+  TEST_ASSERT_EQUAL_INT64(0, care::timeCheckUtc(s, 12 * 60, utcOf(2026, 12, 4, 21, 0, 0), 0, 0));   // noon: not in the night
+  // a night that does not wrap (01:00-05:00), check at the bedtime minute itself
+  s.bedtimeMin = 60; s.wakeMin = 300;
+  TEST_ASSERT_EQUAL_INT64(utcOf(2026, 12, 5, 1, 0, 0), care::timeCheckUtc(s, 60, utcOf(2026, 12, 4, 23, 0, 0), 0, 0));
+  TEST_ASSERT_EQUAL_INT64(utcOf(2026, 12, 5, 1, 0, 0), care::timeCheckUtc(s, 60, utcOf(2026, 12, 5, 4, 0, 0), 0, 0));
+  s.wakeMin = s.bedtimeMin;                               // no night configured
+  TEST_ASSERT_EQUAL_INT64(0, care::timeCheckUtc(s, 60, utcOf(2026, 12, 5, 1, 30, 0), 0, 0));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_school_window_edges);
@@ -104,5 +136,7 @@ int main(int, char**) {
   RUN_TEST(test_next_edge_friday_evening_to_monday);
   RUN_TEST(test_next_edge_skips_holiday_range);
   RUN_TEST(test_next_edge_night_wraps_midnight);
+  RUN_TEST(test_time_check_due_once_a_night);
+  RUN_TEST(test_time_check_outside_night_or_no_night);
   return UNITY_END();
 }

@@ -127,6 +127,18 @@ void test_skip_steps_through_stages(void) {
   TEST_ASSERT_EQUAL(Stage::Dimmed, k.skip(12).stage);
 }
 
+void test_start_dark_stays_dark_until_a_lit_wake(void) {
+  power::Idle i(0);
+  i.startDark(1000);
+  power::Result r = step(i, 1001);
+  TEST_ASSERT_EQUAL(Stage::Dark, r.stage);
+  TEST_ASSERT_FALSE(r.changed);                                   // no edge: it booted dark
+  TEST_ASSERT_EQUAL(Stage::Dark, step(i, 1000 + 10 * T_DARK).stage);
+  i.litWake(5000);
+  TEST_ASSERT_EQUAL(Stage::Awake, step(i, 5001).stage);           // lit: the chain starts over
+  TEST_ASSERT_EQUAL(Stage::Dozing, step(i, 5000 + T_DOZE).stage);
+}
+
 void test_millis_wrap(void) {
   const uint32_t start = 0xFFFFFFFFu - 1000;
   power::Idle i(start);
@@ -144,6 +156,7 @@ int main(int, char**) {
   RUN_TEST(test_lit_wake_from_dark_restarts_chain);
   RUN_TEST(test_touch_from_every_stage_returns_to_awake);
   RUN_TEST(test_skip_steps_through_stages);
+  RUN_TEST(test_start_dark_stays_dark_until_a_lit_wake);
   RUN_TEST(test_millis_wrap);
   return UNITY_END();
 }

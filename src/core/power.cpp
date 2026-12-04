@@ -12,6 +12,11 @@ void Idle::reset(uint32_t now) {
   stage_ = reported_ = Stage::Awake;
 }
 
+void Idle::startDark(uint32_t now) {
+  reset(now);
+  stage_ = reported_ = Stage::Dark;
+}
+
 void Idle::activity(uint32_t now) {
   ref_ = now; lo_ = false;
   stage_ = Stage::Awake;

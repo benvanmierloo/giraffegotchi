@@ -113,6 +113,10 @@ void Pet::tuckIn() {
   sinceFeed_ = NIGHT_WAKE_MS;   // ...but sleeps at once instead of the Excited window
 }
 
+void Pet::sleepNow() {
+  if (sinceFeed_ < NIGHT_WAKE_MS) sinceFeed_ = NIGHT_WAKE_MS;   // (only the wake window: nothing else changes)
+}
+
 void Pet::setNight(bool night) {
   if (!nightKnown_) {           // first input after boot: the level only, not an edge
     nightKnown_ = true;

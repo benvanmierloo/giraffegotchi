@@ -437,6 +437,18 @@ void test_night_wake_on_action(void) {
   TEST_ASSERT_TRUE(p.nightSleeping());
 }
 
+void test_boot_at_night_sleeps_at_once(void) {
+  Pet p(50, 50, 50, 50);
+  p.setNight(true);                             // a boot inside the night (first input: the level)
+  TEST_ASSERT_FALSE(p.nightSleeping());         // the fresh wake window...
+  p.sleepNow();                                 // ...is skipped by the boot (power-saving 6.2)
+  TEST_ASSERT_TRUE(p.nightSleeping());
+  p.update(Pet::DECAY_INTERVAL_MS * 3);         // no need changes while it sleeps
+  TEST_ASSERT_EQUAL_UINT8(50, p.hunger());
+  TEST_ASSERT_EQUAL_UINT8(50, p.fun());
+  TEST_ASSERT_FALSE(p.tucked());                // not a tuck-in, not care
+}
+
 void test_night_off_is_normal(void) {
   Pet p(50, 50, 50, 50);                        // nightMode defaults false
   p.update(Pet::DECAY_INTERVAL_MS);
@@ -565,6 +577,7 @@ int main(int, char**) {
   RUN_TEST(test_school_quarter_speed_and_home_early);
   RUN_TEST(test_night_sleep_pauses_world);
   RUN_TEST(test_night_wake_on_action);
+  RUN_TEST(test_boot_at_night_sleeps_at_once);
   RUN_TEST(test_night_off_is_normal);
   RUN_TEST(test_missed_bedtime_grumpy_morning);
   RUN_TEST(test_catch_up_floor_and_not_sick);
