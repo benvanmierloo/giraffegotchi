@@ -58,6 +58,10 @@ void play_save::writeNow() {
   s_last  = millis();
 }
 
+void play_save::flushIfDirty() {
+  if (s_dirty) writeNow();
+}
+
 void play_save::tick(uint32_t now) {
   if (s_dirty && now - s_last >= 5000) writeNow();
 }

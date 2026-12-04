@@ -9,7 +9,7 @@ namespace setupmode {
 // Hardware bring-up owned by main (pins, calibration), lent to setup mode so the
 // TFT/touch setup lives in one place.
 struct Hooks {
-  void (*displayBegin)();               // tft init + rotation + backlight + display::begin
+  void (*displayBegin)();               // tft init + rotation + backlight PWM at 0 + display::begin (setup mode lights after its first frame)
   void (*touchBegin)();                 // touch SPI + controller
   bool (*touchPoint)(int& x, int& y);   // pressed? + point in screen pixels
   void (*backlight)(uint8_t level);     // 0..255 (dims after 2 min idle)

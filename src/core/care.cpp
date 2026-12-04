@@ -75,4 +75,45 @@ uint32_t catchUpWorldMs(const Schedule& s, int64_t lastSeenUtc, int64_t nowUtc, 
   return (uint32_t)worldMs;
 }
 
+int64_t nextEdgeUtc(const Schedule& s, int64_t nowUtc, int tzOffsetMin) {
+  const int64_t tzS   = (int64_t)tzOffsetMin * 60;
+  const int64_t local = nowUtc + tzS;
+  int64_t day0 = local / 86400;
+  if (local % 86400 < 0) day0 -= 1;                          // floor for pre-1970 / negative local
+  const bool hasNight  = s.bedtimeMin != s.wakeMin;
+  const bool hasSchool = s.schoolEndMin > s.schoolStartMin;  // an empty window has no edges
+  for (int64_t d = day0; d <= day0 + 15; d++) {
+    int cand[4], n = 0;
+    if (hasNight) { cand[n++] = s.bedtimeMin; cand[n++] = s.wakeMin; }
+    const int wday = (int)(((d + 4) % 7 + 7) % 7);
+    if (hasSchool && (s.schoolDays & (1u << wday)) && !inBreak(s, ymdFromDays(d))) {
+      cand[n++] = s.schoolStartMin; cand[n++] = s.schoolEndMin;
+    }
+    int64_t best = 0;
+    for (int i = 0; i < n; i++) {
+      const int64_t t = d * 86400 + (int64_t)cand[i] * 60 - tzS;
+      if (t > nowUtc && (best == 0 || t < best)) best = t;
+    }
+    if (best) return best;
+  }
+  return 0;
+}
+
+int64_t timeCheckUtc(const Schedule& s, int checkMin, int64_t nowUtc, int tzOffsetMin, int64_t lastCheckUtc) {
+  const int len = ((int)s.wakeMin - (int)s.bedtimeMin + 1440) % 1440;   // night length in minutes (0 = none)
+  const int relC = ((checkMin - (int)s.bedtimeMin) % 1440 + 1440) % 1440;
+  if (len == 0 || relC >= len) return 0;
+  const int64_t tzS   = (int64_t)tzOffsetMin * 60;
+  const int64_t local = nowUtc + tzS;
+  int64_t sod = local % 86400;
+  if (sod < 0) sod += 86400;
+  const int64_t minuteStartUtc = nowUtc - sod % 60;
+  const int relNow = (int)(((sod / 60 - s.bedtimeMin) % 1440 + 1440) % 1440);
+  // The bedtime instant of the current night if it is night, else of the coming one.
+  int64_t night = relNow < len ? minuteStartUtc - (int64_t)relNow * 60
+                               : minuteStartUtc + (int64_t)(1440 - relNow) * 60;
+  if (lastCheckUtc >= night) night += 86400;   // done tonight: the next night's
+  return night + (int64_t)relC * 60;
+}
+
 }  // namespace care

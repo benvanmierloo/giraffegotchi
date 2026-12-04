@@ -251,3 +251,15 @@ void save::tick(uint32_t now, const Pet& pet) {
   }
   if (s_lifeDirty && now - s_lifeLast >= 5000) writeLife();   // the life key has its own dirty flag
 }
+
+// Before a dark sleep (power-saving D5/D7): write what changed now, unthrottled, and clear the
+// flags, so the next silent re-entry writes only if that wake pass changed something again.
+void save::flushIfDirty(uint32_t now, const Pet& pet) {
+  if (s_dirty) {
+    writeNow(pet);                              // (also the life blob when dirty)
+    s_lastSave = now;
+    s_dirty    = false;
+  } else if (s_lifeDirty) {
+    writeLife();
+  }
+}

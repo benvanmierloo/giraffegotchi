@@ -131,6 +131,12 @@ The order is:
 - The pet hit object, buttons and BOOK never see the waking tap (specs: power-saving "A tap wakes a dark screen", touch-controls "Screen wake").
 - Only a wake from `Dark` swallows. `Dimmed` and `Dozing` taps act.
 
+**Spike findings (2026-12-04)** (`measurements.md` sections 2 and 5; group 4 implements these, not the bare arming above):
+- A bare `gpio_wakeup_enable(36, LOW_LEVEL)` rewrites GPIO36's interrupt type from the touch library's falling edge to low level, with its ISR still enabled: a finger down at the wake storms it (20 001 ISR calls measured on the GPIO0 stand-in), and `gpio_wakeup_disable` does not restore the type. So: `gpio_intr_disable(36)` (and GPIO0) **before** arming; after the wake `gpio_wakeup_disable` on both, GPIO0 back to `GPIO_INTR_DISABLE`, GPIO36 back to `GPIO_INTR_NEGEDGE` + `gpio_intr_enable`.
+- The edge that woke the chip is lost (the ISR was off), so the library's `isrWake` stays false and `ts.touched()` would not even read the chip. The confirm is `ts.isrWake = true; ts.touched()` (one pressure read; the library clears the flag itself when nobody touches), done **before** the 120 ms panel wake. BOOT is confirmed by `digitalRead(0) == LOW`.
+- A wake pin already low at entry makes `esp_light_sleep_start()` return `ESP_ERR_SLEEP_REJECT` (259) with cause `UNDEFINED`. That is handled exactly like a GPIO wake (the confirm runs), or a resting finger would spin enter → reject → enter.
+- The implementation (`main.cpp` `powerDarkPoint` / `darkSleep`) does the dark work at ONE point, the top of `loop()`: the stage machine only latches Dark (it also runs from `touchRead` inside `lv_timer_handler`). A wake falls through into a normal loop pass with the panel still asleep and nothing rendered, so the care tick charges the gap first; a lit wake relights on the next loop top (`lv_refr_now`, DISPON, then the backlight).
+
 ### D7. Care across dark: wake at every edge, replay the gap in steps
 A dark gap is applied by the normal care path. The flags must not change inside a gap, so the device never sleeps across an edge: the timer wake is the earliest of these, plus 1 s.
 - The schedule edges: bedtime, wake time, school start and school end on a school day. These are new in core as `care::nextEdgeUtc(schedule, nowUtc, tzMin)`, which skips holidays and breaks with the same `inSchool` / `inBreak` rules and is native-tested.
@@ -188,6 +194,8 @@ The loop starts in `Dark`, with the timer armed for the next edge.
 - ESP-IDF keeps the system time across a software reset: the RTC counter and its boot-time offset live in RTC registers.
 - If `time(nullptr)` is still plausible (> `CATCHUP_MIN_VALID_UTC` and ≥ `utcBefore`), the boot treats the clock as known (`s_timeSynced = true`) instead of the clock-unknown rules (spec: device-setup "nightly check without network").
 - Task 6 verifies on the board that time survives `esp_restart()`. If it doesn't, restore it from `utcBefore` plus the time the restart took.
+- As built (user decision, 2026-12-04): this applies after ANY software or panic restart, not only the nightly check, as long as this chip synced that clock before (the RTC record's `lastSyncUtc`) and the clock is not older than that sync or the restart. A power-up has no kept clock.
+- Any boot inside the night window calls `Pet::sleepNow()`: the pet is asleep at once, with no fresh 5-minute wake window, so a quiet or dark boot changes no need, and a power-on at night shows the sleeping pet (user decision, 2026-12-04).
 
 **Drift is logged** on every nightly sync as `[power] clock drift ±N s over H h`, so we learn whether once a night is even needed.
 
@@ -205,8 +213,8 @@ The loop starts in `Dark`, with the timer armed for the next edge.
 For the modals, the idle machine now runs **before** the modal early return. When it would enter `Dozing` while the picker or naming keypad is open, main cancels the modal (the same as Back) and the chain continues next pass. The naming keypad cancel must leave naming pending, as the life-stages rules already require for an interrupted keypad.
 
 ### D10. Developer aids
-- `-DNO_SLEEP` sets the machine's `noSleep` input: doze and dim still happen, `Dark` never does.
-- `DEBUG_KEYS` builds still sleep, because serial input can't wake light sleep. CLAUDE.md will say "use `NO_SLEEP` with `DEBUG_KEYS` for long sessions".
+- `-DPOWER_NO_SLEEP` sets the machine's `noSleep` input: doze and dim still happen, `Dark` never does. (Renamed from `NO_SLEEP`, which collides with an ESP-IDF `rtc.h` enum.)
+- `DEBUG_KEYS` builds still sleep, because serial input can't wake light sleep. CLAUDE.md will say "use `POWER_NO_SLEEP` with `DEBUG_KEYS` for long sessions".
 - Debug key `Z` (unused today) advances to the next stage at once.
 - Each stage edge, wake cause, silent edge and time check logs a `[power]` line. Each wake logs the gap and the free heap.
 
@@ -228,7 +236,7 @@ For the modals, the idle machine now runs **before** the modal early return. Whe
 ## Migration Plan
 
 - No save format change: care, life and play blobs are untouched.
-- Ship behind the normal build. `-DNO_SLEEP` is the instant rollback on a dev board.
+- Ship behind the normal build. `-DPOWER_NO_SLEEP` is the instant rollback on a dev board.
 - Measure before and after with a USB power meter (task 1 and the final task), on USB and on the PKCELL setup.
 
 ## Open Questions

@@ -17,6 +17,7 @@
 #include "ui/namepad.h"
 #include "rig/face_icon.h"   // picker tiles: each species' face from its parts
 #include "core/care.h"
+#include "core/power.h"
 #include "core/setup_rules.h"
 #include "care_config.h"
 #include "io/settings.h"
@@ -40,6 +41,11 @@
 #include "core/play.h"
 #include "play/tuning.h"
 #include <esp_random.h>
+#include <esp_sleep.h>     // light sleep (power-saving D5/D6)
+#include <driver/gpio.h>
+#include <esp_sntp.h>      // sntp_get_sync_status: a real NTP answer, not just a plausible kept clock
+#include <esp_timer.h>     // esp_timer_get_time: the drift measure's monotonic clock
+#include <sys/time.h>
 
 // Developer seed values, injected from .env by tools/load_env.py (SEED_*; none in env:gift)
 // and read only by devSeed() (first-time-setup D16). The running firmware reads settings::.
@@ -110,8 +116,11 @@ uint8_t  lastStats[4] = {255, 255, 255, 255};  // force first meter update
 uint8_t  lastPoop = 255;                        // force first poop update
 
 // LVGL assert (e.g. a draw-time malloc failure): log the heap, then reboot —
-// a restart (state is saved every few seconds) beats a frozen screen.
+// a restart (state is saved every few seconds) beats a frozen screen. Marked as a crash in the power
+// record, so inside the night it boots dark like a panic (power-saving D8).
+static void powerRecMarkCrash();
 extern "C" void lvAssertHook(void) {
+  powerRecMarkCrash();
   Serial.printf("[lv-assert] free=%u largest8bit=%u minfree=%u — restarting\n", (unsigned)ESP.getFreeHeap(),
                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT), (unsigned)ESP.getMinFreeHeap());
   Serial.flush();
@@ -204,37 +213,121 @@ static SkyPhase s_dayPhase   = PHASE_DAY;
 // include/care_config.h; setup() replaces it with settings::schedule() at boot.
 static care::Schedule s_schedule = care::defaultSchedule();
 
+// --- the nightly time check's record and the dark boots (power-saving D8) ---
+// RTC_NOINIT: survives esp_restart() (SW_CPU_RESET) and a panic reset, together with time() (spike 1.3);
+// an EN reset or a power-up (POWERON) loses both, so the magic is only trusted after another reset.
+// Written fresh at every boot: reason cleared, the last sync / last check carried forward.
+struct PowerBootRec {
+  uint32_t magic;
+  uint32_t reason;         // POWER_REC_TIME_CHECK: the restart was the nightly time check
+  int64_t  utcBefore;      // time() just before that restart (a kept clock must not be older)
+  int64_t  lastSyncUtc;    // the last real NTP sync on this chip (0 = none): the drift's "over H h", and
+                           // the proof that a kept clock was once synced
+  int64_t  lastCheckUtc;   // the last nightly check (0 = none): the once-a-night latch (care::timeCheckUtc)
+};
+static const uint32_t POWER_REC_MAGIC      = 0x50574231;   // "PWB1"
+static const uint32_t POWER_REC_TIME_CHECK = 1;
+static const uint32_t POWER_REC_CRASH      = 2;            // a software restart after an LVGL assert
+RTC_NOINIT_ATTR static PowerBootRec s_powerRec;
+static void powerRecMarkCrash() { s_powerRec.reason = POWER_REC_CRASH; }   // (the magic is set at every boot)
+enum class DarkBoot : uint8_t { None, TimeCheck, NightReset };
+static bool     s_swCrash     = false;            // this boot follows an LVGL-assert restart (ESP_RST_SW)
+static DarkBoot s_darkBoot    = DarkBoot::None;   // this boot starts with the screen dark
+static bool     s_recKept     = false;            // the record survived the reset (a software / panic reset)
+static int64_t  s_utcBefore   = 0;
+static int64_t  s_lastSyncUtc = 0;
+static int64_t  s_lastCheckUtc = 0;
+
+// First thing in setup(): read and re-arm the record.
+static void takePowerRec() {
+  const esp_reset_reason_t rr = esp_reset_reason();
+  s_recKept = s_powerRec.magic == POWER_REC_MAGIC && rr != ESP_RST_POWERON;
+  if (s_recKept) {
+    s_lastSyncUtc  = s_powerRec.lastSyncUtc;
+    s_lastCheckUtc = s_powerRec.lastCheckUtc;
+    if (rr == ESP_RST_SW && s_powerRec.reason == POWER_REC_TIME_CHECK) {
+      s_darkBoot  = DarkBoot::TimeCheck;
+      s_utcBefore = s_powerRec.utcBefore;
+    }
+    s_swCrash = rr == ESP_RST_SW && s_powerRec.reason == POWER_REC_CRASH;
+  }
+  s_powerRec = {POWER_REC_MAGIC, 0, 0, s_lastSyncUtc, s_lastCheckUtc};
+  Serial.printf("[power] boot: reset reason %d, record %s%s\n", (int)rr, s_recKept ? "kept" : "new",
+                s_darkBoot == DarkBoot::TimeCheck ? ", nightly time check" : "");
+}
+
 // One-shot clock set from the stored settings (first-time-setup 4.3): join the
 // stored network (~10s cap), NTP-sync with the stored POSIX TZ, then drop WiFi —
 // the ESP32 RTC keeps time after. Non-fatal; no network or a failure -> the
 // clock-unknown rules, never setup mode or an error screen.
+// After a software / panic reset the clock kept running (power-saving D8). It is waited out with a real
+// NTP answer (sntp sync status: getLocalTime() alone would return at once on the kept clock, before NTP
+// replies), the drift against it is logged, and when the sync fails a kept clock that this chip once
+// synced (record) and that is not older than the restart counts as known: the nightly check without
+// network keeps school and night.
 static void syncTime() {
   const setup_rules::SetupValues& v = settings::values();
-  if (!v.ssid[0]) { Serial.println("[daynight] no network stored: clock unknown"); return; }
   const char* tz = settings::posixTz()[0] ? settings::posixTz() : setup_rules::BRUSSELS_TZ;
-  Serial.printf("[daynight] connecting to WiFi '%s' (tz %s) ...\n", v.ssid, tz);
-  WiFi.persistent(false);        // the driver keeps no copy of the credentials (D15)
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(v.ssid, v.pass);
-  uint32_t t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 10000) delay(200);
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("[daynight] WiFi connected (%s), syncing NTP ...\n",
-                  WiFi.localIP().toString().c_str());
-    logHeap("wifi connected");
-    configTzTime(tz, "pool.ntp.org", "time.nist.gov");
-    struct tm ti;
-    s_timeSynced = getLocalTime(&ti, 8000);
-    if (s_timeSynced)
-      Serial.printf("[daynight] time = %04d-%02d-%02d %02d:%02d:%02d local\n",
-                    ti.tm_year + 1900, ti.tm_mon + 1, ti.tm_mday,
-                    ti.tm_hour, ti.tm_min, ti.tm_sec);
-  } else {
-    Serial.println("[daynight] WiFi connect FAILED");
+  setenv("TZ", tz, 1);           // also for a kept clock without a join: local time in the stored zone
+  tzset();
+  struct timeval kept0;
+  gettimeofday(&kept0, nullptr);
+  const int64_t mono0 = esp_timer_get_time();
+  const bool keptOk = s_recKept && s_lastSyncUtc && kept0.tv_sec >= care::CATCHUP_MIN_VALID_UTC &&
+                      kept0.tv_sec >= s_lastSyncUtc && kept0.tv_sec >= s_utcBefore;
+  bool synced = false;
+  bool join = v.ssid[0] != 0;
+  if (!join) Serial.println("[daynight] no network stored: clock unknown");
+#ifdef POWER_TEST_NTP_FAIL
+  if (join && s_darkBoot == DarkBoot::TimeCheck) {   // developer only: the router-off stand-in
+    Serial.println("[daynight] POWER_TEST_NTP_FAIL: join skipped (router-off stand-in)");
+    join = false;
   }
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_OFF);
-  if (!s_timeSynced) Serial.println("[daynight] time sync failed — staying in daytime");
+#endif
+  if (join) {
+    Serial.printf("[daynight] connecting to WiFi '%s' (tz %s) ...\n", v.ssid, tz);
+    WiFi.persistent(false);        // the driver keeps no copy of the credentials (D15)
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(v.ssid, v.pass);
+    uint32_t t0 = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 10000) delay(200);
+    if (WiFi.status() == WL_CONNECTED) {
+      Serial.printf("[daynight] WiFi connected (%s), syncing NTP ...\n",
+                    WiFi.localIP().toString().c_str());
+      logHeap("wifi connected");
+      configTzTime(tz, "pool.ntp.org", "time.nist.gov");
+      const uint32_t t1 = millis();
+      while (!(synced = sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) && millis() - t1 < 8000) delay(20);
+    } else {
+      Serial.println("[daynight] WiFi connect FAILED");
+    }
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+  }
+  struct timeval now;
+  gettimeofday(&now, nullptr);
+  struct tm ti;
+  localtime_r(&now.tv_sec, &ti);
+  if (synced) {
+    s_timeSynced = true;
+    Serial.printf("[daynight] time = %04d-%02d-%02d %02d:%02d:%02d local\n",
+                  ti.tm_year + 1900, ti.tm_mon + 1, ti.tm_mday,
+                  ti.tm_hour, ti.tm_min, ti.tm_sec);
+    if (keptOk) {   // the kept clock vs NTP: (kept0 + elapsed) - now; + = the kept clock ran fast
+      const int64_t keptUs = (int64_t)kept0.tv_sec * 1000000LL + kept0.tv_usec + (esp_timer_get_time() - mono0);
+      const int64_t nowUs  = (int64_t)now.tv_sec * 1000000LL + now.tv_usec;
+      Serial.printf("[power] clock drift %+.1f s over %.1f h\n", (double)(keptUs - nowUs) / 1e6,
+                    (double)(now.tv_sec - s_lastSyncUtc) / 3600.0);
+    }
+    s_lastSyncUtc = now.tv_sec;
+    s_powerRec.lastSyncUtc = s_lastSyncUtc;
+  } else if (keptOk) {
+    s_timeSynced = true;
+    Serial.printf("[daynight] time sync failed: keeping the clock (%02d:%02d:%02d local, last sync %.1f h ago)\n",
+                  ti.tm_hour, ti.tm_min, ti.tm_sec, (double)(now.tv_sec - s_lastSyncUtc) / 3600.0);
+  } else {
+    Serial.println("[daynight] time sync failed — staying in daytime");
+  }
 }
 
 // UTC offset in minutes (DST included), derived by diffing local vs GMT for
@@ -365,10 +458,13 @@ static uint32_t s_cdRelMs = 0;
 static int      s_cdRelX = 0, s_cdRelY = 0;
 
 static uint32_t s_happyUntil = 0;       // a cuddle lifts the mood to Happy until then (millis; 0 = off)
+static bool s_dozing = false;   // power-saving D3: Dozing/Dimmed stage on a shown pet: a look only; Pet is never told
 static Emotion shownEmotion() {
 #ifdef DEBUG_KEYS
   if (s_dbgEmotion >= 0) return (Emotion)s_dbgEmotion;
 #endif
+  // The doze (power-saving D3): the sleeping look over any mood but Sick. A look only; Pet is not told.
+  if (s_dozing && pet.emotion() != Emotion::Sick) return Emotion::Sleepy;
   // A cuddle lifts the mood to Happy for a moment (play-and-games 2.2), unless something bigger shows.
   if (s_happyUntil) {
     const Emotion e = pet.emotion();
@@ -450,15 +546,17 @@ static void lifeRefreshAll(const char* tag) {
 }
 
 // Once a minute: every hatched animal's powered-on minutes (the no-clock fallback), then the stage.
-static void lifeMinuteTick() {
-  for (int i = 0; i < speciesCount(); i++) {
+// `minutes` = whole minutes since the last count: 1 on a lit screen, the whole gap after a dark sleep
+// (power-saving D7: the device is powered on while dark, so dark minutes count), 0 = only refresh
+// the stage and the age (every dark wake pass, so a relit screen shows them current).
+static void lifeMinuteTick(uint32_t minutes) {
+#ifdef LIFE_DEMO
+  minutes *= LIFE_DEMO_MIN_PER_MIN;
+#endif
+  for (int i = 0; minutes && i < speciesCount(); i++) {
     life::LifeRec& r = save::lifeRec(i);
     if (r.kind == (uint8_t)life::Kind::Hatched) {
-#ifdef LIFE_DEMO
-      for (int k = 0; k < LIFE_DEMO_MIN_PER_MIN; k++) life::tickAwake(r);
-#else
-      life::tickAwake(r);
-#endif
+      for (uint32_t k = 0; k < minutes && r.awakeMin < 0xFFFF; k++) life::tickAwake(r);   // saturating
       save::markLifeDirty();
     }
   }
@@ -658,25 +756,43 @@ static void rewardFor(Reward r, uint8_t poops = 0) {
   }
 }
 
-// --- backlight dimming ---
+// --- backlight + idle chain (power-saving D2-D4, D9) ---
+// power::Idle (core) decides the stage; main applies it: doze = a look (s_dozing), dim = backlight 28 +
+// LVGL refresh 200 ms + loop delay 20 ms. Every backlight write logs "[power] backlight N".
 static const uint8_t  BL_FULL      = 255;
 static const uint8_t  BL_DIM       = 28;       // ~11% — visibly dim, not off
-static const uint32_t DIM_AFTER_MS = 5 * 60 * 1000;
-static uint32_t s_lastInteract = 0;
-static bool     s_dimmed       = false;
+static const uint32_t REFR_FULL_MS = 33, REFR_DIM_MS = 200;
+static const uint32_t LOOP_FULL_MS = 5,  LOOP_DIM_MS = 20;
+// (the build flag is POWER_NO_SLEEP, not NO_SLEEP: ESP-IDF's rtc.h has an enum constant NO_SLEEP, so -DNO_SLEEP breaks the build)
+#ifdef POWER_NO_SLEEP
+static const bool kNoSleep = true;             // developer build: the chain stops at Dimmed
+#else
+static const bool kNoSleep = false;            // Dark = panel asleep + ESP32 light sleep (D5)
+#endif
+static uint32_t s_lastInteract = 0;           // the clock-unknown nap (NAP_AFTER_MS) counts from here
+static power::Idle s_idle;
+static bool     s_dimmed       = false;       // the dim stage is applied (backlight, refresh rate, loop delay)
+static uint32_t s_loopDelay    = LOOP_FULL_MS;
+static bool     s_nameHeld     = false;       // the naming keypad was closed by the idle chain: reopen on activity
 
 static bool     s_lightsOutPending = false;   // dim once the BED tap's finger lifts
+static bool     s_dark         = false;       // Dark is applied: panel asleep, backlight 0; loop() light-sleeps at its top
+static bool     s_swallowTouch = false;       // the tap that woke a dark screen: LVGL sees RELEASED until a raw release (D6)
 
-static void backlight(uint8_t level) { ledcWrite(TFT_BL, level); }   // core 3+: ledc is pin-addressed
-static void wakeScreen(uint32_t now) {
-  s_lastInteract = now;
-  if (s_dimmed) { backlight(BL_FULL); s_dimmed = false; }
+// The ONE backlight writer (D8): logs every write, so "no flash at boot" and "never lit at night"
+// are checkable on the serial log. Lit only after a fresh frame (setup() end, leaveDark()).
+static void backlight(uint8_t level) {
+  Serial.printf("[power] backlight %u\n", (unsigned)level);
+  ledcWrite(TFT_BL, level);                   // core 3+: ledc is pin-addressed
 }
-// Lights out at tuck-in (D6): dim once; the next tap re-brightens via wakeScreen().
+static void powerStep();                      // defined with the other power code, before touchRead
+static void powerApply(power::Result r);
+// Lights out at tuck-in (D6): the idle machine jumps to Dimmed (and goes dark after LIGHTS_OUT_DARK_MS in
+// group 4); the next touch re-brightens via powerActivity().
 static void lightsOut() {
-  backlight(BL_DIM);
-  s_dimmed = true;
   s_lightsOutPending = false;
+  s_idle.lightsOut(millis());
+  powerStep();
   Serial.println("[care] lights out");
 }
 
@@ -1247,11 +1363,73 @@ static void doContext(uint32_t now) {
   }
 }
 
+static bool s_touchDown = false;
+static int  s_tx = 0, s_ty = 0;
+
+// --- idle chain: inputs and effects (power-saving D2-D4, D9) ---
+// Activity = a touch (also on a dozing / dimmed screen: the touch still acts), a care action (those are
+// touches), a BOOT press. It is called BEFORE the touch is handled (touchRead runs ahead of the widget
+// events), so a FEED on a dozing pet feeds it. millis() is read fresh here: the machine's clock is
+// wrap-safe only forwards, and loop()'s `now` can be older than a touch inside lv_timer_handler.
+static bool petShownNow() { return pet.presence() == Presence::Home && !s_eggOn && pet_view::visible(); }
+
+// Something is going on (D9): the idle reference is held until it ends.
+static bool powerBusy() {
+  return s_mode != Mode::Normal || eat.active || s_party.active || s_touchDown || play_.active;
+  // (the egg's hatch sequence has no separate state: the egg screen is petShown=false and its taps are touches)
+}
+
+static void powerSetDim(bool dim) {
+  if (dim == s_dimmed) return;
+  s_dimmed = dim;
+  if (!s_dark) backlight(dim ? BL_DIM : BL_FULL);   // dark: leaveDark() lights it, after a fresh frame
+  lv_timer_set_period(lv_display_get_refr_timer(lv_display_get_default()), dim ? REFR_DIM_MS : REFR_FULL_MS);
+  s_loopDelay = dim ? LOOP_DIM_MS : LOOP_FULL_MS;
+}
+
+// The idle chain would doze with a modal open: close it like Back (D9).
+static void powerCancelModals() {
+  if (s_pickerOpen) { Serial.println("[power] picker closed (idle)"); closePicker(); }
+  if (namepad::isOpen()) {
+    Serial.println("[power] naming closed (idle, stays pending)");
+    namepad::close();
+    draw::show(ui::sceneRoot(), true);
+    ui::repaint();
+    s_nameAt = 0;
+    s_nameHeld = true;                  // reopens (scheduleNaming) once the child is back; naming stays pending
+  }
+}
+
+static void powerApply(power::Result r) {
+  using power::Stage;
+  // Dark keeps the sleeping look too (power-saving 5): no pose change to "awake" in the last dimmed
+  // frame before the panel sleeps; a lit wake returns to Awake first, so the relit pet is awake.
+  s_dozing = (r.stage == Stage::Dozing || r.stage == Stage::Dimmed || r.stage == Stage::Dark) && petShownNow();
+  if (r.changed) {
+    static const char* const NAMES[] = {"awake", "doze", "dim", "dark"};
+    Serial.printf("[power] %s\n", NAMES[(int)r.stage]);
+    if (r.stage != Stage::Awake && (s_pickerOpen || namepad::isOpen())) powerCancelModals();
+  }
+  // Dark itself is applied at the top of loop() (powerDarkPoint): this only latches the stage, because
+  // it also runs from touchRead inside lv_timer_handler.
+  powerSetDim(r.stage == Stage::Dimmed || r.stage == Stage::Dark);
+  if (s_nameHeld && r.stage == Stage::Awake) { s_nameHeld = false; scheduleNaming(millis(), NAME_AFTER_BOOT_MS); }
+}
+
+static void powerStep() {
+  powerApply(s_idle.update(millis(), powerBusy(), petShownNow(), kNoSleep));
+}
+
+static void powerActivity() {
+  const uint32_t now = millis();
+  s_lastInteract = now;
+  s_idle.activity(now);
+  powerStep();
+}
+
 // --- touch: LVGL pointer input over the XPT2046 (D6) ---
 // Raw pressed/released state, no debounce (distinct press edges). Wake-on-tap happens here, so the tap still reaches the
 // widget under the finger.
-static bool s_touchDown = false;
-static int  s_tx = 0, s_ty = 0;
 
 // Raw XPT2046 read mapped to screen pixels (shared with setup mode via its Hooks).
 static bool touchPoint(int& x, int& y) {
@@ -1263,10 +1441,351 @@ static bool touchPoint(int& x, int& y) {
   return true;
 }
 
+// --- going dark and waking (power-saving D5, D6) ---
+// ONE dark point: powerDarkPoint() at the very top of loop(). There no LVGL flush is in progress, and the
+// same pass then charges the gap at the normal pet.update(now - lastTick) line (D7: one care path).
+//   stage Dark, not applied  -> enterDark(): save, Serial.flush, backlight 0, panel sleep
+//   stage Dark               -> darkSleep(): arm GPIO36/GPIO0 (+ timer), light sleep, classify the wake
+//   lit wake                 -> s_idle activity / litWake: the pass runs dark (gap charged, flags refreshed,
+//                               nothing rendered), the next loop top runs leaveDark()
+//   silent wake              -> the pass runs dark, the next loop top sleeps again
+//   stage not Dark, applied  -> leaveDark(): refresh the whole screen, DISPON, then backlight
+// While dark nothing is rendered (lvglPass) and touchRead does not run.
+enum class DarkWake : uint8_t { Touch, Boot, Timer, Unconfirmed };
+static const char* const DARK_WAKE_NAME[] = {"touch", "boot", "timer", "unconfirmed"};
+static const uint32_t SWALLOW_RELEASE_MS = 100;   // D6: the waking tap ends after a raw release this long
+static uint32_t s_swallowUpAt   = 0;              // raw release seen at (0 = finger still down)
+static uint32_t s_darkSleeps    = 0;              // light sleeps since boot (the log's #)
+static uint32_t s_unconfirmed   = 0;              // GPIO wakes nobody confirmed (spurious / sub-threshold touch)
+static uint32_t s_unconfLogAt   = 0;
+
+// --- care across dark (power-saving D7) ---
+// The device never sleeps across a moment that changes the world clock: the timer wakes it 1 s after
+// the earliest one, the wake pass charges the gap (chargeCare, <= 60 s steps) under the flags that held
+// for all of it, THEN refreshes the flags (refreshCareFlags). A flip found there is a schedule edge;
+// the wake-time, bedtime and school-end edges light the screen (lightForEdge), every other wake goes
+// dark again. Which edge it was is read from the flags after the wake, never from the armed timer.
+static const uint32_t CARE_STEP_MS = 60000;           // <= 60 s steps: threshold timers start at the right minute
+static bool s_wakePass = false;                       // this loop pass follows a dark wake: refresh flags + life now
+
+// A baby's/kid's stage nap counts awake time in the dark too (D7: the nap start and end are dark moments).
+// Same conditions as lifeBehaviourTick's counter, read BEFORE the flags refresh (they held for the gap).
+static bool napCountsInDark() {
+  const life::LifeRec& r = activeLife();
+  if (r.kind != (uint8_t)life::Kind::Hatched || !life::napPolicy((life::Stage)r.stage).awakeMin) return false;
+  return s_timeSynced && !s_eggOn && pet.presence() == Presence::Home && !pet.night() && !pet.schoolWindow() &&
+         !pet.napping() && !pet.nightSleeping() && !pet.sick() && !pet.stageNapping();
+}
+static uint32_t napAwakeTargetMs() {
+  return life::napPolicy((life::Stage)activeLife().stage).awakeMin * 60000u / NAP_SCALE_DIV;
+}
+
+// The care clock up to `now`: Pet::update in <= 60 s steps (a 6 h gap replays like 1 s steps, test_pet;
+// sick onset at most one step early). Main's own world-clock moments that fall in a dark gap are applied
+// here too, so the timer that woke for them is always consumed (never re-armed at 1 Hz):
+// the offline nap (clock unknown) and, in the dark, the stage nap's awake count, start and end.
+static void chargeCare(uint32_t now) {
+  const uint32_t gap = now - lastTick;
+  lastTick = now;
+  if (s_eggOn || inGameMode()) return;   // an egg's needs are frozen (hatch-and-grow); a game freezes the care clock (play D5)
+  const bool countNap = s_dark && napCountsInDark();
+  for (uint32_t left = gap; ; ) {
+    const uint32_t step = left > CARE_STEP_MS ? CARE_STEP_MS : left;
+    pet.update(step);
+    left -= step;
+    if (!left) break;
+  }
+  if (s_dark) {
+    if (pet.stageNapping() && s_napEndMs && (int32_t)(now - s_napEndMs) >= 0) wakeFromStageNap("done, dark");
+    else if (countNap) {
+      s_napAwakeMs += gap;
+      if (s_napAwakeMs >= napAwakeTargetMs()) {
+        const uint32_t late = s_napAwakeMs - napAwakeTargetMs();     // (<= the 1 s timer margin)
+        const life::NapPolicy np = life::napPolicy((life::Stage)activeLife().stage);
+        pet.setStageNap(true);
+        s_napEndMs = now + np.napMin * 60000u / NAP_SCALE_DIV - late;
+        if (s_napEndMs == 0) s_napEndMs = 1;
+        Serial.printf("[life] nap start (%u min, dark)\n", (unsigned)np.napMin);
+      }
+    }
+  }
+  // Clock unknown: no night window, so nap after NAP_AFTER_MS untouched (D7).
+  if (!s_timeSynced && !pet.napping() && now - s_lastInteract >= NAP_AFTER_MS) {
+    pet.setNap(true);
+    logCare("offline nap");
+  }
+}
+
+// Refresh the night/school flags from the clock. ONLY after chargeCare charged the time up to now
+// (the invariant: charge the gap, then refresh the flags). Logs a flip as a schedule edge and returns
+// true for the edges that light the screen (D7, 5.2): the wake time, bedtime (tuck-in cue, unless
+// already tucked in) and the end of school. School start is silent.
+static bool refreshCareFlags() {
+  const bool wasNight = pet.night(), wasSchool = pet.schoolWindow();
+  updateDayNight(false);
+  bool lights = false;
+  if (pet.night() != wasNight) {
+    const bool bed = pet.night();
+    const bool l = !bed || !pet.state().tucked;
+    lights |= l;
+    logCare(bed ? "night start" : "night end");
+    Serial.printf("[power] edge %s (%s)\n", bed ? "bedtime" : "wake", l ? "lights" : "dark");
+  }
+  if (pet.schoolWindow() != wasSchool) {
+    const bool start = pet.schoolWindow();
+    lights |= !start;
+    logCare(start ? "school start" : "school end");
+    Serial.printf("[power] edge %s (%s)\n", start ? "school start" : "school end", start ? "dark" : "lights");
+  }
+  return lights;
+}
+
+// A lighting edge while the chain is past Awake (dozing, dimmed or dark): the schedule wakes the screen
+// and the chain starts over (power-saving "The schedule wakes the screen"). Dark: SLPOUT now, the next
+// loop top relights after a fresh frame (leaveDark).
+static void lightForEdge(uint32_t now) {
+  if (s_idle.stage() == power::Stage::Awake) return;
+  s_idle.litWake(now);
+  if (s_dark) display::wake();
+  powerStep();
+}
+
+// --- the nightly time check (power-saving D8) ---
+// Once a night, at TIME_CHECK_MIN, while dark with a known clock: save, write the record, esp_restart();
+// the quiet boot re-syncs the clock over Wi-Fi with the screen dark (Wi-Fi only works before LVGL). Lit
+// at that moment: postponed to the next dark moment before the wake time, else skipped that night.
+// ONE function decides (care::timeCheckUtc, with the RTC latch s_lastCheckUtc): the dark point consumes
+// a due check, the dark timer only arms a future one.
+static int64_t timeCheckAt(int64_t nowUtc) {   // 0 = none (clock unknown, no network to ask, no night)
+  if (!s_timeSynced || !settings::values().ssid[0]) return 0;
+  return care::timeCheckUtc(s_schedule, TIME_CHECK_MIN, nowUtc, tzOffsetMinutes(), s_lastCheckUtc);
+}
+static bool timeCheckDue() {
+  const int64_t now = (int64_t)time(nullptr);
+  const int64_t t = timeCheckAt(now);
+  return t && t <= now;
+}
+[[noreturn]] static void timeCheckRestart() {
+  const int64_t now = (int64_t)time(nullptr);
+  logCare("time check");                          // compare with the quiet boot's: no need may change
+  save::markDirty();                              // a fresh last-seen: the boot catch-up sees seconds
+  save::flushIfDirty(millis(), pet);
+  play_save::flushIfDirty();
+  s_powerRec = {POWER_REC_MAGIC, POWER_REC_TIME_CHECK, now, s_lastSyncUtc, now};
+  Serial.printf("[power] time check: restart (last sync %.1f h ago)\n",
+                s_lastSyncUtc ? (double)(now - s_lastSyncUtc) / 3600.0 : -1.0);
+  Serial.flush();
+  esp_restart();
+}
+// Once a minute (and on wake passes): log a check that waits for a lit screen, and one skipped at the wake time.
+static void timeCheckPoll() {
+  static int64_t s_postponed = 0;
+  const int64_t now = (int64_t)time(nullptr);
+  const int64_t t = timeCheckAt(now);
+  if (t && t <= now) {
+    if (s_postponed != t && s_idle.stage() != power::Stage::Dark) {
+      s_postponed = t;
+      Serial.println("[power] time check: postponed (screen lit)");
+    }
+  } else if (s_postponed) {
+    s_postponed = 0;
+    Serial.println("[power] time check: skipped tonight (lit until the wake time)");
+  }
+}
+
+// The timer wake for the next dark sleep: the earliest moment that changes the world clock, + 1 s.
+// Each candidate is guarded like the code that consumes it (chargeCare / refreshCareFlags), so an
+// overdue one is applied on the next pass instead of re-arming. Recomputed from time() and the current
+// UTC offset before every sleep. The nightly time check (TIME_CHECK_MIN) is one more.
+enum class DarkTimer : uint8_t { None, Edge, OfflineNap, NapStart, NapEnd, TimeCheck, Test };
+static const char* const DARK_TIMER_NAME[] = {"none", "edge", "offline nap", "nap start", "nap end", "time check", "test"};
+static const uint64_t DARK_TIMER_MARGIN_US = 1000000ULL;   // 1 s past the moment: never wake just before it
+static uint64_t darkTimerUs(DarkTimer& why) {
+  uint64_t best = 0;
+  why = DarkTimer::None;
+  auto offer = [&](int64_t us, DarkTimer w) {
+    if (us < 0) us = 0;                                     // overdue: wake at once (+ the margin), it applies then
+    const uint64_t t = (uint64_t)us + DARK_TIMER_MARGIN_US; // never 0 (0 would mean "no timer": sleep across it)
+    if (!best || t < best) { best = t; why = w; }
+  };
+  const uint32_t now = millis();
+  if (s_timeSynced) {
+    struct timeval tv;
+    gettimeofday(&tv, nullptr);
+    const int64_t edge = care::nextEdgeUtc(s_schedule, (int64_t)tv.tv_sec, tzOffsetMinutes());
+    if (edge) offer((edge - (int64_t)tv.tv_sec) * 1000000LL - (int64_t)tv.tv_usec, DarkTimer::Edge);
+    // A due check never gets here (powerDarkPoint restarts instead of sleeping): only a future one.
+    const int64_t check = timeCheckAt((int64_t)tv.tv_sec);
+    if (check > (int64_t)tv.tv_sec) offer((check - (int64_t)tv.tv_sec) * 1000000LL - (int64_t)tv.tv_usec, DarkTimer::TimeCheck);
+  } else if (!pet.napping() && !s_eggOn) {
+    offer((int64_t)(int32_t)(s_lastInteract + NAP_AFTER_MS - now) * 1000LL, DarkTimer::OfflineNap);
+  }
+  if (pet.stageNapping() && s_napEndMs) offer((int64_t)(int32_t)(s_napEndMs - now) * 1000LL, DarkTimer::NapEnd);
+  else if (napCountsInDark()) offer(((int64_t)napAwakeTargetMs() - (int64_t)s_napAwakeMs) * 1000LL, DarkTimer::NapStart);
+#ifdef POWER_TEST_TIMER_MS
+  // Developer only: a silent timer wake at least every N ms, so the dark path is checkable unattended.
+  offer((int64_t)POWER_TEST_TIMER_MS * 1000LL - (int64_t)DARK_TIMER_MARGIN_US, DarkTimer::Test);
+#endif
+  return best;
+}
+
+static void enterDark() {
+  save::markDirty();                  // D5 step 1: always save at the first dark entry...
+  save::flushIfDirty(millis(), pet);  // ...(also the life blob when dirty); clears the flag for the re-entries
+  play_save::flushIfDirty();
+  backlight(0);                       // LEDC duty 0: the pad stays low through light sleep
+  display::sleep();                   // waits for a flush in progress, DISPOFF + SLPIN
+  s_dark = true;
+  logHeap("dark");
+}
+
+// Arm, sleep, disarm, classify (the spike's recipe, measurements.md section 5):
+// - A bare gpio_wakeup_enable(36, LOW_LEVEL) turns the touch library's FALLING ISR into a level
+//   interrupt: a finger still down at the wake storms it (20 001 ISR calls measured). So the pin's
+//   CPU interrupt is disabled first, and NEGEDGE + the interrupt are restored after the wake.
+// - The edge that woke the chip is lost (the ISR was off), so the library's isrWake is false and
+//   ts.touched() would not even read the chip: force isrWake = true, then one pressure read. If
+//   nobody touches, the library clears the flag itself. Done BEFORE the panel wake.
+// - A wake pin already low at entry makes esp_light_sleep_start return ESP_ERR_SLEEP_REJECT with
+//   cause UNDEFINED: that runs the same confirm, or a resting finger would loop enter -> reject.
+static DarkWake darkSleep() {
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+  gpio_intr_disable((gpio_num_t)XPT2046_IRQ);
+  gpio_intr_disable(GPIO_NUM_0);                      // (BOOT has no ISR: grownups reads its level)
+  gpio_wakeup_enable((gpio_num_t)XPT2046_IRQ, GPIO_INTR_LOW_LEVEL);
+  gpio_wakeup_enable(GPIO_NUM_0, GPIO_INTR_LOW_LEVEL);
+  esp_sleep_enable_gpio_wakeup();
+  DarkTimer why;
+  const uint64_t timerUs = darkTimerUs(why);
+  if (timerUs) esp_sleep_enable_timer_wakeup(timerUs);
+  {                                                   // log the timer when it changes (not every unconfirmed lap)
+    static DarkTimer s_loggedWhy = DarkTimer::None;
+    static uint32_t s_loggedAt = 0;                   // millis() the logged timer fires at
+    const uint32_t at = millis() + (uint32_t)(timerUs / 1000ULL);
+    if (why != s_loggedWhy || (int32_t)(at - s_loggedAt) > 2000 || (int32_t)(s_loggedAt - at) > 2000) {
+      s_loggedWhy = why;
+      s_loggedAt = at;
+      if (why == DarkTimer::None) Serial.println("[power] timer none (touch / BOOT only)");
+      else Serial.printf("[power] timer %llus (%s)\n", (unsigned long long)(timerUs / 1000000ULL), DARK_TIMER_NAME[(int)why]);
+    }
+  }
+  s_darkSleeps++;
+  Serial.flush();                                    // D5 step 2: the UART stops in light sleep
+  const uint32_t t0 = millis();
+  const esp_err_t err = esp_light_sleep_start();
+  const int io0 = gpio_get_level(GPIO_NUM_0);
+  const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+  gpio_wakeup_disable((gpio_num_t)XPT2046_IRQ);
+  gpio_wakeup_disable(GPIO_NUM_0);
+  gpio_set_intr_type(GPIO_NUM_0, GPIO_INTR_DISABLE);
+  gpio_set_intr_type((gpio_num_t)XPT2046_IRQ, GPIO_INTR_NEGEDGE);   // wakeup_disable does not restore it
+  gpio_intr_enable((gpio_num_t)XPT2046_IRQ);
+  const uint32_t gap = millis() - t0;               // millis() (esp_timer) is corrected across light sleep
+
+  DarkWake w;
+  if (err == ESP_OK && cause == ESP_SLEEP_WAKEUP_TIMER) {
+    w = DarkWake::Timer;
+  } else {                                          // GPIO, or a rejected sleep (a pin already low)
+    ts.isrWake = true;                              // public member: the waking edge was not delivered
+    if (ts.touched()) w = DarkWake::Touch;
+    else if (io0 == 0 || digitalRead(0) == LOW) w = DarkWake::Boot;
+    else w = DarkWake::Unconfirmed;
+  }
+  if (w == DarkWake::Unconfirmed) {
+    s_unconfirmed++;
+    // A sub-threshold press holding PENIRQ low rejects every sleep: log at most once a second.
+    if (s_unconfirmed == 1 || millis() - s_unconfLogAt >= 1000) {
+      s_unconfLogAt = millis();
+      Serial.printf("[power] wake unconfirmed gap=%lums heap=%u count=%lu%s\n", (unsigned long)gap,
+                    (unsigned)ESP.getFreeHeap(), (unsigned long)s_unconfirmed, err != ESP_OK ? " (sleep rejected)" : "");
+    }
+  } else {
+    Serial.printf("[power] wake %s gap=%lums heap=%u sleep#%lu%s\n", DARK_WAKE_NAME[(int)w], (unsigned long)gap,
+                  (unsigned)ESP.getFreeHeap(), (unsigned long)s_darkSleeps, err != ESP_OK ? " (sleep rejected)" : "");
+  }
+  return w;
+}
+
+// The top of loop() (see above). Returns after a wake, lit or silent.
+static void powerDarkPoint() {
+  if (s_idle.stage() == power::Stage::Dark) {
+    if (!s_dark) {
+      // The flags must be fresh before the timer is armed: the 60 s throttle may still hold an edge
+      // crossed in the last minute (dark at 20:00:05, refreshed at 19:59:10 = a night charged as day).
+      const uint32_t t = millis();
+      chargeCare(t);                                // charge, THEN refresh (D7)
+#if !DAYNIGHT_DEMO
+      if (refreshCareFlags()) { lightForEdge(t); return; }   // a lighting edge just passed: start over, lit
+#endif
+      enterDark();
+    } else {
+      save::flushIfDirty(millis(), pet);            // D7 "save, then sleep" on every silent re-entry, when dirty
+      play_save::flushIfDirty();
+    }
+    if (timeCheckDue()) timeCheckRestart();         // D8: dark, clock known, due tonight: the quiet restart
+    const DarkWake w = darkSleep();
+    s_wakePass = true;                              // the pass below charges the gap, then refreshes flags + life
+    const uint32_t now = millis();
+    bool lit = false;
+    switch (w) {
+      case DarkWake::Touch:                         // only a wake from Dark swallows (Dozing/Dimmed taps act)
+        s_swallowTouch = true;
+        s_swallowUpAt = 0;
+        s_lastInteract = now;
+        s_idle.activity(now);
+        lit = true;
+        break;
+      case DarkWake::Boot:                          // grownups::poll sees the press (hint / 3 s hold) from here
+        s_lastInteract = now;
+        s_idle.activity(now);
+        lit = true;
+        break;
+      case DarkWake::Timer:                         // silent here: the pass decides from the flags (refreshCareFlags)
+        break;
+      case DarkWake::Unconfirmed:                   // silent (D6): the pass charges the gap, then dark again
+        break;
+    }
+    if (lit) display::wake();                       // SLPOUT now: its 120 ms settle overlaps the dark pass
+  } else if (s_dark) {
+    const uint32_t t0 = millis();
+    s_dark = false;
+    display::wake();                                // (no-op when the wake above already sent SLPOUT)
+    lv_obj_invalidate(lv_screen_active());          // the panel still holds the pre-sleep frame
+    lv_refr_now(nullptr);                           // draw the current scene first...
+    display::on();                                  // ...DISPON once the panel has settled...
+    backlight(s_dimmed ? BL_DIM : BL_FULL);         // ...and only then light it (no stale-frame flash)
+    Serial.printf("[power] lit in %lums\n", (unsigned long)(millis() - t0));
+  }
+}
+
+// lv_timer_handler, except while dark: nothing is rendered to a sleeping panel and touchRead does
+// not run (the pass after a wake only charges the gap; leaveDark refreshes the whole screen).
+static void lvglPass() {
+  if (!s_dark) lv_timer_handler();
+}
+
 static void touchRead(lv_indev_t*, lv_indev_data_t* d) {
+  if (s_swallowTouch) {                 // the tap that woke a dark screen (D6): only wakes, never acts
+    int x, y;
+    const uint32_t now = millis();
+    if (touchPoint(x, y)) {
+      s_swallowUpAt = 0;
+      powerActivity();                  // a resting finger keeps the screen lit, as any finger does
+    } else if (!s_swallowUpAt) {
+      s_swallowUpAt = now ? now : 1;
+    } else if (now - s_swallowUpAt >= SWALLOW_RELEASE_MS) {
+      s_swallowTouch = false;
+      Serial.println("[power] wake tap released");
+    }
+    s_touchDown = false;                // BOOK hold, bath, games, pethit, party: none of them see it
+    d->point.x = s_tx;
+    d->point.y = s_ty;
+    d->state = LV_INDEV_STATE_RELEASED;
+    return;
+  }
   s_touchDown = touchPoint(s_tx, s_ty);
   if (s_touchDown) {
-    wakeScreen(millis());
+    powerActivity();
     if (pet.napping()) { pet.setNap(false); Serial.println("[care] nap over (touch)"); }
     wakeFromStageNap("touch");
   }
@@ -1280,7 +1799,7 @@ static void touchRead(lv_indev_t*, lv_indev_data_t* d) {
 // pethit forwards the pet-box touch edges; one TravelMeter classifies them. A re-press within
 // BRIDGE_MS / BRIDGE_PX of a release continues the same session (resistive contact drops), so a
 // session is only scored once the finger has stayed up past the bridge.
-static bool petAsleep() { return pet.napping() || pet.nightSleeping(); }
+static bool petAsleep() { return pet.napping() || pet.nightSleeping() || s_dozing; }
 // Cuddles, taps and the bath work only while the pet is at home and nothing modal covers it.
 static bool canTouchPet() {
   return pet.presence() == Presence::Home && !s_eggOn && !s_pickerOpen && s_mode == Mode::Normal && pet_view::visible();
@@ -1376,7 +1895,7 @@ static void onPetEdge(pethit::Edge edge, int x, int y) {
 // Babies' naps and a grown-up's favourite flourish (hatch-and-grow D13, D10). Once per frame.
 static void lifeBehaviourTick(uint32_t now, bool home) {
   static uint32_t last = 0;
-  const uint32_t dt = last ? now - last : 0;
+  const uint32_t dt = (last && !s_dark) ? now - last : 0;   // a dark gap's awake time is accrued by chargeCare (power-saving D7)
   last = now;
   const life::LifeRec& r = activeLife();
   const bool hatched = r.kind == (uint8_t)life::Kind::Hatched;
@@ -1581,11 +2100,10 @@ static void openSettingsFromPet() {
 
 // Display + touch bring-up, shared by the pet boot and setup mode (setupmode::Hooks).
 static void displayBegin() {
-  tft.init();
+  tft.init();                    // no TFT_BACKLIGHT_ON: init() leaves GPIO21 alone (power-saving D8)
   tft.setRotation(1);            // landscape 320x240, upright (the only orientation)
-  // Backlight PWM AFTER tft.init() — init() drives TFT_BL in digital mode.
   ledcAttach(TFT_BL, 5000, 8);
-  backlight(BL_FULL);
+  backlight(0);                  // stays dark: lit only after the first frame (setup() end / setup mode)
   display::begin(tft);
 }
 static void touchBegin() {
@@ -1622,9 +2140,38 @@ static void devSeed() {
 #endif
 }
 
+// Which boots start with the screen dark (power-saving D8, "The screen never lights by itself at night"):
+// the nightly time check (record), and an unexpected reset (panic, watchdog, brownout, an LVGL assert) inside the night
+// window by the clock (synced, or kept: syncTime ran first). Power-on and settings restarts light.
+static void decideDarkBoot() {
+  const esp_reset_reason_t rr = esp_reset_reason();
+  if (s_darkBoot == DarkBoot::None && s_timeSynced &&
+      (s_swCrash || rr == ESP_RST_PANIC || rr == ESP_RST_INT_WDT || rr == ESP_RST_TASK_WDT || rr == ESP_RST_WDT ||
+       rr == ESP_RST_BROWNOUT)) {
+    const time_t t = time(nullptr);
+    struct tm lt;
+    localtime_r(&t, &lt);
+    if (care::inNight(s_schedule, lt.tm_hour * 60 + lt.tm_min)) s_darkBoot = DarkBoot::NightReset;
+  }
+  if (s_darkBoot != DarkBoot::None && kNoSleep) {   // a POWER_NO_SLEEP build cannot stay dark: boot lit
+    Serial.println("[power] dark boot skipped (POWER_NO_SLEEP)");
+    s_darkBoot = DarkBoot::None;
+  }
+  if (s_darkBoot != DarkBoot::None)
+    Serial.printf("[power] dark boot (%s, reset reason %d): the backlight stays 0\n",
+                  s_darkBoot == DarkBoot::TimeCheck ? "time check" : "reset at night", (int)rr);
+}
+
 void setup() {
+  // Backlight off FIRST (power-saving D8): nothing lights the panel before a frame is drawn. The
+  // bootloader's ~0.3 s before this is out of firmware reach (GPIO21 floats there).
+  pinMode(TFT_BL, OUTPUT);
+  digitalWrite(TFT_BL, LOW);
+  static const uint8_t RGB_LED[] = {4, 16, 17};   // the CYD's RGB LED, active low: off for good
+  for (uint8_t p : RGB_LED) { pinMode(p, OUTPUT); digitalWrite(p, HIGH); }
   Serial.begin(115200);
   logHeap("boot");
+  takePowerRec();                      // the nightly time check's record (before anything restarts again)
 
   // Boot gate (first-time-setup D2), before anything heavy: no completed settings
   // or a request to open settings -> setup mode, which never builds the pet and
@@ -1634,6 +2181,17 @@ void setup() {
   setLanguage(settings::language() == UI_LANG_EN ? Lang::EN : Lang::NL);   // before any label is built (D12)
   Serial.printf("[setup] language %s\n", language() == Lang::EN ? "EN" : "NL");
   s_schedule = settings::schedule();   // stored school/bed/holiday values over the compiled defaults
+#ifdef SCHEDULE_FROM_BUILD
+  {   // developer only: the -DCARE_* times win over the stored ones (shift the schedule without the portal)
+    const care::Schedule d = care::defaultSchedule();
+    s_schedule.schoolDays = d.schoolDays;
+    s_schedule.schoolStartMin = d.schoolStartMin;
+    s_schedule.schoolEndMin = d.schoolEndMin;
+    s_schedule.bedtimeMin = d.bedtimeMin;
+    s_schedule.wakeMin = d.wakeMin;
+    Serial.println("[care] SCHEDULE_FROM_BUILD: the build's CARE_* times override the settings");
+  }
+#endif
   const setupmode::Intent intent = setupmode::takeBootIntent();
   if (!settings::complete() || intent != setupmode::Intent::None) {
     static const setupmode::Hooks hw = {displayBegin, touchBegin, touchPoint, backlight};
@@ -1657,6 +2215,7 @@ void setup() {
   syncTime();             // one-shot NTP clock set (non-fatal)
 #endif
   logHeap("wifi off");
+  decideDarkBoot();       // after syncTime: the night is read from the (synced or kept) clock
 
   displayBegin();
   logHeap("lvgl display");
@@ -1738,6 +2297,9 @@ void setup() {
   grownups::begin({openSettingsFromPet, settings::factoryReset});   // BOOT button; 3 s erase hold = factory reset (D15)
 
   updateDayNight(true);   // starting phase (scene exists now) before the first paint
+  // A boot inside the night is not a bedtime and not a care action: the pet is asleep at once (no
+  // fresh wake window that would decay a need or show it awake; the quiet restart changes no need).
+  if (pet.night()) { pet.sleepNow(); Serial.println("[care] boot at night: asleep at once"); }
   if (save::lifeRec(activeSpeciesIndex()).kind == (uint8_t)life::Kind::Hatched)
     runCatchUp(lastSeenAtBoot, "boot"); // after restore + the first night/school flags (D8)
   else
@@ -1761,6 +2323,7 @@ void setup() {
   lastPoop = pet.poopCount();
   lastTick = millis();
   s_lastInteract = lastTick;
+  s_idle.reset(lastTick);
   Serial.printf("[care] school days=0x%02X %u-%u  night %u-%u (min)\n", s_schedule.schoolDays,
                 s_schedule.schoolStartMin, s_schedule.schoolEndMin, s_schedule.bedtimeMin, s_schedule.wakeMin);
   {   // D11 accessors, as other features read them (the name is shown only by the candy font)
@@ -1769,10 +2332,21 @@ void setup() {
     Serial.printf("[setup] child name '%s', birthday %s %u/%u, language %s\n", settings::childName(),
                   bday ? "set" : "none", (unsigned)bd, (unsigned)bm, settings::language() == UI_LANG_EN ? "EN" : "NL");
   }
-  logHeap("setup done");
+  logHeap("setup done");               // before the first frame: comparable with the earlier runs
+  if (s_darkBoot != DarkBoot::None) {  // D8: no frame, no backlight; the panel sleeps, the loop starts Dark
+    s_idle.startDark(lastTick);
+    enterDark();                       // save, backlight 0, panel asleep: exactly the state after a normal enterDark
+    logCare("dark boot");
+    return;
+  }
+  // The first frame, then the backlight: the one place a boot lights the screen (D8).
+  lv_refr_now(nullptr);
+  backlight(BL_FULL);
+  logHeap("first frame");
 }
 
 void loop() {
+  powerDarkPoint();   // power-saving D5/D6: goes dark / light-sleeps / leaves dark; BEFORE `now` and the care tick
   const uint32_t now = millis();
 
   // Apply a latched species swap at exactly ONE point — the top of loop() (AD-13).
@@ -1791,7 +2365,9 @@ void loop() {
   while (Serial.available()) {
     const int c = Serial.read();
     const bool homeNow = pet.presence() == Presence::Home;
-    if (grownups::debugKey(c)) {}         // T virtual BOOT, Y open, C cancel
+    if (c != 'Z' && c != 'i' && c != 'l') powerActivity();   // a debug key counts as activity, except Z and the read-only state dumps
+    if (c == 'Z') powerApply(s_idle.skip(millis()));          // next idle stage now (Awake > Dozing > Dimmed; Dark in group 4)
+    else if (grownups::debugKey(c)) {}         // T virtual BOOT, Y open, C cancel
     else if (c == 'O') grownups::openSettingsConfirm();   // as after a 3 s gear hold
     else if (c == '0') frame_prof::toggle();   // frame profiler: where the refresh time goes (every 3 s)
     else if (c == '9') frame_prof::dump();     // the object tree, for mapping the profiler's #indices
@@ -1834,6 +2410,7 @@ void loop() {
     else if (c == 'h') logHeap("probe");
     else if (c == 'G') { save::writeNow(pet); setupmode::restartInto(setupmode::Intent::Settings); }
     else if (c == 'U') { save::writeNow(pet); setupmode::restartInto(setupmode::Intent::FirstTime); }
+    else if (c == '!') { Serial.println("[power] DEBUG: abort (a crash at night must boot dark)"); Serial.flush(); abort(); }
     else if (c == 'X') { save::writeNow(pet); settings::forget(); Serial.flush(); esp_restart(); }   // dev: drop the settings (re-seed)
     else if (c == 'L' && !s_pickerOpen) {   // toggle NL/EN and relabel (picker re-reads tr() on open)
       setLanguage(language() == Lang::NL ? Lang::EN : Lang::NL);
@@ -1844,7 +2421,15 @@ void loop() {
     }
     else if (!s_pickerOpen) {
       if      (c == 'F') { pet.update(3600000); logCare("+1h"); }
-      else if (c == 'i') logCare("state");
+      else if (c == 'i') {
+        logCare("state");
+        const time_t t = time(nullptr);
+        struct tm lt;
+        localtime_r(&t, &lt);
+        Serial.printf("[daynight] clock %s, %02d:%02d:%02d local, last sync %lld, last check %lld\n",
+                      s_timeSynced ? "known" : "unknown", lt.tm_hour, lt.tm_min, lt.tm_sec,
+                      (long long)s_lastSyncUtc, (long long)s_lastCheckUtc);
+      }
       else if (c == 'H') { pet.callHome(); logCare("home"); }
       else if (c == 'm') { pet.medicine(); logCare("medicine"); }
       else if (c == 'x' && homeNow) { pet.snack(); startEat(now, (int)Consume::Snack); logCare("snack"); }
@@ -1933,8 +2518,10 @@ void loop() {
   }
 #endif
 
-  if (!s_eggOn && !inGameMode()) pet.update(now - lastTick);   // an egg's needs are frozen (hatch-and-grow); a game freezes the care clock (play D5)
-  lastTick = now;
+  // INVARIANT (power-saving D7): charge the elapsed time FIRST, under the night/school flags that held
+  // for all of it, THEN refresh the flags (updateDayNight / refreshCareFlags below). After a dark sleep
+  // this one line charges the whole gap; never move a flag refresh above it.
+  chargeCare(now);
   ui::setPhase(now);   // breeze phase for grass/clouds/birds/critters
 
 #if DAYNIGHT_DEMO
@@ -1955,10 +2542,24 @@ void loop() {
   }
 #else
   static uint32_t nextDayNight = 0;
-  if (now >= nextDayNight) { nextDayNight = now + 60000; updateDayNight(false); }
+  // Throttled to once a minute, except on a dark wake pass: an edge may come < 60 s after the last wake.
+  if (s_wakePass || now >= nextDayNight) {
+    nextDayNight = now + 60000;
+    if (refreshCareFlags()) lightForEdge(now);
+    timeCheckPoll();
+  }
 #endif
+  // Life minutes: every whole minute elapsed (a dark gap too), and a stage/age refresh on each dark wake pass.
   static uint32_t nextLifeMin = 60000;
-  if (now >= nextLifeMin) { nextLifeMin = now + 60000; lifeMinuteTick(); }
+  if (s_wakePass || (int32_t)(now - nextLifeMin) >= 0) {
+    uint32_t mins = 0;
+    if ((int32_t)(now - nextLifeMin) >= 0) {
+      mins = 1 + (now - nextLifeMin) / 60000;
+      nextLifeMin += mins * 60000;
+    }
+    lifeMinuteTick(mins);
+  }
+  s_wakePass = false;
 
   // Heap trace once a minute (soak evidence).
   static uint32_t nextHeap = 60000;
@@ -1968,6 +2569,8 @@ void loop() {
   // open or the pet is away), and the picker gear's 3 s hold. The settings confirm
   // and the erase screen are modal: the pet waits under them, like the picker.
   grownups::poll(now, s_touchDown);
+  if (grownups::buttonDown()) powerActivity();   // a BOOT press is activity
+  powerStep();                                    // the idle chain runs before the modal early returns (D9)
   if (s_pickerOpen && s_gearAt) {
     if (s_gearUpAt) {
       if (now - s_gearUpAt > BOOK_GRACE) {   // let go for good before 3 s: a tap, say how it works
@@ -1989,8 +2592,8 @@ void loop() {
     lv_label_set_text(s_pkTitle, tr(TextId::PickChoose));
   }
   if (grownups::modal()) {
-    lv_timer_handler();
-    delay(5);
+    lvglPass();
+    delay(s_loopDelay);
     return;
   }
 
@@ -2015,12 +2618,10 @@ void loop() {
   const bool modalUp = s_pickerOpen || namepad::isOpen();
   if (modalUp != s_fxPaused) { s_fxPaused = modalUp; fx::pause(s_fxPaused, now); }
   if (modalUp) {                    // modal: the scene is frozen + hidden while the picker / keypad is up
-    lv_timer_handler();
-    delay(5);
+    lvglPass();
+    delay(s_loopDelay);
     return;
   }
-
-  if (!s_dimmed && now - s_lastInteract > DIM_AFTER_MS) { backlight(BL_DIM); s_dimmed = true; }
 
   ui::animateScenery();   // move movers / sway grass; LVGL redraws only what changed
 
@@ -2029,10 +2630,10 @@ void loop() {
     eggTick(now);
     if (s_eggOn) {                      // (hatching leaves the egg screen this frame; the rest of loop runs next time)
       save::tick(now, pet);
-      decor::tick(now, !s_dimmed);
+      decor::tick(now, !s_dimmed && !s_dark);
       fx::tick(now);
-      lv_timer_handler();
-      delay(5);
+      lvglPass();
+      delay(s_loopDelay);
       return;
     }
   }
@@ -2218,11 +2819,7 @@ void loop() {
   static uint32_t nextHeartbeat = care::HEARTBEAT_SAVE_MS;
   if (s_timeSynced && now >= nextHeartbeat) { nextHeartbeat = now + care::HEARTBEAT_SAVE_MS; save::markDirty(); }
 
-  // Clock unknown: no night window, so nap after NAP_AFTER_MS untouched (D7).
-  if (!s_timeSynced && !pet.napping() && now - s_lastInteract >= NAP_AFTER_MS) {
-    pet.setNap(true);
-    logCare("offline nap");
-  }
+  // (Clock unknown: the offline nap after NAP_AFTER_MS untouched is applied by chargeCare.)
 
   play_save::tick(now);
   save::tick(now, pet);   // persist on change, throttled (≤ once / 5 s)
@@ -2234,10 +2831,10 @@ void loop() {
   pet_view::debugStats(now);
   frame_prof::tick(now);
 #endif
-  decor::tick(now, !s_dimmed);    // the day's greeting banner: first time the screen is bright (picker is closed here)
+  decor::tick(now, !s_dimmed && !s_dark);    // the day's greeting banner: first time the screen is bright (picker is closed here)
   fx::tick(now);                  // particles, bubble, banner (loop clock; no lv_anim)
   hud::tick(now);                 // the low-need hop
-  lv_timer_handler();             // input (button events) + render what changed
+  lvglPass();                     // input (button events) + render what changed (nothing while dark)
 
-  delay(5);
+  delay(s_loopDelay);
 }

@@ -42,6 +42,38 @@ static void test_stage_nap_pauses_and_wakes() {
   TEST_ASSERT_FALSE(p.nightSleeping());
 }
 
+// power-saving D7: a dark gap is replayed in <= 60 s steps instead of 1 s steps. With hunger
+// hitting 0 mid-gap, everything matches EXACTLY except one known quantisation: the sick-onset
+// timer adds the whole step in which Hunger reached 0 (update() decays first, then counts the
+// step as "empty"), so a 60 s step starts the onset up to 60 s EARLY (never late). The test
+// pins that bound.
+static int absDiff(int a, int b) { return a > b ? a - b : b - a; }
+
+static void test_stepped_gap_matches_one_second_steps() {
+  const uint32_t gap = 6u * 3600 * 1000;
+  Pet fine, coarse;
+  fine.load(20, 100, 100, 100, 0);       // hunger empties after ~96 min; sick 2 h later (~3 h 36 min)
+  coarse.load(20, 100, 100, 100, 0);
+  fine.update(Pet::EXCITED_MS);          // settle past the Excited window, as main's pet has
+  coarse.update(Pet::EXCITED_MS);
+  uint32_t sickFine = 0, sickCoarse = 0;
+  for (uint32_t t = 0; t < gap; t += 1000)  { fine.update(1000);   if (!sickFine && fine.sick())     sickFine = t + 1000; }
+  for (uint32_t t = 0; t < gap; t += 60000) { coarse.update(60000); if (!sickCoarse && coarse.sick()) sickCoarse = t + 60000; }
+  TEST_ASSERT_TRUE(sickFine && sickCoarse);
+  TEST_ASSERT_TRUE(sickCoarse <= sickFine);                  // never late
+  TEST_ASSERT_TRUE(sickFine - sickCoarse < 60000);           // early by less than one step
+
+  const CareState x = fine.state(), y = coarse.state();
+  TEST_ASSERT_EQUAL_UINT8(x.hunger, y.hunger);   TEST_ASSERT_EQUAL_UINT8(0, y.hunger);
+  TEST_ASSERT_EQUAL_UINT8(x.thirst, y.thirst);   TEST_ASSERT_EQUAL_UINT8(x.fun, y.fun);
+  TEST_ASSERT_EQUAL_UINT8(x.hygiene, y.hygiene);
+  TEST_ASSERT_EQUAL_UINT8(x.poop, y.poop);       TEST_ASSERT_EQUAL_UINT8(x.weight, y.weight);
+  TEST_ASSERT_EQUAL(x.sick, y.sick);             TEST_ASSERT_TRUE(y.sick);
+  TEST_ASSERT_EQUAL(x.away, y.away);
+  TEST_ASSERT_EQUAL(int(fine.emotion()), int(coarse.emotion()));
+  TEST_ASSERT_TRUE(absDiff(x.sickMin, y.sickMin) <= 1);      // saved minutes: the same early-onset step
+}
+
 void setUp(void) {}
 void tearDown(void) {}
 
@@ -405,6 +437,18 @@ void test_night_wake_on_action(void) {
   TEST_ASSERT_TRUE(p.nightSleeping());
 }
 
+void test_boot_at_night_sleeps_at_once(void) {
+  Pet p(50, 50, 50, 50);
+  p.setNight(true);                             // a boot inside the night (first input: the level)
+  TEST_ASSERT_FALSE(p.nightSleeping());         // the fresh wake window...
+  p.sleepNow();                                 // ...is skipped by the boot (power-saving 6.2)
+  TEST_ASSERT_TRUE(p.nightSleeping());
+  p.update(Pet::DECAY_INTERVAL_MS * 3);         // no need changes while it sleeps
+  TEST_ASSERT_EQUAL_UINT8(50, p.hunger());
+  TEST_ASSERT_EQUAL_UINT8(50, p.fun());
+  TEST_ASSERT_FALSE(p.tucked());                // not a tuck-in, not care
+}
+
 void test_night_off_is_normal(void) {
   Pet p(50, 50, 50, 50);                        // nightMode defaults false
   p.update(Pet::DECAY_INTERVAL_MS);
@@ -533,6 +577,7 @@ int main(int, char**) {
   RUN_TEST(test_school_quarter_speed_and_home_early);
   RUN_TEST(test_night_sleep_pauses_world);
   RUN_TEST(test_night_wake_on_action);
+  RUN_TEST(test_boot_at_night_sleeps_at_once);
   RUN_TEST(test_night_off_is_normal);
   RUN_TEST(test_missed_bedtime_grumpy_morning);
   RUN_TEST(test_catch_up_floor_and_not_sick);
@@ -542,5 +587,6 @@ int main(int, char**) {
   RUN_TEST(test_stage_rate_speeds_decay);
   RUN_TEST(test_stage_rate_leaves_sick_timer);
   RUN_TEST(test_stage_nap_pauses_and_wakes);
+  RUN_TEST(test_stepped_gap_matches_one_second_steps);
   return UNITY_END();
 }

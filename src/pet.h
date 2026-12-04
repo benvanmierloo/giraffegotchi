@@ -103,6 +103,7 @@ public:
   void read();       // Reading window (outranks the rest while active)
   void callHome();   // grandma's -> home at half needs (nothing lost); school -> home early
   void tuckIn();     // night only: sleeps at once (lights out); counts as care
+  void sleepNow();   // a boot inside the night: asleep at once, no wake window; not care, no need changes (power-saving 6.2)
 
   // Every action above is a no-op unless presence() == Home (callHome aside).
   // Grandma wins; then School while the school window is open (unless called home early).
