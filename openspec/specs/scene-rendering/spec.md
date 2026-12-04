@@ -18,14 +18,14 @@ The screen SHALL compose the scene back to front in this order: sky/ground, star
 - **THEN** the food is drawn over the pet's face
 
 ### Requirement: Silhouette transparency
-Each pet, food, dream-object and play-prop sprite SHALL be transparent outside its drawn silhouette, so whatever layers are behind it show through. Pixels inside the silhouette SHALL be opaque. No background tint or fringe from the source art SHALL be visible around the edge.
+Each pet part, food, dream-object and play-prop image SHALL be transparent outside its drawn silhouette, so whatever layers are behind it show through. Pixels inside the silhouette SHALL be opaque. No background tint or fringe from the source art SHALL be visible around the edge.
 
 #### Scenario: Scene shows around the pet
-- **WHEN** any pet pose is displayed
-- **THEN** sky, ground and props are visible in every pixel of the pose's rectangle outside the animal's outline
+- **WHEN** any pet expression or pose is displayed
+- **THEN** sky, ground and props are visible in every pixel around the animal's outline, including between its parts (for example between a flamingo's legs)
 
 #### Scenario: Interior pixels stay solid
-- **WHEN** a pose contains interior pixels whose color matches the source art's background color
+- **WHEN** a part contains interior pixels whose color matches the source art's background color
 - **THEN** those pixels are drawn as part of the animal and are not transparent holes
 
 ### Requirement: Flicker-free updates
@@ -54,29 +54,29 @@ The sky and ground colors SHALL follow the active animal's biome palette for the
 - **THEN** the sky and ground switch to the biome's night colors, stars appear and the moon replaces the sun, all without flicker
 
 ### Requirement: Species-swap repaint
-After a species swap, the screen SHALL show only the new animal's world, sprites and food. No element of the previous animal or its biome SHALL remain visible after the swap.
+After a species swap, the screen SHALL show only the new animal's world, parts and food. No element of the previous animal or its biome SHALL remain visible after the swap.
 
 #### Scenario: Swap from giraffe to panda
 - **WHEN** the user selects the panda in the picker while the giraffe is active
-- **THEN** the next scene shows the panda's biome, the panda's sprite, and the panda's own food on the next FEED, with no giraffe or savanna remnant
+- **THEN** the next scene shows the panda's biome, the panda drawn from its parts, and the panda's own food on the next FEED, with no giraffe or savanna remnant
 
 ### Requirement: Missing art is harmless
-A missing or undecodable sprite (food, dream object, pose frame) SHALL draw nothing for that element and SHALL NOT crash, freeze or corrupt the rest of the scene.
+An animal that has no image for an optional element SHALL draw nothing for that element. Optional elements are food, a dream object, the kick ball, or an expression or appendage part. A missing element SHALL NOT crash, freeze or corrupt the rest of the scene.
 
 #### Scenario: Species without food art
-- **WHEN** FEED is pressed for an animal whose food sprite file is absent
+- **WHEN** FEED is pressed for an animal whose descriptor provides no food image
 - **THEN** the eat animation runs without a food image and the device keeps running normally
 
 ### Requirement: Fits device resources
-The firmware SHALL fit its flash partition. All shipped animals' sprites SHALL fit the sprite filesystem partition. With WiFi connected and every animal selectable, the device SHALL run continuously without out-of-memory failures.
+The firmware SHALL fit its flash partition with every shipped animal's parts and props built in. No separate sprite filesystem SHALL be used. With WiFi connected and every animal selectable, the device SHALL run continuously without out-of-memory failures.
 
 #### Scenario: Build and asset budget
-- **WHEN** the firmware is built and the sprites are prepared for all shipped animals
-- **THEN** both report sizes within their partitions, and the sprite prep tool fails loudly if they are over budget
+- **WHEN** the parts and props are generated for all shipped animals and the firmware is built
+- **THEN** the cut tool reports the art's size, the build reports the app within its partition, and the cut tool fails loudly if any animal is over its budget
 
 #### Scenario: Long run with swaps
 - **WHEN** the device runs for at least 30 minutes with WiFi on, cycling through every animal and every care action
-- **THEN** it never reboots, freezes or fails to show a sprite because of memory exhaustion
+- **THEN** it never reboots, freezes or fails to show an animal because of memory exhaustion
 
 ### Requirement: Smooth animation rate
 Ongoing scene animation (grass sway, clouds, birds, critters, idle poses, play effects) SHALL update at a rate that reads as smooth motion. It SHALL NOT slow touch response perceptibly.

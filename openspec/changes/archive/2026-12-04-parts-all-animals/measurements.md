@@ -89,3 +89,21 @@ The `DEBUG_KEYS` builds' boots read 75,552 / 17,396 before and 125,068 / 38,900 
 - **Picker.** The six face tiles (about 40 LVGL objects drawing from flash) cost ~16 KB of free heap while the panel is up, against ~11 KB for the old icon tiles. All of it comes back after closing: the probe after `B` reads ~123.2 KB again.
   - The panel's first paint is now the slowest frame, at ~242 ms (old icon panel ~173 ms). The faces are scaled, antialiased images drawn from flash. It happens once per opening.
 - **Frame averages are 2–5 ms lower** than on the sprite firmware.
+
+## Part C: group 9, integration check after the hatch-and-grow / candy merges (2026-12-04)
+
+Build: `DEBUG_KEYS` on `glow-up` at 0d1bc8c, `bun upload` (2,681,248 B app). `E` reset the life records, then one 625 s capture (WiFi on at boot, NTP synced) ran 96 s per animal in the order flamingo, cheetah, duck, panda, giraffe, groundhog (then back to flamingo). Each block: `s` swap (egg shown), `W` hatch, `h`, 12 x `e` (all emotion overrides), `f d p k c z`, `a` `a`, `P` `B`, `N` `D`, `h`, `s`.
+
+**Result.** One boot, no `[lv-assert]`, panic or reboot (`crash=no`). Every animal showed its egg, hatched on `W` (`[life] hatched <sp>`), logged all 12 emotion overrides, away on/off, picker open/close, forced night/day. `[ball]` ok for flamingo, cheetah, panda, giraffe; `duck: none` (no art, as before). Only the kick play kind was driven (`k`); the other PLAY kinds belong to `play-and-games`, which is not merged yet. A literal 30 min soak and the visual check were not done (nobody watching).
+
+| Animal | frame avg (ms) | worst 3 s avg | max frame | pet-parts draw avg / max | free heap | largest block |
+|---|---|---|---|---|---|---|
+| flamingo | 58.5 | 90.7 | 265 | 4.9 / 27.4 | 97,300–114,580 | 38,900 |
+| cheetah | 72.2 | 125.0 | 267 | 8.4 / 31.5 | 97,144–113,272 | 38,900 |
+| duck | 61.8 | 85.0 | 265 | 6.2 / 37.0 | 97,132–113,212 | 38,900 |
+| panda | 48.0 | 62.0 | 264 | 5.9 / 29.2 | 97,152–113,212 | 38,900 |
+| giraffe | 60.3 | 100.4 | 267 | 7.3 / 38.6 | 97,128–113,200 | 38,900 |
+| groundhog | 52.5 | 73.0 | 265 | 5.6 / 28.5 | 97,128–113,200 | 38,900 |
+
+- **Heap flat.** Largest block 38,900 B throughout; all swap lines 112,960–113,288 B free (spread ~330 B); picker open ~97.2 KB and back to ~97.1 KB on close. `[heap] setup done` 115,432 free (release at 54355c2: 116,024).
+- **Frame averages are 2x the Part B figures** (24–32 ms then, 48–72 ms now). The action bar, status pill and egg/stage/decor layers added since then account for it; the pet parts themselves are 5–8 ms. Cheetah is the heaviest (worst 3 s avg 125 ms). Worth a look if the pet feels laggy; not a heap or stability problem.

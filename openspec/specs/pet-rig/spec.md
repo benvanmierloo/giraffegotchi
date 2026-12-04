@@ -13,13 +13,6 @@ An animal whose descriptor provides a part set SHALL be drawn as separate parts 
 - **WHEN** the panda is active, content, and nothing is touching the screen
 - **THEN** it looks like its `happy` pose: same outline, colours and position, with no visible seam between head and body
 
-### Requirement: Coexistence with whole-pose animals
-An animal without a part set SHALL be drawn and animated with its whole-pose sprites, with the same behavior as before this change. Animals of both kinds SHALL be selectable in the picker, and swapping between them SHALL work in both directions.
-
-#### Scenario: Swap from the panda to the giraffe and back
-- **WHEN** the user swaps from the panda (parts) to the giraffe (whole-pose sprites) and then back to the panda
-- **THEN** the giraffe shows and animates exactly as before, and the panda comes back drawn from parts, with no leftover image of the other animal
-
 ### Requirement: Optional parts fall back
 Only the base parts SHALL be required: body, head, open eyes, closed eyes, a smile and an open mouth. If an expression or animation needs an optional part that the animal does not have, the pet SHALL show the nearest base look instead: open eyes for missing special eyes, the smile for a missing mouth, nothing for a missing extra. The device SHALL NOT crash, freeze, or show an empty gap.
 
