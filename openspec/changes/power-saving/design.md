@@ -131,6 +131,12 @@ The order is:
 - The pet hit object, buttons and BOOK never see the waking tap (specs: power-saving "A tap wakes a dark screen", touch-controls "Screen wake").
 - Only a wake from `Dark` swallows. `Dimmed` and `Dozing` taps act.
 
+**Spike findings (2026-12-04)** (`measurements.md` sections 2 and 5; group 4 implements these, not the bare arming above):
+- A bare `gpio_wakeup_enable(36, LOW_LEVEL)` rewrites GPIO36's interrupt type from the touch library's falling edge to low level, with its ISR still enabled: a finger down at the wake storms it (20 001 ISR calls measured on the GPIO0 stand-in), and `gpio_wakeup_disable` does not restore the type. So: `gpio_intr_disable(36)` (and GPIO0) **before** arming; after the wake `gpio_wakeup_disable` on both, GPIO0 back to `GPIO_INTR_DISABLE`, GPIO36 back to `GPIO_INTR_NEGEDGE` + `gpio_intr_enable`.
+- The edge that woke the chip is lost (the ISR was off), so the library's `isrWake` stays false and `ts.touched()` would not even read the chip. The confirm is `ts.isrWake = true; ts.touched()` (one pressure read; the library clears the flag itself when nobody touches), done **before** the 120 ms panel wake. BOOT is confirmed by `digitalRead(0) == LOW`.
+- A wake pin already low at entry makes `esp_light_sleep_start()` return `ESP_ERR_SLEEP_REJECT` (259) with cause `UNDEFINED`. That is handled exactly like a GPIO wake (the confirm runs), or a resting finger would spin enter → reject → enter.
+- The implementation (`main.cpp` `powerDarkPoint` / `darkSleep`) does the dark work at ONE point, the top of `loop()`: the stage machine only latches Dark (it also runs from `touchRead` inside `lv_timer_handler`). A wake falls through into a normal loop pass with the panel still asleep and nothing rendered, so the care tick charges the gap first; a lit wake relights on the next loop top (`lv_refr_now`, DISPON, then the backlight).
+
 ### D7. Care across dark: wake at every edge, replay the gap in steps
 A dark gap is applied by the normal care path. The flags must not change inside a gap, so the device never sleeps across an edge: the timer wake is the earliest of these, plus 1 s.
 - The schedule edges: bedtime, wake time, school start and school end on a school day. These are new in core as `care::nextEdgeUtc(schedule, nowUtc, tzMin)`, which skips holidays and breaks with the same `inSchool` / `inBreak` rules and is native-tested.

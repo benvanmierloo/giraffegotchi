@@ -345,11 +345,21 @@ void buildOpenPageScreen() {
   Serial.println("[setup] screen: open page");
 }
 
+// The backlight comes on once, after the first frame is drawn (power-saving D8): displayBegin()
+// leaves it at 0 and TFT_eSPI no longer touches it. Called after every lv_timer_handler().
+bool s_lit = false;
+void lightAfterFirstFrame() {
+  if (s_lit) return;
+  s_lit = true;
+  lv_refr_now(nullptr);
+  if (s_hw.backlight) s_hw.backlight(s_dimmed ? 28 : 255);
+}
+
 // Pump LVGL (and the servers once they exist) for a while: keeps screens drawn
 // during blocking steps.
 void pump(uint32_t ms) {
   const uint32_t t0 = millis();
-  do { lv_timer_handler(); delay(5); } while (millis() - t0 < ms);
+  do { lv_timer_handler(); lightAfterFirstFrame(); delay(5); } while (millis() - t0 < ms);
 }
 
 // A centred message: line, accent line (e.g. the network), optional small line.
@@ -614,6 +624,7 @@ void run(const Hooks& hw, bool firstTime, bool askLanguage) {
     serialKeys();
     housekeeping();
     lv_timer_handler();
+    lightAfterFirstFrame();
     delay(5);
   }
 }

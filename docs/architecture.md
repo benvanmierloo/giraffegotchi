@@ -51,6 +51,7 @@ The registry (`registry.cpp`) holds the `SPECIES[]` list; `main` is the only mod
 
 ```
 loop():
+  powerDarkPoint()            (power-saving: enter dark / light-sleep until a wake / leave dark; before `now`)
   apply latched species swap  (top of loop only — AD-13; lv_refr_now first so "swapping..." shows)
   pet.update(dt)              (world-clock rules; skipped while an egg screen or a game is up)
   updateDayNight() [1/min]    (recompute sun pos + phase; setSkyPhase indexes the ACTIVE biome)
@@ -97,8 +98,25 @@ screen
 - **Touch**: an LVGL pointer indev over the XPT2046 — raw pressed/released (no debounce, so
   taps and rubs see exact press edges), read timer 10 ms, wake-on-tap inside the read
   callback so the tap still reaches the widget. Care actions fire on `LV_EVENT_PRESSED`.
-- **Boot order**: the parts arena allocated first (largest block), then WiFi/NTP (`syncTime`, driver
-  needs the heap), then LVGL init + object tree.
+- **Boot order**: GPIO21 (backlight) driven low and the RGB LED off as the first statements, the parts
+  arena allocated first (largest block), then WiFi/NTP (`syncTime`, driver needs the heap), then LVGL
+  init + object tree, then the first frame (`lv_refr_now`) and only then the backlight.
+- **Power (power-saving)**: `core/power` (`power::Idle`, pure) decides Awake → Dozing → Dimmed → Dark;
+  `main` applies it. Doze = the sleeping look; Dim = backlight 28 + LVGL refresh 200 ms + loop delay
+  20 ms; Dark is applied at one point, `powerDarkPoint()` at the top of `loop()`:
+  - **light sleep only** (`esp_light_sleep_start`, never deep sleep): RAM, LVGL, the rig and the arena stay;
+  - **enter**: save, `Serial.flush`, backlight 0 (LEDC duty 0 — no PWM duty during sleep), panel sleep through
+    `render/display` only (`display::sleep`: waits for a flush, DISPOFF + SLPIN);
+  - **wake sources**: GPIO36 (PENIRQ) and GPIO0 (BOOT), armed with the touch ISR disabled first
+    (`gpio_intr_disable`), restored after (NEGEDGE + `gpio_intr_enable`); the touch is confirmed with
+    `ts.isrWake = true; ts.touched()` (the waking edge is lost), BOOT with `digitalRead(0)`; a rejected sleep
+    (a pin already low) is a GPIO wake; unconfirmed wakes are silent (dark again, counted);
+  - **after any wake** one loop pass runs with the panel asleep and nothing rendered, so the normal care tick
+    charges the gap first; a lit wake then **refreshes before the backlight** (`lv_refr_now`, DISPON, backlight);
+  - **the waking tap is swallowed**: `touchRead` reports RELEASED until a ≥ 100 ms raw release (only wakes from
+    Dark; Dozing/Dimmed taps act);
+  - **developer**: `-DPOWER_NO_SLEEP` caps the chain at Dimmed — use it with `DEBUG_KEYS` for long serial sessions
+    (serial input cannot wake light sleep). Every backlight write logs `[power] backlight N`.
 
 ## 4. Live species swap (AD-13)
 
@@ -140,7 +158,7 @@ append-only (the blobs index by slot). A factory reset erases the whole NVS.
 1. **core stays hardware-free** — `pet` and `core/*` and `rig/expression` compile under `env:native`; 106 tests are the safety net.
 2. **No species-specific literal outside the descriptor** (paths, geometry, anchors, palette, props).
 3. **Art is compiled in as const LVGL images** (RGB565A8, in flash) by `tools/cut_parts.py`: no filesystem, no PNG decode, no transparency key. Never hand-edit `src/art/*`; fix the cut config or the art and re-cut.
-4. **No direct panel draws** — only the LVGL flush in `render/display.cpp` writes pixels. Objects are created once at boot (the picker, built on open, is the one exception) and only shown/hidden/moved.
+4. **No direct panel draws** — only the LVGL flush in `render/display.cpp` writes pixels (and only `display::sleep`/`wake`/`on` send panel sleep commands). Objects are created once at boot (the picker, built on open, is the one exception) and only shown/hidden/moved.
 5. **One pet writer per frame** by priority `kick > tic > emotion` (AD-5), always through `pet_view`. Every species has a part set (`Species::parts` is non-null); away = `pet_view::setVisible(false)`. The rig's RAM tier lives in the parts arena, which only a species swap rewrites (the picker no longer borrows it). Foreground effects are separate LVGL objects in front of the pet and never touch its parts.
 6. **Custom draw callbacks cull every primitive against the clip area** (`draw::` helpers do); after rewriting a RAM image buffer (the kick ball) `lv_image_cache_drop` + re-set src.
 7. **Heap is tight (no PSRAM)** — no per-frame/per-animation big mallocs; an LVGL assert logs `[lv-assert]` and restarts. The parts arena is allocated first at boot; WiFi/NTP runs before LVGL init.
@@ -154,7 +172,9 @@ append-only (the blobs index by slot). A factory reset erases the whole NVS.
 |---|---|---|
 | Display (ILI9341) | MISO 12, MOSI 13, SCLK 14, CS 15, DC 2, RST -1, BL 21 | HSPI |
 | Touch (XPT2046) | IRQ 36, MOSI 32, MISO 39, CLK 25, CS 33 | VSPI |
-| Backlight PWM | GPIO 21 via `ledc` ch 0, 5 kHz, 8-bit | — |
+| Backlight PWM | GPIO 21 via `ledc` ch 0, 5 kHz, 8-bit; driven low first in `setup()`, duty 0 while dark | — |
+| Wake sources (light sleep) | GPIO 36 (touch PENIRQ), GPIO 0 (BOOT), both low-level | — |
+| RGB LED (unused) | GPIO 4/16/17, active low: driven high (off) at boot | — |
 | Speaker (unused) | GPIO 26 | — |
 
 Touch is calibrated with raw bounds `TS_MINX/MAXX/MINY/MAXY`; the display is upright (`setRotation(1)`, 320×240) — there is no flipped build.

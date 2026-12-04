@@ -13,5 +13,6 @@ namespace play_save {
   Rec& rec(int slot);                     // the slot's record: edit it, then markDirty() (or writeNow())
   void markDirty();                       // persisted by tick() (<= once / 5 s)
   void writeNow();                        // persist at once (game end, trick learned, new best)
+  void flushIfDirty();                    // persist now if anything changed (before going dark)
   void tick(uint32_t now);                // throttled write when dirty
 }

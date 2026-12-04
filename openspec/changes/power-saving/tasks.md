@@ -60,16 +60,18 @@ Each numbered group is one story. For each story: build it, `bun upload`, verify
 
 ## 4. Going dark and waking
 
-- [ ] 4.0 Backlight ownership (design D8): remove `-DTFT_BACKLIGHT_ON=HIGH` from `platformio.ini`, drive GPIO21 low as the first statement of `setup()`, and light the backlight only after the first frame is drawn. Verify on device: a normal power-up shows no blank-panel flash and then lights, and setup mode still lights.
-- [ ] 4.1 Add `display::sleep()` / `display::wake()` to `src/render/display.{h,cpp}`. Sleep: wait for the flush, then `0x28` + `0x10`. Wake: `0x11`, 120 ms, `0x29`. Drive the RGB LED pins off once at boot in `setup()`. Verify: `bun compile` passes, and the RGB LED stays dark on the device.
-- [ ] 4.2 Add `enterDark()` / `leaveDark()` in `src/main.cpp` (design D5): save, flush serial, backlight 0, panel sleep, arm GPIO36/GPIO0 and the timer, light sleep. Leave dark by panel wake, then `lv_refr_now()`, then backlight 255. Verify on device: the screen goes dark about 1 min after the dim, the meter reading matches the spike, and a tap relights the current scene without a stale-frame flash.
-- [ ] 4.3 Wake handling (design D6): read the wake cause, confirm a touch or BOOT press, and treat an unconfirmed wake as silent. Swallow the waking tap until a ≥ 100 ms release. Verify on device:
+- [x] 4.0 Backlight ownership (design D8): remove `-DTFT_BACKLIGHT_ON=HIGH` from `platformio.ini`, drive GPIO21 low as the first statement of `setup()`, and light the backlight only after the first frame is drawn. Verify on device: a normal power-up shows no blank-panel flash and then lights, and setup mode still lights. _(serial-verified: `[power] backlight 0` at `displayBegin`, exactly one `255` after the first frame at a normal boot, setup mode lights once after its first screen; the dark-room look at the power-up (no blank-panel flash) is an on-device check pending)_
+- [x] 4.1 Add `display::sleep()` / `display::wake()` to `src/render/display.{h,cpp}`. Sleep: wait for the flush, then `0x28` + `0x10`. Wake: `0x11`, 120 ms, `0x29`. Drive the RGB LED pins off once at boot in `setup()`. Verify: `bun compile` passes, and the RGB LED stays dark on the device. _(compile- and serial-verified; `display::wake()` is split into `wake()` (SLPOUT, honouring 120 ms after SLPIN) and `on()` (DISPON 120 ms after SLPOUT) so the settle overlaps the redraw; RGB LED dark: on-device look pending)_
+- [x] 4.2 Add `enterDark()` / `leaveDark()` in `src/main.cpp` (design D5): save, flush serial, backlight 0, panel sleep, arm GPIO36/GPIO0 and the timer, light sleep. Leave dark by panel wake, then `lv_refr_now()`, then backlight 255. Verify on device: the screen goes dark about 1 min after the dim, the meter reading matches the spike, and a tap relights the current scene without a stale-frame flash. _(serial-verified with short timings: `[power] dark` 10 s after the dim, BOOT (DTR) wakes relight in 154–199 ms with `backlight 255` only after the refresh, heap flat across cycles; the meter reading, a real tap and the no-stale-frame look are on-device checks pending)_
+- [x] 4.3 Wake handling (design D6): read the wake cause, confirm a touch or BOOT press, and treat an unconfirmed wake as silent. Swallow the waking tap until a ≥ 100 ms release. Verify on device:
   - a dark-screen tap on FEED does not feed, and the next tap does;
   - a BOOT press wakes it;
   - a BOOT 3 s hold after waking still shows the settings hint;
   - `[power] wake touch/boot/timer/unconfirmed` lines appear.
-- [ ] 4.4 Lights-out path: tuck-in goes dark 1 min after lights-out. Verify on device: tuck in (or debug `b`), and the screen goes dark about 1 min later and relights on a tap.
-- [ ] 4.5 Document the new invariants in CLAUDE.md "Invariants / gotchas" and in `docs/architecture.md`:
+
+  _(serial-verified: `wake boot` and `wake timer` (a `-DPOWER_TEST_TIMER_MS` developer timer) lines, no unconfirmed wakes with nobody touching, BOOT 3.5 s hold from dark shows `[boot] hint shown` and the settings confirm; implemented with the spike's recipe (design D6 "Spike findings"). The swallowed FEED tap, a touch wake 20/20 and a held finger: on-device checks pending)_
+- [x] 4.4 Lights-out path: tuck-in goes dark 1 min after lights-out. Verify on device: tuck in (or debug `b`), and the screen goes dark about 1 min later and relights on a tap. _(serial-verified: `N`, `b` -> `[care] lights out`, `[power] dim`, `[power] dark` 10 s later with `-DLIGHTS_OUT_DARK_MS=10000`; relight on a real tap: on-device check pending)_
+- [x] 4.5 Document the new invariants in CLAUDE.md "Invariants / gotchas" and in `docs/architecture.md`:
   - light sleep only (no deep sleep);
   - panel sleep only through `render/display`;
   - refresh before the backlight comes on;
@@ -77,7 +79,7 @@ Each numbered group is one story. For each story: build it, `bun upload`, verify
   - no LEDC duty during sleep;
   - `NO_SLEEP` for long serial sessions.
   
-  Verify: both files mention each rule.
+  Verify: both files mention each rule. _(done, plus the spike's touch-wake rules)_
 
 ## 5. Care across dark: edge wakes and silent wakes
 

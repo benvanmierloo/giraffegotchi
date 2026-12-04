@@ -41,6 +41,8 @@
 #include "core/play.h"
 #include "play/tuning.h"
 #include <esp_random.h>
+#include <esp_sleep.h>     // light sleep (power-saving D5/D6)
+#include <driver/gpio.h>
 
 // Developer seed values, injected from .env by tools/load_env.py (SEED_*; none in env:gift)
 // and read only by devSeed() (first-time-setup D16). The running firmware reads settings::.
@@ -673,9 +675,7 @@ static const uint32_t LOOP_FULL_MS = 5,  LOOP_DIM_MS = 20;
 #ifdef POWER_NO_SLEEP
 static const bool kNoSleep = true;             // developer build: the chain stops at Dimmed
 #else
-// TODO(power-saving 4.2): enterDark()/leaveDark() do not exist yet, so the chain is capped at Dimmed for
-// now. Group 4 sets this to false (the POWER_NO_SLEEP flag above then keeps the cap).
-static const bool kNoSleep = true;
+static const bool kNoSleep = false;            // Dark = panel asleep + ESP32 light sleep (D5)
 #endif
 static uint32_t s_lastInteract = 0;           // the clock-unknown nap (NAP_AFTER_MS) counts from here
 static power::Idle s_idle;
@@ -684,7 +684,11 @@ static uint32_t s_loopDelay    = LOOP_FULL_MS;
 static bool     s_nameHeld     = false;       // the naming keypad was closed by the idle chain: reopen on activity
 
 static bool     s_lightsOutPending = false;   // dim once the BED tap's finger lifts
+static bool     s_dark         = false;       // Dark is applied: panel asleep, backlight 0; loop() light-sleeps at its top
+static bool     s_swallowTouch = false;       // the tap that woke a dark screen: LVGL sees RELEASED until a raw release (D6)
 
+// The ONE backlight writer (D8): logs every write, so "no flash at boot" and "never lit at night"
+// are checkable on the serial log. Lit only after a fresh frame (setup() end, leaveDark()).
 static void backlight(uint8_t level) {
   Serial.printf("[power] backlight %u\n", (unsigned)level);
   ledcWrite(TFT_BL, level);                   // core 3+: ledc is pin-addressed
@@ -1286,7 +1290,7 @@ static bool powerBusy() {
 static void powerSetDim(bool dim) {
   if (dim == s_dimmed) return;
   s_dimmed = dim;
-  backlight(dim ? BL_DIM : BL_FULL);
+  if (!s_dark) backlight(dim ? BL_DIM : BL_FULL);   // dark: leaveDark() lights it, after a fresh frame
   lv_timer_set_period(lv_display_get_refr_timer(lv_display_get_default()), dim ? REFR_DIM_MS : REFR_FULL_MS);
   s_loopDelay = dim ? LOOP_DIM_MS : LOOP_FULL_MS;
 }
@@ -1312,7 +1316,8 @@ static void powerApply(power::Result r) {
     Serial.printf("[power] %s\n", NAMES[(int)r.stage]);
     if (r.stage != Stage::Awake && (s_pickerOpen || namepad::isOpen())) powerCancelModals();
   }
-  // TODO(power-saving 4.2): Stage::Dark -> enterDark(); a wake -> leaveDark(). Capped at Dimmed until then.
+  // Dark itself is applied at the top of loop() (powerDarkPoint): this only latches the stage, because
+  // it also runs from touchRead inside lv_timer_handler.
   powerSetDim(r.stage == Stage::Dimmed || r.stage == Stage::Dark);
   if (s_nameHeld && r.stage == Stage::Awake) { s_nameHeld = false; scheduleNaming(millis(), NAME_AFTER_BOOT_MS); }
 }
@@ -1342,7 +1347,169 @@ static bool touchPoint(int& x, int& y) {
   return true;
 }
 
+// --- going dark and waking (power-saving D5, D6) ---
+// ONE dark point: powerDarkPoint() at the very top of loop(). There no LVGL flush is in progress, and the
+// same pass then charges the gap at the normal pet.update(now - lastTick) line (D7: one care path).
+//   stage Dark, not applied  -> enterDark(): save, Serial.flush, backlight 0, panel sleep
+//   stage Dark               -> darkSleep(): arm GPIO36/GPIO0 (+ timer), light sleep, classify the wake
+//   lit wake                 -> s_idle activity / litWake: the pass runs dark (gap charged, flags refreshed,
+//                               nothing rendered), the next loop top runs leaveDark()
+//   silent wake              -> the pass runs dark, the next loop top sleeps again
+//   stage not Dark, applied  -> leaveDark(): refresh the whole screen, DISPON, then backlight
+// While dark nothing is rendered (lvglPass) and touchRead does not run.
+enum class DarkWake : uint8_t { Touch, Boot, Timer, Unconfirmed };
+static const char* const DARK_WAKE_NAME[] = {"touch", "boot", "timer", "unconfirmed"};
+static const uint32_t SWALLOW_RELEASE_MS = 100;   // D6: the waking tap ends after a raw release this long
+static uint32_t s_swallowUpAt   = 0;              // raw release seen at (0 = finger still down)
+static uint32_t s_darkSleeps    = 0;              // light sleeps since boot (the log's #)
+static uint32_t s_unconfirmed   = 0;              // GPIO wakes nobody confirmed (spurious / sub-threshold touch)
+static uint32_t s_unconfLogAt   = 0;
+
+// Timer wake for the dark sleep, in microseconds (0 = GPIO only).
+// TODO(power-saving 5.1): the earliest of care::nextEdgeUtc and main's world-clock timers, + 1 s.
+// -DPOWER_TEST_TIMER_MS=N (developer only): a silent timer wake every N ms, so the dark path is
+// checkable unattended (serial input can't wake light sleep).
+static uint64_t darkTimerUs() {
+#ifdef POWER_TEST_TIMER_MS
+  return (uint64_t)POWER_TEST_TIMER_MS * 1000ULL;
+#else
+  return 0;
+#endif
+}
+
+// Does this timer wake light the screen? TODO(power-saving 5.2): the wake-time, bedtime and
+// school-end edges light (return true); every other edge is silent. Group 4 arms no edge timer.
+static bool darkTimerLights() { return false; }
+
+static void enterDark() {
+  save::writeNow(pet);                // D5 step 1 (also the life blob when dirty)
+  play_save::flushIfDirty();
+  backlight(0);                       // LEDC duty 0: the pad stays low through light sleep
+  display::sleep();                   // waits for a flush in progress, DISPOFF + SLPIN
+  s_dark = true;
+  logHeap("dark");
+}
+
+// Arm, sleep, disarm, classify (the spike's recipe, measurements.md section 5):
+// - A bare gpio_wakeup_enable(36, LOW_LEVEL) turns the touch library's FALLING ISR into a level
+//   interrupt: a finger still down at the wake storms it (20 001 ISR calls measured). So the pin's
+//   CPU interrupt is disabled first, and NEGEDGE + the interrupt are restored after the wake.
+// - The edge that woke the chip is lost (the ISR was off), so the library's isrWake is false and
+//   ts.touched() would not even read the chip: force isrWake = true, then one pressure read. If
+//   nobody touches, the library clears the flag itself. Done BEFORE the panel wake.
+// - A wake pin already low at entry makes esp_light_sleep_start return ESP_ERR_SLEEP_REJECT with
+//   cause UNDEFINED: that runs the same confirm, or a resting finger would loop enter -> reject.
+static DarkWake darkSleep() {
+  esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+  gpio_intr_disable((gpio_num_t)XPT2046_IRQ);
+  gpio_intr_disable(GPIO_NUM_0);                      // (BOOT has no ISR: grownups reads its level)
+  gpio_wakeup_enable((gpio_num_t)XPT2046_IRQ, GPIO_INTR_LOW_LEVEL);
+  gpio_wakeup_enable(GPIO_NUM_0, GPIO_INTR_LOW_LEVEL);
+  esp_sleep_enable_gpio_wakeup();
+  const uint64_t timerUs = darkTimerUs();
+  if (timerUs) esp_sleep_enable_timer_wakeup(timerUs);
+  s_darkSleeps++;
+  Serial.flush();                                    // D5 step 2: the UART stops in light sleep
+  const uint32_t t0 = millis();
+  const esp_err_t err = esp_light_sleep_start();
+  const int io0 = gpio_get_level(GPIO_NUM_0);
+  const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+  gpio_wakeup_disable((gpio_num_t)XPT2046_IRQ);
+  gpio_wakeup_disable(GPIO_NUM_0);
+  gpio_set_intr_type(GPIO_NUM_0, GPIO_INTR_DISABLE);
+  gpio_set_intr_type((gpio_num_t)XPT2046_IRQ, GPIO_INTR_NEGEDGE);   // wakeup_disable does not restore it
+  gpio_intr_enable((gpio_num_t)XPT2046_IRQ);
+  const uint32_t gap = millis() - t0;               // millis() (esp_timer) is corrected across light sleep
+
+  DarkWake w;
+  if (err == ESP_OK && cause == ESP_SLEEP_WAKEUP_TIMER) {
+    w = DarkWake::Timer;
+  } else {                                          // GPIO, or a rejected sleep (a pin already low)
+    ts.isrWake = true;                              // public member: the waking edge was not delivered
+    if (ts.touched()) w = DarkWake::Touch;
+    else if (io0 == 0 || digitalRead(0) == LOW) w = DarkWake::Boot;
+    else w = DarkWake::Unconfirmed;
+  }
+  if (w == DarkWake::Unconfirmed) {
+    s_unconfirmed++;
+    // A sub-threshold press holding PENIRQ low rejects every sleep: log at most once a second.
+    if (s_unconfirmed == 1 || millis() - s_unconfLogAt >= 1000) {
+      s_unconfLogAt = millis();
+      Serial.printf("[power] wake unconfirmed gap=%lums heap=%u count=%lu%s\n", (unsigned long)gap,
+                    (unsigned)ESP.getFreeHeap(), (unsigned long)s_unconfirmed, err != ESP_OK ? " (sleep rejected)" : "");
+    }
+  } else {
+    Serial.printf("[power] wake %s gap=%lums heap=%u sleep#%lu%s\n", DARK_WAKE_NAME[(int)w], (unsigned long)gap,
+                  (unsigned)ESP.getFreeHeap(), (unsigned long)s_darkSleeps, err != ESP_OK ? " (sleep rejected)" : "");
+  }
+  return w;
+}
+
+// The top of loop() (see above). Returns after a wake, lit or silent.
+static void powerDarkPoint() {
+  if (s_idle.stage() == power::Stage::Dark) {
+    if (!s_dark) enterDark();
+    const DarkWake w = darkSleep();
+    const uint32_t now = millis();
+    bool lit = false;
+    switch (w) {
+      case DarkWake::Touch:                         // only a wake from Dark swallows (Dozing/Dimmed taps act)
+        s_swallowTouch = true;
+        s_swallowUpAt = 0;
+        s_lastInteract = now;
+        s_idle.activity(now);
+        lit = true;
+        break;
+      case DarkWake::Boot:                          // grownups::poll sees the press (hint / 3 s hold) from here
+        s_lastInteract = now;
+        s_idle.activity(now);
+        lit = true;
+        break;
+      case DarkWake::Timer:
+        lit = darkTimerLights();
+        if (lit) s_idle.litWake(now);
+        break;
+      case DarkWake::Unconfirmed:                   // silent (D6): the pass charges the gap, then dark again
+        break;
+    }
+    if (lit) display::wake();                       // SLPOUT now: its 120 ms settle overlaps the dark pass
+  } else if (s_dark) {
+    const uint32_t t0 = millis();
+    s_dark = false;
+    display::wake();                                // (no-op when the wake above already sent SLPOUT)
+    lv_obj_invalidate(lv_screen_active());          // the panel still holds the pre-sleep frame
+    lv_refr_now(nullptr);                           // draw the current scene first...
+    display::on();                                  // ...DISPON once the panel has settled...
+    backlight(s_dimmed ? BL_DIM : BL_FULL);         // ...and only then light it (no stale-frame flash)
+    Serial.printf("[power] lit in %lums\n", (unsigned long)(millis() - t0));
+  }
+}
+
+// lv_timer_handler, except while dark: nothing is rendered to a sleeping panel and touchRead does
+// not run (the pass after a wake only charges the gap; leaveDark refreshes the whole screen).
+static void lvglPass() {
+  if (!s_dark) lv_timer_handler();
+}
+
 static void touchRead(lv_indev_t*, lv_indev_data_t* d) {
+  if (s_swallowTouch) {                 // the tap that woke a dark screen (D6): only wakes, never acts
+    int x, y;
+    const uint32_t now = millis();
+    if (touchPoint(x, y)) {
+      s_swallowUpAt = 0;
+      powerActivity();                  // a resting finger keeps the screen lit, as any finger does
+    } else if (!s_swallowUpAt) {
+      s_swallowUpAt = now ? now : 1;
+    } else if (now - s_swallowUpAt >= SWALLOW_RELEASE_MS) {
+      s_swallowTouch = false;
+      Serial.println("[power] wake tap released");
+    }
+    s_touchDown = false;                // BOOK hold, bath, games, pethit, party: none of them see it
+    d->point.x = s_tx;
+    d->point.y = s_ty;
+    d->state = LV_INDEV_STATE_RELEASED;
+    return;
+  }
   s_touchDown = touchPoint(s_tx, s_ty);
   if (s_touchDown) {
     powerActivity();
@@ -1660,11 +1827,10 @@ static void openSettingsFromPet() {
 
 // Display + touch bring-up, shared by the pet boot and setup mode (setupmode::Hooks).
 static void displayBegin() {
-  tft.init();
+  tft.init();                    // no TFT_BACKLIGHT_ON: init() leaves GPIO21 alone (power-saving D8)
   tft.setRotation(1);            // landscape 320x240, upright (the only orientation)
-  // Backlight PWM AFTER tft.init() — init() drives TFT_BL in digital mode.
   ledcAttach(TFT_BL, 5000, 8);
-  backlight(BL_FULL);
+  backlight(0);                  // stays dark: lit only after the first frame (setup() end / setup mode)
   display::begin(tft);
 }
 static void touchBegin() {
@@ -1702,6 +1868,12 @@ static void devSeed() {
 }
 
 void setup() {
+  // Backlight off FIRST (power-saving D8): nothing lights the panel before a frame is drawn. The
+  // bootloader's ~0.3 s before this is out of firmware reach (GPIO21 floats there).
+  pinMode(TFT_BL, OUTPUT);
+  digitalWrite(TFT_BL, LOW);
+  static const uint8_t RGB_LED[] = {4, 16, 17};   // the CYD's RGB LED, active low: off for good
+  for (uint8_t p : RGB_LED) { pinMode(p, OUTPUT); digitalWrite(p, HIGH); }
   Serial.begin(115200);
   logHeap("boot");
 
@@ -1849,10 +2021,15 @@ void setup() {
     Serial.printf("[setup] child name '%s', birthday %s %u/%u, language %s\n", settings::childName(),
                   bday ? "set" : "none", (unsigned)bd, (unsigned)bm, settings::language() == UI_LANG_EN ? "EN" : "NL");
   }
+  // The first frame, then the backlight: the one place a boot lights the screen (D8).
+  // TODO(power-saving 6.2/6.3): a quiet / night boot skips this and starts in Dark.
+  lv_refr_now(nullptr);
+  backlight(BL_FULL);
   logHeap("setup done");
 }
 
 void loop() {
+  powerDarkPoint();   // power-saving D5/D6: goes dark / light-sleeps / leaves dark; BEFORE `now` and the care tick
   const uint32_t now = millis();
 
   // Apply a latched species swap at exactly ONE point — the top of loop() (AD-13).
@@ -2073,7 +2250,7 @@ void loop() {
     lv_label_set_text(s_pkTitle, tr(TextId::PickChoose));
   }
   if (grownups::modal()) {
-    lv_timer_handler();
+    lvglPass();
     delay(s_loopDelay);
     return;
   }
@@ -2099,7 +2276,7 @@ void loop() {
   const bool modalUp = s_pickerOpen || namepad::isOpen();
   if (modalUp != s_fxPaused) { s_fxPaused = modalUp; fx::pause(s_fxPaused, now); }
   if (modalUp) {                    // modal: the scene is frozen + hidden while the picker / keypad is up
-    lv_timer_handler();
+    lvglPass();
     delay(s_loopDelay);
     return;
   }
@@ -2111,9 +2288,9 @@ void loop() {
     eggTick(now);
     if (s_eggOn) {                      // (hatching leaves the egg screen this frame; the rest of loop runs next time)
       save::tick(now, pet);
-      decor::tick(now, !s_dimmed);
+      decor::tick(now, !s_dimmed && !s_dark);
       fx::tick(now);
-      lv_timer_handler();
+      lvglPass();
       delay(s_loopDelay);
       return;
     }
@@ -2316,10 +2493,10 @@ void loop() {
   pet_view::debugStats(now);
   frame_prof::tick(now);
 #endif
-  decor::tick(now, !s_dimmed);    // the day's greeting banner: first time the screen is bright (picker is closed here)
+  decor::tick(now, !s_dimmed && !s_dark);    // the day's greeting banner: first time the screen is bright (picker is closed here)
   fx::tick(now);                  // particles, bubble, banner (loop clock; no lv_anim)
   hud::tick(now);                 // the low-need hop
-  lv_timer_handler();             // input (button events) + render what changed
+  lvglPass();                     // input (button events) + render what changed (nothing while dark)
 
   delay(s_loopDelay);
 }

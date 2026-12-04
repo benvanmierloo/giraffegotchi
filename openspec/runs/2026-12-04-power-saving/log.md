@@ -15,7 +15,7 @@ listed under "Morning checks".
 | 1 spike (serial-visible parts) | serial parts done; human parts pending | (orchestrator commits) | `spikes/power-sleep/` + `measurements.md`. Touch: naive arming storms; guarded arming loses the edge, so confirm with `ts.isrWake = true; ts.touched()`. A sleep with a wake already low is rejected (err 259, cause UNDEFINED). Time survives `esp_restart`. The RC clock runs 0.2–0.9 % fast while dark. BOOT via DTR works. `serial_capture --boot/--allow-reset`. 1.1–1.3 left `[ ]` |
 | 2 pure core | done | see git log (feat(power): idle machine...) | `power::Idle`, `care::nextEdgeUtc`, stepped-gap test; 120 native tests |
 | 3 doze and dim | done (on-device touch checks pending) | see git log (feat(power): doze and dim) | build flag is `-DPOWER_NO_SLEEP` (not `NO_SLEEP`: collides with ESP-IDF rtc.h enum); `[heap] setup done` free=103592 largest8bit=38900; firmware 2,686,181 B |
-| 4 going dark and waking | pending | | |
+| 4 going dark and waking | done (touch/meter/look checks pending) | see git log (feat(power): going dark and waking) | dark at one point (`powerDarkPoint`, top of `loop()`), the spike's guarded arming + forced-`isrWake` confirm, rejected sleep = GPIO wake, swallowed wake tap, backlight off first / lit after the first frame (also setup mode). BOOT wakes relight in 154–199 ms. Unattended runs (short `-D` timings): 6.2 min dark with 0 spurious wakes, then a BOOT wake charged the gap like an awake pet (H/T/F −2 each, 91→89, at the 1.5× baby rate); 17 silent `-DPOWER_TEST_TIMER_MS=20000` wakes with no backlight write and flat heap; BOOT 3.5 s hold from dark and after a short wake both show `[boot] hint shown`; `N`,`b` tuck-in → dark 10 s after lights-out; settings mode (`G`) writes backlight 0 then one 255 after its first screen. `[heap] setup done` free≈101,650 largest8bit=38,900 (group 3: 103,592; the ~1.9 KB is within boot-to-boot WiFi noise, not investigated); heap at each dark entry flat (100,272–100,456). Firmware 2,698,996 B. **A release build now goes dark ~4 min after boot if untouched (expected)**; tap or BOOT wakes it |
 | 5 care across dark | pending | | |
 | 6 nightly time check | pending | | |
 | 7.3 final checks | pending | | |
@@ -35,11 +35,24 @@ listed under "Morning checks".
 - [power-saving/3] `grownups::modal()` (settings confirm) is not busy and may dim — decided for now: accept.
 - [power-saving/3] Debug keys count as activity except `Z`, `i`, `l` — decided for now: yes, so keyed sessions don't dim under you.
 
+- [power-saving/4] Does the waking (swallowed) tap end a nap (the clock-unknown nap or a baby's stage nap)? — decided for now: no. The swallowed tap only wakes the screen (spec: "it SHALL NOT touch the pet or start anything"); the next touch ends the nap as before. It still counts as idle activity, and a finger resting after the wake keeps the screen lit.
+- [power-saving/4] A sub-threshold press (PENIRQ low, pressure below the library's 300) rejects every sleep: the loop then re-enters dark at loop rate (~50/s) until it lifts — decided for now: accept; no NVS write per lap (the save is on the first dark entry only), the `[power] wake unconfirmed` line is throttled to 1/s with a count. A timer-polled fallback is possible if the morning checks show it.
+- [power-saving/4] Lit-wake latency: the wake pass runs dark first (the gap is charged before anything is shown, D7), SLPOUT is sent at the wake so its 120 ms settle overlaps that pass and the full redraw; measured `[power] lit in` 154–199 ms (+ one ~20 ms loop pass) for BOOT wakes — decided for now: fine against the ~250 ms goal; a touch wake adds one pressure read.
+- [power-saving/4] Developer flag `-DPOWER_TEST_TIMER_MS=N`: a silent timer wake every N ms while dark, for unattended checks of the silent path (not in any release build). Group 5 replaces `darkTimerUs()` with the edge timer.
+
 ## Morning checks (need eyes, fingers or the USB power meter)
 - [3.1] Bath or a memory game held 5 min with no touch never dims; a real finger touch on a dozing/dimmed screen acts (FEED feeds, dimmed PLAY plays, cuddle wakes).
 - [3.2] The Z's and nightcap/mask look right on the real panel; no doze on the egg screen or away.
 - [3.3] Dimmed: Z's and grass visibly step slower; a tap restores smooth motion at once.
 - [3.4] Naming keypad left open ~2.5 min closes by itself and reopens (still pending) after the next touch.
+- [4.0] Power-up in a dark room: no blank-panel flash; the screen lights once with the pet drawn. Settings mode (gear 3 s or BOOT 3 s) lights too.
+- [4.1] The RGB LED stays dark (pet and settings mode).
+- [4.2] Meter: the dark stage current matches the spike's `w` (light sleep) reading. A tap relights the current scene with no stale-frame flash (no glimpse of the pre-sleep frame, no white/garbled panel).
+- [4.3] Touch wake 20/20 on the dark screen; serial `[power] wake touch` each time (an `unconfirmed` line on a real tap = the confirm failed).
+- [4.3] Dark-screen tap ON FEED: the screen lights, the pet is NOT fed; the next FEED tap feeds. Same on the pet (no hop, no cuddle) and on BOOK (no picker).
+- [4.3] Hold a finger ~5 s on the dark screen: it wakes, nothing acts, no freeze (no interrupt storm), and after lifting the next tap works.
+- [4.3] A BOOT press on the dark screen lights it; a BOOT 3 s hold after that shows the settings hint (serial-verified via DTR; check it with the real button).
+- [4.4] Tuck in at bedtime: dims at once, dark ~1 min later, a tap relights it with the blanket on.
 
 Spike (group 1): flash it with `pio run -d spikes/power-sleep -t upload`; it starts its dark touch-wake loop 20 s after power-on with no terminal needed. Keys and steps: `spikes/power-sleep/README.md`. Reflash the pet with `bun upload` afterwards. Results go in `openspec/changes/power-saving/measurements.md` (the empty **H** rows):
 - [ ] 1.1 Meter on today's firmware: bright idle, dimmed, busy scene, on USB and on the PKCELL module.

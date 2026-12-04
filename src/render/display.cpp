@@ -7,6 +7,9 @@ namespace {
 
 const int SCR_W = 320, SCR_H = 240, BUF_ROWS = 24;   // 15,360 B draw buffer
 TFT_eSPI* s_tft = nullptr;
+bool      s_asleep = false;
+uint32_t  s_slpInAt = 0, s_slpOutAt = 0;   // millis() of the last SLPIN / SLPOUT
+const uint32_t PANEL_SETTLE_MS = 120;      // ILI9341: SLPIN <-> SLPOUT spacing and the sleep-out settle
 
 // LVGL renders little-endian RGB565; TFT_eSPI's swapBytes turns it into the
 // panel's big-endian order during pushPixels (verified with RGB bars, spike 2.2).
@@ -71,5 +74,38 @@ bool begin(TFT_eSPI& tft) {
   lv_display_add_event_cb(disp, coalesce, LV_EVENT_INVALIDATE_AREA, nullptr);
   return true;
 }
+
+void sleep() {
+  if (!s_tft || s_asleep) return;
+  // D5 step 3: never cut a flush short. The flush is blocking and main calls this outside
+  // lv_timer_handler, so this is a guard, not a wait that happens in practice.
+  lv_display_t* d = lv_display_get_default();
+  const uint32_t t0 = millis();
+  while (d && (d->flushing || d->rendering_in_progress) && millis() - t0 < 200) delay(1);
+  s_tft->writecommand(0x28);   // DISPOFF
+  s_tft->writecommand(0x10);   // SLPIN
+  delay(5);                    // 5 ms before the next command
+  s_slpInAt = millis();
+  s_asleep = true;
+}
+
+void wake() {
+  if (!s_tft || !s_asleep) return;
+  const uint32_t since = millis() - s_slpInAt;
+  if (since < PANEL_SETTLE_MS) delay(PANEL_SETTLE_MS - since);   // a tap during the dark entry
+  s_tft->writecommand(0x11);   // SLPOUT
+  delay(5);                    // pixels (RAMWR) may follow 5 ms later
+  s_slpOutAt = millis();
+  s_asleep = false;
+}
+
+void on() {
+  if (!s_tft) return;
+  const uint32_t since = millis() - s_slpOutAt;
+  if (since < PANEL_SETTLE_MS) delay(PANEL_SETTLE_MS - since);
+  s_tft->writecommand(0x29);   // DISPON
+}
+
+bool asleep() { return s_asleep; }
 
 }  // namespace display
