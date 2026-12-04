@@ -340,64 +340,19 @@ SkyPhase currentSkyPhase() { return s_phaseId; }
 // ---------------------------------------------------------------- controls
 namespace ui {
 
-// Set a button label's text and keep every letter inside the button: a word too
-// wide for Fredoka 14 drops to 12.
-static void setFittedLabel(lv_obj_t* l, const char* text, int maxW) {
-  lv_label_set_text(l, text);
-  lv_obj_set_style_text_font(l, &fredoka_14, 0);
-  lv_obj_update_layout(l);
-  if (lv_obj_get_width(l) > maxW) lv_obj_set_style_text_font(l, &fredoka_12, 0);
-}
-
-// Placeholder context button + status line (kind-care-rules D10); candy-redesign restyles both.
-static const Rect CTX_RECT = {244, 30, 72, 26};   // below the 26 px top bar (group 9 moves it into the action bar)
-static const int  CTX_TEXT_MAX_W = 66;
-static lv_obj_t* s_ctxBtn = nullptr;
-static lv_obj_t* s_ctxLbl = nullptr;
-static TextId    s_ctxId  = TextId::CtxSnack;
+// Status line (kind-care-rules): a cream pill, centred in the scene band y 28..192
+// (clear of the top bar and the action bar). The context button lives in the action bar.
 static lv_obj_t* s_status = nullptr;
 static TextId    s_statusId = TextId::Count;
 
-static void styleButton(lv_obj_t* b, uint16_t bg) {
-  lv_obj_remove_style_all(b);
-  lv_obj_set_style_radius(b, 8, 0);
-  lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(b, draw::col(bg), 0);
-  lv_obj_set_style_bg_color(b, lv_color_darken(draw::col(bg), LV_OPA_30), LV_STATE_PRESSED);
-  lv_obj_set_style_border_color(b, draw::col(C_WHITE), 0);
-  lv_obj_set_style_border_width(b, 1, 0);
-  lv_obj_set_flag(b, LV_OBJ_FLAG_SCROLLABLE, false);
-}
-
 void buildControls(lv_obj_t* screen) {
-  // Context button: the one extra care action (D10); main sets its label + action.
-  s_ctxBtn = lv_button_create(screen);
-  styleButton(s_ctxBtn, C_NAVY);
-  lv_obj_set_pos(s_ctxBtn, CTX_RECT.x, CTX_RECT.y);
-  lv_obj_set_size(s_ctxBtn, CTX_RECT.w, CTX_RECT.h);
-  s_ctxLbl = lv_label_create(s_ctxBtn);
-  lv_obj_set_style_text_color(s_ctxLbl, draw::col(C_WHITE), 0);
-  lv_obj_center(s_ctxLbl);
-  setFittedLabel(s_ctxLbl, tr(s_ctxId), CTX_TEXT_MAX_W);
-
-  // Status line: centred, on a dark chip so it reads over any biome.
   s_status = lv_label_create(screen);
-  lv_obj_set_width(s_status, 300);
-  lv_obj_set_style_text_align(s_status, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_style_text_color(s_status, draw::col(C_WHITE), 0);
-  lv_obj_set_style_bg_opa(s_status, LV_OPA_70, 0);
-  lv_obj_set_style_bg_color(s_status, draw::col(0x0000), 0);
-  lv_obj_set_style_pad_all(s_status, 4, 0);
-  lv_obj_set_style_radius(s_status, 6, 0);
+  lv_obj_remove_style_all(s_status);
+  lv_obj_add_style(s_status, &theme::statePill, 0);
+  lv_obj_set_style_max_width(s_status, 300, 0);
+  lv_label_set_long_mode(s_status, LV_LABEL_LONG_WRAP);
   lv_obj_align(s_status, LV_ALIGN_TOP_MID, 0, 84);
   draw::show(s_status, false);
-}
-
-lv_obj_t* ctxButton() { return s_ctxBtn; }
-
-void setContext(TextId id) {
-  s_ctxId = id;
-  if (s_ctxLbl) setFittedLabel(s_ctxLbl, tr(id), CTX_TEXT_MAX_W);
 }
 
 void setStatus(TextId id) {
@@ -409,7 +364,6 @@ void setStatus(TextId id) {
 }
 
 void relabel() {
-  setContext(s_ctxId);
   setStatus(s_statusId);
 }
 

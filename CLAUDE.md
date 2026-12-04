@@ -9,7 +9,7 @@ duck/"waddles" (marsh), panda/"oreo" (bamboo grove — the default species).
 ## Commands (bun scripts — `bun run help` lists them)
 
 - `bun compile` — build · `bun upload` — flash firmware · `bun uploadfs` — flash sprites (`data/`)
-- `bun flash` — firmware + sprites · `bun native` — 62 unit tests · `bun monitor` — serial
+- `bun flash` — firmware + sprites · `bun native` — 87 unit tests · `bun monitor` — serial
 - `bun run cleanart <sp>` — prep raw art in `img/<sp>/` (bg-remove + align frames; `.backups/` + `cleanart:revert`)
 - `bun prep [species]` — sprite conversion (`img/<sp>/` → `data/<sp>/`) · `bun setup` — one-time `.venv`+Pillow+numpy
 - Rule: `bun upload` for code changes; `bun flash`/`uploadfs` when `data/` sprites changed. Upright only (no flipped build).
@@ -70,7 +70,7 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 - **Custom draw callbacks must cull every primitive against the clip area** — LVGL calls them once per invalidated area per 24-row chunk; the `draw::` helpers (`render/draw.h`) cull for you. (Spike: unculled 185 ms → culled 45 ms busy frame.) Keep procedural art cheap.
 - **Heap is tight (no PSRAM): no per-frame or per-animation big mallocs.** The daydream borrows the kick-ball buffer (`anim::setDreamScratch`) because a 12 KB malloc per daydream fragmented the heap until LVGL's draw-time malloc asserted. An LVGL assert logs `[lv-assert]` and restarts (`lvAssertHook`).
 - **Pose buffer is RGB565A8 (3 B/px)**, allocated FIRST at boot at max species size (`sprite::alloc`), never realloc'd. **WiFi/NTP (`syncTime`) runs BEFORE LVGL init** — the WiFi driver needs the heap; built after LVGL's objects it failed to init.
-- **Effects allocate nothing at runtime; no layered opa/scale on composite widgets** (`src/ui/fx`, `decor`): every object is created once at boot and only moved/shown/hidden, motion comes from the loop clock (no `lv_anim`), and opacity/scale on a widget with children makes LVGL allocate a draw layer (heap spike). Controls take colours/fonts only from `theme`.
+- **Effects allocate nothing at runtime; no layered opa/scale on composite widgets** (`src/ui/fx`, `decor`): every object is created once at boot and only moved/shown/hidden, motion comes from the loop clock (no `lv_anim`), and opacity/scale on a widget with children makes LVGL allocate a draw layer (heap spike). Controls take colours/fonts only from `theme` (action bar, top bar, picker via `pickerPanel/Tile/Button`, status pill via `statePill`). The care-rules context button is the sixth `ACTIONS[]` slot (`ui::BTN_CTX`, icon set by `applyContext()`; it stays active while the pet is away, FEED/DRINK/PLAY/CLEAN/BOOK-tap rest). The picker gear is the `icon_gear` image (Fredoka has no `LV_SYMBOL` glyphs). Keep `SIM_ACTIONS` in `tools/sim/app.cpp` in step with `ACTIONS[]`.
 - **One versioned NVS slot per feature.** Care is `"pet"` (v2), life is `"life"` (v1). Life versions migrate records forward, never reset them; neither blob touches the other. Registry slots are **append-only** (both blobs index by slot). A pet's **stage is monotonic**: `life::refresh` only ever raises it, so a wrong clock can't shrink her pet.
 - **Display on HSPI, touch on VSPI** (separate buses); upright only (`setRotation(1)`).
 - Species swap is **latched, applied only at the top of `loop()`** (atomic; no frame straddles two species). Pose buffer is allocated once at the max species size — never realloc on swap.
@@ -85,7 +85,7 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 
 ## Testing
 
-- `bun native` — 60 Unity tests over `pet` + `sky` + `care` + `text` (hardware-free; the automated safety net). Keep core hardware-free.
+- `bun native` — 87 Unity tests over `pet` + `sky` + `care` + `text` + `hearts` + `season` + `rig` + `life` (hardware-free; the automated safety net). Keep core hardware-free.
 - render/anim/main are hardware-bound → verify on-device (Elliot flashes + watches; serial traces `[daynight]`/`[care]`/`[save]`/`[swap]`/`[heap]`/`[png]`). Behavior-neutral A/B baseline: `_bmad-output/implementation-artifacts/epic1-baseline.md`.
 
 ## State (2026-12-03)

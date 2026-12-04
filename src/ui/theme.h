@@ -23,6 +23,7 @@ constexpr uint32_t MINT_DEEP   = 0x1b7a51;   // rims on mint
 constexpr uint32_t SKY_CANDY   = 0xcdeeff;   // DRINK button
 constexpr uint32_t LAVENDER    = 0xe9dcff;   // CLEAN button
 constexpr uint32_t PLAY_PINK   = 0xffd0e7;   // PLAY button
+constexpr uint32_t PEACH       = 0xffdcb8;   // context button (house / medicine / moon / treat)
 constexpr uint32_t SUN         = 0xffd23f;   // BOOK button, badge
 constexpr uint32_t SUN_INK     = 0x5a3d00;   // badge text
 constexpr uint32_t CREAM       = 0xfff8fc;   // top bar (day), picker panel, state pill

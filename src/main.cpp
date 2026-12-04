@@ -632,8 +632,6 @@ static uint32_t s_bookLastSeen = 0;
 static bool     s_bookHolding  = false;
 static bool     s_longFired    = false;
 
-static const uint16_t PK_BG   = 0x2104;      // neutral dark panel
-static const uint16_t PK_TILE = 0x3186;      // tile fill
 static const int PK_COLS = 4, PK_PAGE = 8;   // two rows of tiles per page; "more" pages beyond
 static const int PK_TW = 72, PK_TH = 80, PK_GAP = 5, PK_ICON = 64;
 
@@ -659,7 +657,7 @@ static void pickerFill(int page) {
     const Species& s = speciesAt(i);
     draw::show(s_pkTile[slot], true);
     lv_label_set_text(s_pkName[slot], s.displayName);
-    lv_obj_set_style_border_width(s_pkTile[slot], i == active ? 2 : 0, 0);
+    lv_obj_set_style_border_width(s_pkTile[slot], i == active ? 3 : 0, 0);   // pink ring on the current animal
     if (s_pkFace[slot]) lv_obj_delete(s_pkFace[slot]);
     s_pkFace[slot] = buildFaceIcon(s_pkTile[slot], s.parts, PK_ICON);   // null set -> the name stands alone
     if (s_pkFace[slot]) lv_obj_align(s_pkFace[slot], LV_ALIGN_TOP_MID, 0, 2);
@@ -709,28 +707,25 @@ static void onPickerGear(lv_event_t* e) {   // press stamps, release / press-los
   else s_gearAt = 0;
 }
 
-static lv_obj_t* pickerButton(lv_obj_t* parent, int w, int h, uint16_t bg, int radius) {
+// Picker controls take their look from theme::picker* (candy-redesign 1.4).
+static lv_obj_t* pickerButton(lv_obj_t* parent, int w, int h, lv_style_t* style) {
   lv_obj_t* b = draw::obj(parent, 0, 0, w, h);
+  lv_obj_add_style(b, style, 0);
   lv_obj_set_flag(b, LV_OBJ_FLAG_CLICKABLE, true);
-  lv_obj_set_style_radius(b, radius, 0);
-  lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(b, draw::col(bg), 0);
-  lv_obj_set_style_border_color(b, draw::col(0xFFFF), 0);
+  lv_obj_set_style_border_color(b, theme::col(theme::PINK_DEEP), 0);
   lv_obj_set_style_border_width(b, 0, 0);
   return b;
 }
 static lv_obj_t* label(lv_obj_t* parent, const char* text) {
   lv_obj_t* l = lv_label_create(parent);
-  lv_label_set_text(l, text);
-  lv_obj_set_style_text_color(l, draw::col(0xFFFF), 0);
+  lv_label_set_text(l, text);   // colour + font inherit from the panel / tile / button style
   return l;
 }
 
 static void buildPicker() {
   s_pk = draw::obj(lv_layer_top(), 0, 0, SCR_W, SCR_H);
   lv_obj_set_flag(s_pk, LV_OBJ_FLAG_CLICKABLE, true);   // absorbs taps: nothing reaches the care buttons
-  lv_obj_set_style_bg_opa(s_pk, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(s_pk, draw::col(PK_BG), 0);
+  lv_obj_add_style(s_pk, &theme::pickerPanel, 0);
 
   // Body: title, grid, bottom row — a centred flex column, so the layout adapts
   // to the number of tiles on the page.
@@ -745,7 +740,7 @@ static void buildPicker() {
   lv_obj_set_style_pad_row(grid, PK_GAP, 0);
   lv_obj_set_style_pad_column(grid, PK_GAP, 0);
   for (int slot = 0; slot < PK_PAGE; slot++) {
-    lv_obj_t* t = pickerButton(grid, PK_TW, PK_TH, PK_TILE, 8);
+    lv_obj_t* t = pickerButton(grid, PK_TW, PK_TH, &theme::pickerTile);
     lv_obj_add_event_cb(t, onPickerTile, LV_EVENT_PRESSED, (void*)(intptr_t)slot);
     s_pkFace[slot] = nullptr;           // pickerFill builds it
     s_pkName[slot] = label(t, "");
@@ -756,17 +751,20 @@ static void buildPicker() {
   lv_obj_t* row = draw::obj(s_pkBody, 0, 0, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
   lv_obj_set_style_pad_column(row, 10, 0);
-  lv_obj_t* back = pickerButton(row, 120, 34, 0x4208, 8);
+  lv_obj_t* back = pickerButton(row, 120, 34, &theme::pickerButton);
   lv_obj_add_event_cb(back, onPickerBack, LV_EVENT_PRESSED, nullptr);
   lv_obj_center(label(back, tr(TextId::PickBack)));
-  s_pkMore = pickerButton(row, 80, 34, 0x4208, 8);
+  s_pkMore = pickerButton(row, 80, 34, &theme::pickerButton);
   lv_obj_add_event_cb(s_pkMore, onPickerMore, LV_EVENT_PRESSED, nullptr);
   lv_obj_center(label(s_pkMore, tr(TextId::PickMore)));
-  lv_obj_t* gear = pickerButton(row, 44, 34, 0x4208, 8);   // grown-ups' settings (3 s hold)
+  lv_obj_t* gear = pickerButton(row, 44, 34, &theme::pickerButton);   // grown-ups' settings (3 s hold)
   lv_obj_add_event_cb(gear, onPickerGear, LV_EVENT_PRESSED, nullptr);
   lv_obj_add_event_cb(gear, onPickerGear, LV_EVENT_RELEASED, nullptr);
   lv_obj_add_event_cb(gear, onPickerGear, LV_EVENT_PRESS_LOST, nullptr);
-  lv_obj_center(label(gear, "..."));   // Fredoka has no LV_SYMBOL glyphs: a plain "..." until the picker restyle (candy-redesign 1.4)
+  lv_obj_t* gearImg = lv_image_create(gear);   // Fredoka has no LV_SYMBOL glyphs: a drawn gear icon
+  lv_image_set_src(gearImg, &icon_gear);
+  lv_obj_center(gearImg);
+  lv_obj_set_flag(gearImg, LV_OBJ_FLAG_CLICKABLE, false);
 
   s_pkSwapping = label(s_pk, tr(TextId::PickSwapping));
   lv_obj_center(s_pkSwapping);
@@ -785,14 +783,14 @@ static Ctx wantedCtx() {
 
 static void applyContext() {
   const Ctx want = wantedCtx();
-  static int ctxShown = -1, statusShown = -1;   // touch the labels only on a change (no per-frame relayout)
+  static int ctxShown = -1, statusShown = -1;   // touch the objects only on a change (no per-frame relayout)
   if ((int)want != ctxShown) {
     ctxShown = (int)want;
     switch (want) {
-      case Ctx::Snack: ui::setContext(TextId::CtxSnack); break;
-      case Ctx::Meds:  ui::setContext(TextId::CtxMeds);  break;
-      case Ctx::Home:  ui::setContext(TextId::CtxHome);  break;
-      case Ctx::Bed:   ui::setContext(TextId::CtxBed);   break;
+      case Ctx::Snack: actionbar::setIcon(ui::BTN_CTX, &icon_treat);    break;
+      case Ctx::Meds:  actionbar::setIcon(ui::BTN_CTX, &icon_medicine); break;
+      case Ctx::Home:  actionbar::setIcon(ui::BTN_CTX, &icon_house);    break;
+      case Ctx::Bed:   actionbar::setIcon(ui::BTN_CTX, &icon_moon);     break;
     }
   }
   s_ctx = want;
@@ -805,9 +803,7 @@ static void applyContext() {
   if ((int)status != statusShown) { statusShown = (int)status; ui::setStatus(status); }
 }
 
-static void onContext(lv_event_t*) {
-  if (s_pickerOpen) return;
-  const uint32_t now = millis();
+static void doContext(uint32_t now) {
   switch (s_ctx) {
     case Ctx::Snack: pet.snack(); startEat(now, (int)Consume::Apple); break;
     case Ctx::Meds:  pet.medicine(); break;
@@ -855,15 +851,18 @@ static const ActionDef ACTIONS[] = {
   {ui::BTN_DRINK, &icon_drop, theme::SKY_CANDY},
   {ui::BTN_PLAY,  &icon_ball, theme::PLAY_PINK},
   {ui::BTN_CLEAN, &icon_soap, theme::LAVENDER},
+  {ui::BTN_CTX,   &icon_treat, theme::PEACH},   // context slot: icon follows applyContext()
   {ui::BTN_BOOK,  &icon_book, theme::SUN},
 };
 
-// One handler for all five buttons (LV_EVENT_PRESSED = the press edge): care
+// One handler for all six buttons (LV_EVENT_PRESSED = the press edge): care
 // actions and the BOOK read. All of them rest while the pet is away.
 static void onButton(lv_event_t* e) {
   const int b = (int)(intptr_t)lv_event_get_user_data(e);
   const uint32_t now = millis();
-  if (s_pickerOpen || pet.presence() != Presence::Home) return;   // BOOK hold -> picker still works (loop)
+  if (s_pickerOpen) return;
+  if (b == ui::BTN_CTX) { doContext(now); return; }   // HOME works while away; the others rest
+  if (pet.presence() != Presence::Home) return;       // BOOK hold -> picker still works (loop)
   switch (b) {
     case ui::BTN_BOOK:  pet.read(); return;       // instant on press, like the others
     case ui::BTN_FEED:  pet.meal();  startEat(now, (int)Consume::Apple); rewardFor(Reward::Feed); break;
@@ -1013,7 +1012,6 @@ void setup() {
   logHeap("controls");
   actionbar::build(scr, ACTIONS, sizeof(ACTIONS) / sizeof(ACTIONS[0]), onButton);
   fx::buildBanner(scr);                // after the action bar: the banner draws over the buttons
-  lv_obj_add_event_cb(ui::ctxButton(), onContext, LV_EVENT_PRESSED, nullptr);
   applyContext();
   logHeap("objects built");
 

@@ -178,6 +178,22 @@ def moon():
     save(im, "moon")
 
 
+def gear():
+    """Grown-ups' settings gear for the picker (white on the deep-pink button)."""
+    im, d = canvas(20, 20)
+    cx = cy = 10
+    for i in range(8):
+        a = math.radians(i * 45)
+        ca, sa = math.cos(a), math.sin(a)
+        px, py = -sa, ca
+        pts = [(cx + ca * 5.5 + px * 1.9, cy + sa * 5.5 + py * 1.9), (cx + ca * 9 + px * 1.5, cy + sa * 9 + py * 1.5),
+               (cx + ca * 9 - px * 1.5, cy + sa * 9 - py * 1.5), (cx + ca * 5.5 - px * 1.9, cy + sa * 5.5 - py * 1.9)]
+        poly(d, pts, WHITE)
+    circle(d, cx, cy, 6.6, WHITE)
+    circle(d, cx, cy, 2.6, PINK_D)
+    save(im, "gear")
+
+
 def treat():
     im, d = canvas(20, 20)
     poly(d, [(5.2, 10), (0.8, 5.2), (0.8, 14.8)], PINK_L, PINK_D, 0.7)
@@ -280,7 +296,7 @@ def pumpkin():
 
 
 def main():
-    for f in (bowl, drop, ball, soap, book, house, medicine, moon, treat, hearts, particles, cake, pumpkin):
+    for f in (bowl, drop, ball, soap, book, house, medicine, moon, gear, treat, hearts, particles, cake, pumpkin):
         f()
     print("wrote img/ui/*.png (4x sources)")
 

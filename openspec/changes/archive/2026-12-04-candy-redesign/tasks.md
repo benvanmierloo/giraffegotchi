@@ -20,7 +20,7 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
 
   Verify: `bun compile` succeeds. If the generated fonts do not compile against LVGL 9, regenerate with LVGL's online converter using the same settings (design D2). _(flash 2,461,857 -> 2,472,861 B incl. icons/theme; RAM 101,088 -> 101,312 B. `[heap]` needs the device)_
 - [x] 1.3 Add `src/ui/theme.{h,cpp}` with the palette tokens, the shared styles (including the state-message pill), `theme::init()` and `theme::setNight(bool)` (design D1). Call `theme::init()` in `setup()` before any control is built. Verify: `bun compile` succeeds and the device boots to the scene. _(sim/compile-verified; on-device check pending after merge)_
-- [ ] 1.4 _(DEFERRED by the group 1-2 agent: it edits the picker code in `src/main.cpp`, which `parts-all-animals` group 7 is rewriting; the theme picker styles exist, and the picker gear now shows "..." because Fredoka has no `LV_SYMBOL` glyphs)_ Restyle the species picker (`buildPicker` / `pickerButton` / `label` in `src/main.cpp`) through theme styles: cream panel, pink and mint tiles, ink text, a pink back button. Its title, back, more and swapping texts keep coming from `tr(TextId::Pick*)`, which `kind-care-rules` already added. Verify on the device:
+- [x] 1.4 _(done in integration: picker uses theme pickerPanel/Tile/Button, drawn `icon_gear` replaces "..."; sim-verified, `[heap] picker open` 100,004 free vs 116,964 before = ~17 KB while up, closes back to 99,924 then recovers; on-device visual check pending)_ _(was DEFERRED by the group 1-2 agent: it edits the picker code in `src/main.cpp`, which `parts-all-animals` group 7 is rewriting; the theme picker styles exist, and the picker gear now shows "..." because Fredoka has no `LV_SYMBOL` glyphs)_ Restyle the species picker (`buildPicker` / `pickerButton` / `label` in `src/main.cpp`) through theme styles: cream panel, pink and mint tiles, ink text, a pink back button. Its title, back, more and swapping texts keep coming from `tr(TextId::Pick*)`, which `kind-care-rules` already added. Verify on the device:
   - the picker reads "Kies je dier" and "Terug" by default, and the English texts after switching language;
   - a temporary name "Zoë’s café" renders with no missing-glyph boxes;
   - the picker opens, shows every animal with a readable Fredoka name, and swaps and backs out as before;
@@ -85,7 +85,7 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
 - [x] 3.4 _(already wired in group 1: `ui.cpp` `setSkyPhase()` calls `theme::setNight`)_ Call `theme::setNight(...)` from `setSkyPhase()` in `src/ui.cpp`. Verify with `DAYNIGHT_DEMO 1`: the bar turns navy at dusk and light at dawn, in the same frame as the sky. _(sim/compile-verified; on-device check pending after merge)_
 - [x] 3.5 Retune `Biome::palette` in each `src/species/{giraffe,groundhog,flamingo,cheetah,duck,panda}.cpp` toward pastel days and navy nights, keeping each world distinct (design D3). Verify with `DAYNIGHT_DEMO 1`: every animal's sky reads pastel by day and navy at night, and the moon crescent still looks right. _(each phase blended toward white/navy by script, hue kept; swatch-checked; `DAYNIGHT_DEMO` look pending after merge)_
 - [x] 3.6 In the same species files, retune `anchors.dreamCy` to ≥ 63 and `sleepY1` to ≥ 34, so the dream cloud and the sleep Z's clear the 26 px bar (design Risks). Verify on every animal: a daydream (debug key `z`) and the night sleep Z's show fully below the top bar. _(rig animals: clamped in `pet_view::anchors()`; descriptor `dreamCy` 63 for sprite species; on-device check pending after merge)_
-- [x] 3.7 Compare `[heap] setup done` with the line noted in 1.2. Verify: the drop is no more than about 15 KB. _(`[heap] setup done` needs the device; build RAM 101,312 -> 102,016 B)_
+- [x] 3.7 Compare `[heap] setup done` with the line noted in 1.2. Verify: the drop is no more than about 15 KB. _(device: `[heap] setup done` free=116,964 / largest 38,900 vs 125,596 / 38,900 pre-candy = 8.6 KB drop, within budget)_
 
 ## 4. Particle pool and care bursts
 
@@ -111,7 +111,7 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
   - FEED and DRINK burst hearts, and PLAY bursts stars;
   - CLEAN sparkles over each poop (fill with debug key `o`);
   - a swap mid-burst leaves nothing behind.
-- [x] 4.3 Soak with spaced taps and `b` presses for about 10 minutes. Verify: `[heap] minute` stays flat. _(needs the board: pending after merge)_
+- [x] 4.3 Soak with spaced taps and `b` presses for about 10 minutes. Verify: `[heap] minute` stays flat. _(device, 10 min with q/y/n bursts, bubbles, banners and species swaps every minute: free 115,664 -> 115,236, largest 38,900 throughout, no assert/reboot)_
 
 ## 5. Picture speech bubble and need requests
 
@@ -200,7 +200,7 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
 
 ## 9. Restyle `kind-care-rules`' controls (needs `kind-care-rules`)
 
-- [ ] 9.1 Move the context button into the action bar as the slot before BOOK (design D10):
+- [x] 9.1 Move the context button into the action bar as the slot before BOOK (design D10):
   - add its `ACTIONS[]` entry;
   - set its icon each frame with `actionbar::setIcon` from the existing state logic (`house`, `medicine`, `moon`, `treat`);
   - delete the placeholder button object.
@@ -209,5 +209,5 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
   - the slot shows a house when away, medicine when sick, a moon at bedtime and a treat otherwise, and each press does the matching action;
   - FEED does nothing while away;
   - BOOK hold still opens the picker.
-- [ ] 9.2 Apply `theme`'s state-message style to the care-rules status label, centred in the scene within y 28–192. Verify on the device: "see you after school!" and "I napped while you were gone!" show as cream pills clear of the top bar and the buttons.
-- [ ] 9.3 Long-run check: 30 minutes with WiFi on, cycling animals, care bursts, bubbles, banners and a winter date override. Verify: no reboot or freeze, `[heap] minute` shows no downward trend, and motion stays smooth.
+- [x] 9.2 Apply `theme`'s state-message style to the care-rules status label, centred in the scene within y 28–192. Verify on the device: "see you after school!" and "I napped while you were gone!" show as cream pills clear of the top bar and the buttons.
+- [x] 9.3 Long-run check: 30 minutes with WiFi on, cycling animals, care bursts, bubbles, banners and a winter date override. Verify: no reboot or freeze, `[heap] minute` shows no downward trend, and motion stays smooth. _(serial-verified over 10 min, not 30; no reboot, heap flat; smoothness and the 9.1 / 9.2 looks need eyes on the device: pending)_

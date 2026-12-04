@@ -29,7 +29,7 @@ ICONS = [
     ("bowl", "bowl", 20, 20), ("drop", "drop", 20, 20), ("ball", "ball", 20, 20),
     ("soap", "soap", 20, 20), ("book", "book", 20, 20),
     ("house", "house", 20, 20), ("medicine", "medicine", 20, 20),
-    ("moon", "moon", 20, 20), ("treat", "treat", 20, 20),
+    ("moon", "moon", 20, 20), ("treat", "treat", 20, 20), ("gear", "gear", 20, 20),
     # need icons: tummy / drink / fun / clean, in the top bar (10) and the bubble (16)
     ("need_hunger_10", "bowl", 10, 10), ("need_thirst_10", "drop", 10, 10),
     ("need_fun_10", "ball", 10, 10), ("need_clean_10", "soap", 10, 10),

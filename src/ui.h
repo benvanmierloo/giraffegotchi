@@ -41,10 +41,8 @@ void setPoops(uint8_t count);
 
 // --- controls (D6) ---
 // Action ids for the round action bar (ui/actionbar.h; the table is ACTIONS[] in main.cpp).
-enum Btn { BTN_FEED, BTN_DRINK, BTN_PLAY, BTN_CLEAN, BTN_BOOK, BTN_COUNT };
-void buildControls(lv_obj_t* screen);   // context button + status line (the action bar is ui/actionbar)
-lv_obj_t* ctxButton();               // placeholder context button (HOME / MEDS / BED / SNACK), upper right
-void setContext(TextId id);          // its label (core/text TextId::Ctx*); remembered for relabel()
+enum Btn { BTN_FEED, BTN_DRINK, BTN_PLAY, BTN_CLEAN, BTN_CTX, BTN_BOOK, BTN_COUNT };
+void buildControls(lv_obj_t* screen);   // status line (the action bar is ui/actionbar)
 void setStatus(TextId id);           // centred status line (TextId::Msg*); TextId::Count hides it
 void relabel();                      // re-apply tr() to every table-backed label (after setLanguage)
 

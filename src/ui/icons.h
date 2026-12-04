@@ -15,6 +15,7 @@ extern const lv_image_dsc_t icon_house;   /* 20x20 */
 extern const lv_image_dsc_t icon_medicine;   /* 20x20 */
 extern const lv_image_dsc_t icon_moon;   /* 20x20 */
 extern const lv_image_dsc_t icon_treat;   /* 20x20 */
+extern const lv_image_dsc_t icon_gear;   /* 20x20 */
 extern const lv_image_dsc_t icon_need_hunger_10;   /* 10x10 */
 extern const lv_image_dsc_t icon_need_thirst_10;   /* 10x10 */
 extern const lv_image_dsc_t icon_need_fun_10;   /* 10x10 */

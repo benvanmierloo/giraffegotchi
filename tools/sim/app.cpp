@@ -117,7 +117,7 @@ lv_obj_t* rect(lv_obj_t* parent, int32_t x, int32_t y, int32_t w, int32_t h) {
 // Same table as ACTIONS[] in src/main.cpp (ids = ui::Btn).
 const ActionDef SIM_ACTIONS[] = {
   {0, &icon_bowl, theme::MINT}, {1, &icon_drop, theme::SKY_CANDY}, {2, &icon_ball, theme::PLAY_PINK},
-  {3, &icon_soap, theme::LAVENDER}, {4, &icon_book, theme::SUN},
+  {3, &icon_soap, theme::LAVENDER}, {4, &icon_treat, theme::PEACH}, {5, &icon_book, theme::SUN},
 };
 uint8_t s_needs[4] = {100, 70, 40, 20};   // hunger thirst fun hygiene: the last one is low (its icon hops)
 bool rigHead(int& x, int& y, int& hw) {   // the speech bubble anchors on the rig's live head
@@ -311,18 +311,16 @@ void pickerRoundTrip() {
 void showFaces() {
   const int32_t COLS = 4, TW = 72, TH = 80, GAP = 5, ICON = 64;
   lv_obj_t* pk = rect(lv_layer_top(), 0, 0, SCR_W, SCR_H);
-  lv_obj_set_style_bg_color(pk, c565(0x2104), 0);
+  lv_obj_add_style(pk, &theme::pickerPanel, 0);
   const int32_t rows = (SPECIES_COUNT + COLS - 1) / COLS;
   const int32_t gx = (SCR_W - (COLS * TW + (COLS - 1) * GAP)) / 2;
   const int32_t gy = (SCR_H - (rows * TH + (rows - 1) * GAP)) / 2;
   for (int i = 0; i < SPECIES_COUNT; i++) {
     lv_obj_t* t = rect(pk, gx + (i % COLS) * (TW + GAP), gy + (i / COLS) * (TH + GAP), TW, TH);
-    lv_obj_set_style_bg_color(t, c565(0x3186), 0);
-    lv_obj_set_style_radius(t, 8, 0);
+    lv_obj_add_style(t, &theme::pickerTile, 0);
     if (lv_obj_t* f = buildFaceIcon(t, SPECIES[i].parts, ICON)) lv_obj_align(f, LV_ALIGN_TOP_MID, 0, 2);
     lv_obj_t* l = lv_label_create(t);
     lv_label_set_text(l, SPECIES[i].name);
-    lv_obj_set_style_text_color(l, lv_color_white(), 0);
     lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -1);
   }
   printf("[sim] picker faces: %d tiles\n", SPECIES_COUNT);
