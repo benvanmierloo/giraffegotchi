@@ -97,8 +97,10 @@ Each numbered group is one story: one commit, verified before the next one start
 
 ## 6. Proportions and frame time
 
-- [ ] 6.1 Add `setProportions({body, head, eye}, tweenMs)`, with the spike's baby preset as a dev toggle on `DEBUG_KEYS` `g` (design D10). Verify: in the simulator, `g` tweens to the baby and back with the feet planted. On the device, `g` does the same, and the `petHeadAnchor` log shows y moving down and halfW shrinking during the tween.
-- [ ] 6.2 Measure on the device with a finger dragging for 10 s at grown-up and at baby proportions. Record the `[rig]` averages and maxima in `measurements.md`. Verify: the grown-up average is ≤ 20 ms and the baby average ≤ 33 ms. If the baby is over budget, have the cut tool emit pre-scaled baby parts (flash tier), then re-measure.
+- [x] 6.1 Add `setProportions({body, head, eye}, tweenMs)`, with the spike's baby preset as a dev toggle on `DEBUG_KEYS` `g` (design D10). Verify: in the simulator, `g` tweens to the baby and back with the feet planted. On the device, `g` does the same, and the `petHeadAnchor` log shows y moving down and halfW shrinking during the tween. _(serial/sim-verified; on-device visual/touch check pending)_
+  _(`setProportions` came with group 2 (the sim's `g`). Device: `DEBUG_KEYS` `g` → `pet_view::toggleBaby`; the head anchor logs at 10 Hz from the toggle: y 41 → 90 → 104 → 107 → 108, halfW 53 → 37 → 33 → 32. Sim `--toggle-at` frames: feet stay on y=191.)_
+- [x] 6.2 Measure on the device with a finger dragging for 10 s at grown-up and at baby proportions. Record the `[rig]` averages and maxima in `measurements.md`. Verify: the grown-up average is ≤ 20 ms and the baby average ≤ 33 ms. If the baby is over budget, have the cut tool emit pre-scaled baby parts (flash tier), then re-measure. _(measured with the `DEBUG_KEYS` `w` synthetic finger sweep (nobody could touch the board); real-finger re-check pending)_
+  _(Pet's own draw 5–6 ms avg at both sizes; whole refresh minus the scenery-only baseline ~16–20 ms grown-up, ~8–13 ms baby; whole refresh 36 ms grown-up (the scenery alone is 16–20 ms), 27–30 ms baby. The baby is within budget by every measure, so no pre-scaled baby parts. Logged as an open question which number the 20 ms means; see measurements.md.)_
 
 ## 7. Integration check
 

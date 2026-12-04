@@ -124,3 +124,35 @@ the scene behind it is redrawn too (+~25 ms on the worst frame).
 Care actions (`f d p p p k c z`), away/back, Sleepy via `e` and via `N` + `b` (tuck-in), and a
 swap to the giraffe and the groundhog ran without a crash or `[lv-assert]`. FEED's first food
 decode still keeps its 4.8 KB buffer (largest 18,420 → 13,300), as before this change.
+
+## 6.1 / 6.2 Proportions and frame time (board, `-DDEBUG_KEYS`, panda, forced day)
+
+Nobody could touch the board, so the "finger" is the `DEBUG_KEYS` `w` sweep: a synthetic
+pointer, pressed, tracing a 260×190 px figure over the whole screen every 2.5 s for 10 s, fed
+to the rig only (not to the LVGL indev, so no button fires). It is a worst case: the eyes and
+the head lean change almost every frame, and the mouth opens whenever it crosses the pet.
+
+`g` (baby, 600 ms tween), head anchor at 10 Hz during the tween:
+`x=156 y=41 halfW=53` → `y=90 halfW=37` → `y=104 halfW=33` → `y=107 halfW=32` → rests at
+`y=108 halfW=32`; back to grown-up: `y=40..41 halfW=53`. The sim (`--toggle-at`) shows the
+feet planted on y=191 through the tween.
+
+3 s windows fully inside a sweep:
+
+| Sweep | whole refresh avg | whole max | pet parts avg | pet parts max |
+|---|---|---|---|---|
+| grown-up | 36.0–36.5 ms | 70–71 ms | 5.4–5.6 ms | 11.6 ms |
+| baby | 27.4–29.6 ms | 51–60 ms | 5.3–6.2 ms | 17.5 ms |
+| pet hidden (`a`): scenery only | 16.4–19.7 ms | 29–33 ms | — | — |
+
+Against the spec (grown-up ≤ 20 ms avg, baby ≤ 33 ms avg):
+- **The pet's own redraw** (its parts' blits) is 5–6 ms at both sizes: well within.
+- **Whole refresh minus the scenery-only baseline** (the pet's full cost, including the
+  scene redrawn behind it and the SPI flush of its area): grown-up ~16–20 ms, baby ~8–13 ms.
+  Within, the grown-up one only just.
+- **The whole refresh** is over 20 ms for the grown-up (36 ms) because the scenery alone is
+  16–20 ms; the baby (27–30 ms) is within 33 ms.
+
+The baby is within budget by every measure, so no pre-scaled baby parts were cut. The
+grown-up is cheaper per part but costs more per frame than the baby, because each head-lean
+step redraws and flushes a bigger rectangle (head ~106×89 px).

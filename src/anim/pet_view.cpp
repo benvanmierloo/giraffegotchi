@@ -23,6 +23,7 @@ pet_view::Mouth s_mouth = pet_view::Mouth::Auto;
 #ifdef DEBUG_KEYS
 bool       s_baby = false;
 uint32_t   s_sweepT0 = 0, s_sweepMs = 0;
+uint32_t   s_anchorNext = 0;      // next [rig] head anchor line
 #endif
 
 const PartSet* activeParts() { return activeSpecies().parts; }
@@ -184,6 +185,7 @@ void toggleBaby(uint32_t now) {
   s_baby = !s_baby;
   s_rig.setProportions(s_baby ? PetRig::BABY : PetRig::GROWN_UP, 600, now);
   Serial.printf("[rig] proportions -> %s\n", s_baby ? "baby" : "grown-up");
+  s_anchorNext = now;   // log the head anchor through the whole tween
 }
 
 void sweep(uint32_t now, uint32_t ms) {
@@ -202,7 +204,6 @@ void sweep(uint32_t now, uint32_t ms) {
 namespace {
 uint32_t s_t0 = 0, s_frames = 0, s_sumUs = 0, s_maxUs = 0, s_statT0 = 0;
 uint32_t s_rigT0 = 0, s_rigFrameUs = 0, s_rigSumUs = 0, s_rigMaxUs = 0;
-uint32_t s_anchorNext = 0;
 bool s_drew = false, s_hooked = false;
 void onRefr(lv_event_t* e) {
   switch (lv_event_get_code(e)) {
