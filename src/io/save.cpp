@@ -39,8 +39,23 @@ namespace {
   static_assert(sizeof(CareBlockV2) == 12, "v2 care block is 12 bytes");
   static_assert(sizeof(PetSaveV2) == 104, "v2 blob is 104 bytes");
 
+  // --- life records (hatch-and-grow D4): their own NVS key "life", own magic + version ---
+  struct LifeSaveV1 {
+    uint8_t magic;                          // LIFE_MAGIC
+    uint8_t ver;                            // 1
+    uint8_t pad[2];
+    life::LifeRec sp[MAX_SP];               // by registry slot (append-only, like the care blocks)
+  };
+  const uint8_t LIFE_MAGIC = 0x4C;
+  const uint8_t LIFE_VER   = 1;
+  static_assert(sizeof(LifeSaveV1) == 324, "life v1 blob is 324 bytes");
+
   Preferences prefs;
   PetSaveV2 s_blob;
+  LifeSaveV1 s_life;
+  bool     s_lifeDirty = false;
+  bool     s_lifeFresh = false;             // created at this boot (no/unknown "life" key)
+  uint32_t s_lifeLast  = 0;
   bool     s_clockKnown = false;           // NTP time set at boot (last-seen is meaningful)
   bool     s_dirty    = false;
   uint32_t s_lastSave = 0;
@@ -156,11 +171,69 @@ void save::restore(Pet& pet) {
                 pet.hygiene(), pet.poopCount(), pet.weight());
 }
 
+// Fresh records: the panda is the egg (and the active animal, set by restoreLife),
+// every other animal is Unstarted until it is first picked.
+static void freshLife() {
+  memset(&s_life, 0, sizeof(s_life));
+  s_life.magic = LIFE_MAGIC;
+  s_life.ver   = LIFE_VER;
+  for (int i = 0; i < MAX_SP; i++) life::clear(s_life.sp[i], life::Kind::Unstarted);
+  const int panda = findSpecies("panda");
+  if (panda >= 0 && panda < MAX_SP) life::clear(s_life.sp[panda], life::Kind::Egg);
+}
+
+static void writeLife() {
+  prefs.putBytes("life", &s_life, sizeof(s_life));
+  s_lifeDirty = false;
+  s_lifeLast  = millis();
+}
+
+void save::restoreLife(Pet& pet) {
+  // Dispatch on stored size + magic + version. A future version must migrate its
+  // records forward here, never reset them; anything unknown starts fresh (no boot loop).
+  const size_t len = prefs.getBytesLength("life");
+  LifeSaveV1 buf;
+  const size_t got = (len == sizeof(buf)) ? prefs.getBytes("life", &buf, sizeof(buf)) : 0;
+  if (got == sizeof(LifeSaveV1) && buf.magic == LIFE_MAGIC && buf.ver == LIFE_VER) {
+    s_life = buf;
+    for (int i = 0; i < MAX_SP; i++) life::sanitize(s_life.sp[i]);
+    s_lifeFresh = false;
+    Serial.println("[life] load v1");
+  } else {
+    Serial.printf("[life] no valid record (len %u) -> fresh\n", (unsigned)len);
+    freshLife();
+    s_lifeFresh = true;
+    // An upgraded device may have booted on another animal: the panda hatches first.
+    const int panda = findSpecies("panda");
+    if (panda >= 0) {
+      captureActive(pet);                       // keep the current animal's care block
+      setActiveSpecies(panda);
+      s_blob.activeIdx = panda;
+      loadActive(pet);
+      writeNow(pet);                            // care blob: only its active id changed
+    }
+    writeLife();
+    Serial.println("[life] fresh: panda=egg, others=unstarted");
+  }
+  for (int i = 0; i < speciesCount() && i < MAX_SP; i++) {
+    const life::LifeRec& r = s_life.sp[i];
+    Serial.printf("[life] %d %s kind%u stage%u cel%u warm%u awake%u epoch%lu name'%s' style%u gifts%u\n",
+                  i, slotName(i), r.kind, r.stage, r.celebrated, r.warmth, r.awakeMin,
+                  (unsigned long)r.hatchEpoch, r.name, r.style, r.gifts);
+  }
+}
+
+life::LifeRec& save::lifeRec(int slot) { return s_life.sp[(slot >= 0 && slot < MAX_SP) ? slot : 0]; }
+bool save::lifeFresh() { return s_lifeFresh; }
+void save::markLifeDirty() { s_lifeDirty = true; }
+void save::writeLifeNow() { writeLife(); }
+
 void save::writeNow(const Pet& pet) {
   captureActive(pet);
   s_blob.activeIdx   = activeSpeciesIndex();
   s_blob.lastSeenUtc = s_clockKnown ? (uint32_t)time(nullptr) : 0;   // D7: unknown clock -> 0
   prefs.putBytes("pet", &s_blob, sizeof(s_blob));
+  if (s_lifeDirty) writeLife();                 // whichever slot is dirty (own flag, own key)
   Serial.printf("[save] write %s last-seen %lu\n", activeSpecies().name, (unsigned long)s_blob.lastSeenUtc);
 }
 
@@ -176,4 +249,5 @@ void save::tick(uint32_t now, const Pet& pet) {
     s_lastSave = now;
     s_dirty    = false;
   }
+  if (s_lifeDirty && now - s_lifeLast >= 5000) writeLife();   // the life key has its own dirty flag
 }

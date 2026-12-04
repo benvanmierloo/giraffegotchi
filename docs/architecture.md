@@ -312,3 +312,18 @@ layers: particles use plain image opacity, the bubble and banner use translate/p
   the spec's `D` was already "force day"; needs a synced clock).
 - Sim: `--needs H,T,F,C`, `--name/--age/--badge`, `--burst heart|star|spark`, `--say [TEXT]`,
   `--banner TEXT` (repeat to queue), `--date M-D` (the date; shoots winter, February, spring, autumn, Halloween, Christmas, 1 Jan), `--birthday M-D --child NAME` (set before the date), `--lang nl|en`; interactively `b y c h`. Shots run on a 33 ms/frame fake clock.
+
+## 11. Life stages (hatch-and-grow)
+
+- **Core:** `src/core/life.{h,cpp}` is hardware-free and native-tested (`test/test_life`): stage from
+  real calendar days (baby 1-2, kid 3-4, teen 5-6, grown 7+), egg warmth, the mash-capped style
+  counters and `decideStyle`, `needRateQ8` (baby x1.5, kid x1.25), `napPolicy`, `schoolExempt`, and
+  `stageProfile` (rig proportions per stage). `main` passes plain inputs (UTC epoch, tz offset, ms).
+- **Save:** NVS key `"life"` (same namespace as `"pet"`), `LifeSaveV1 { magic 0x4C, ver 1, pad, LifeRec[8] }`
+  by registry slot (324 B), own dirty flag written by `save::tick`. Care (`"pet"`, v2) and life never read
+  or write each other. A future `"life"` version migrates its records forward; unknown data = fresh
+  records (panda `Egg` and made active, others `Unstarted`).
+- **Boot order:** `syncTime` -> `save::restore` (care) -> `save::restoreLife` -> `lifeRefreshAll`
+  (clock adopt + stage recompute for every hatched slot; a raised stage leaves a party pending) ->
+  UI -> `updateDayNight` -> `runCatchUp`. `awakeMin` (no-clock fallback) ticks once a minute.
+- Serial: `[life]` lines (`fresh`, `load v1`, per-slot dump, `stage ...`).

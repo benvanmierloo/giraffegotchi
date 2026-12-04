@@ -1,0 +1,128 @@
+#include <unity.h>
+#include <string.h>
+#include "core/life.h"
+
+using namespace life;
+
+void setUp(void) {}
+void tearDown(void) {}
+
+static const int64_t DEC30_NOON = 1798632000;   // 2026-12-30 12:00 UTC
+
+void test_stage_from_day(void) {
+  TEST_ASSERT_EQUAL((int)Stage::Baby,  (int)stageForDay(1));
+  TEST_ASSERT_EQUAL((int)Stage::Baby,  (int)stageForDay(2));
+  TEST_ASSERT_EQUAL((int)Stage::Kid,   (int)stageForDay(3));
+  TEST_ASSERT_EQUAL((int)Stage::Teen,  (int)stageForDay(5));
+  TEST_ASSERT_EQUAL((int)Stage::Grown, (int)stageForDay(7));
+  TEST_ASSERT_EQUAL((int)Stage::Grown, (int)stageForDay(30));
+}
+
+void test_day_counting_across_year(void) {
+  TEST_ASSERT_EQUAL_UINT32(1, dayNumber(20261230, 20261230));
+  TEST_ASSERT_EQUAL_UINT32(3, dayNumber(20261230, 20270101));   // 30 Dec -> 1 Jan
+  TEST_ASSERT_EQUAL_UINT32(3, dayNumber(20240228, 20240301));   // leap year: 28 Feb -> 1 Mar
+  TEST_ASSERT_EQUAL_UINT32(1, dayNumber(20261230, 20261229));   // clock behind the hatch date
+  TEST_ASSERT_EQUAL_UINT32(20261230, ymdFromEpoch(DEC30_NOON, 0));
+  TEST_ASSERT_EQUAL_UINT32(20261231, ymdFromEpoch(DEC30_NOON + 12 * 3600, 60));   // local UTC+1 past midnight
+}
+
+void test_stage_is_monotonic_and_clock_adopts(void) {
+  LifeRec r; hatch(r, DEC30_NOON);
+  strcpy(r.name, "Bao");
+  TEST_ASSERT_FALSE(refresh(r, DEC30_NOON, 0));                              // day 1, still baby
+  TEST_ASSERT_TRUE(refresh(r, DEC30_NOON + 2 * 86400, 0));                   // day 3 -> kid
+  TEST_ASSERT_EQUAL((int)Stage::Kid, (int)r.stage);
+  TEST_ASSERT_TRUE(partyPending(r));                                          // celebrated stays baby
+  TEST_ASSERT_FALSE(refresh(r, DEC30_NOON - 5 * 86400, 0));                  // clock far behind: never lowers
+  TEST_ASSERT_EQUAL((int)Stage::Kid, (int)r.stage);
+  TEST_ASSERT_FALSE(refresh(r, 0, 0));                                        // clock lost: unchanged
+  TEST_ASSERT_EQUAL((int)Stage::Kid, (int)r.stage);
+
+  // Hatched offline: awakeMin counts, then a valid clock adopts without stepping back.
+  LifeRec o; hatch(o, 0);
+  TEST_ASSERT_EQUAL_UINT32(0, o.hatchEpoch);
+  o.awakeMin = 3 * 1440;                                                      // powered on 3 days
+  TEST_ASSERT_TRUE(refresh(o, 0, 0));                                         // fallback: day 4 -> kid
+  TEST_ASSERT_EQUAL((int)Stage::Kid, (int)o.stage);
+  TEST_ASSERT_FALSE(refresh(o, DEC30_NOON, 0));                              // adopts hatch = now - 3 d
+  TEST_ASSERT_EQUAL_UINT32(DEC30_NOON - 3 * 86400, o.hatchEpoch);
+  TEST_ASSERT_EQUAL_UINT32(4, currentDay(o, DEC30_NOON, 0));
+}
+
+void test_egg_cannot_hatch_faster_than_tap_cap(void) {
+  LifeRec r; clear(r, Kind::Egg);
+  uint32_t rem = 0; bool hatched = false; uint32_t ms = 0;
+  while (!hatched && ms < 3600000u) {                         // tap on every 250 ms frame
+    hatched = eggStep(r, rem, 250, 1);
+    ms += 250;
+  }
+  TEST_ASSERT_TRUE(hatched);
+  TEST_ASSERT_EQUAL_UINT8(EGG_TAP_CAP, r.tapPts);
+  TEST_ASSERT_TRUE(ms >= 190000u && ms <= 215000u);           // ~3.3 min: 40 passive points x 5 s
+  TEST_ASSERT_EQUAL_UINT8(3, crackLevel(r.warmth));
+
+  LifeRec q; clear(q, Kind::Egg);                              // untouched: ~8.3 min
+  rem = 0; ms = 0; hatched = false;
+  while (!hatched) { hatched = eggStep(q, rem, 1000, 0); ms += 1000; }
+  TEST_ASSERT_TRUE(ms >= 480000u && ms <= 520000u);
+
+  LifeRec m; clear(m, Kind::Egg);                              // a burst of taps in one call is clamped
+  rem = 0;
+  eggStep(m, rem, 10, 50);
+  TEST_ASSERT_TRUE(m.warmth <= 2 * EGG_TAP_PTS);
+}
+
+void test_style_tie_order_and_all_zero(void) {
+  const uint16_t zero[4] = {0, 0, 0, 0};
+  TEST_ASSERT_EQUAL((int)Style::Sparkly, (int)decideStyle(zero));
+  const uint16_t tie[4] = {0, 40, 18, 0};                      // sporty and sleepyhead both score 256
+  TEST_ASSERT_EQUAL((int)Style::Sporty, (int)decideStyle(tie));
+  const uint16_t foodie[4] = {10, 10, 5, 18};
+  TEST_ASSERT_EQUAL((int)Style::Foodie, (int)decideStyle(foodie));
+
+  LifeRec r; hatch(r, DEC30_NOON);                             // grown-up freezes the style
+  r.counters[1] = 30;
+  refresh(r, DEC30_NOON + 6 * 86400, 0);
+  TEST_ASSERT_EQUAL((int)Stage::Grown, (int)r.stage);
+  TEST_ASSERT_EQUAL((int)Style::Sporty, (int)r.style);
+  TEST_ASSERT_EQUAL_UINT8(GIFT_SWEATBAND, styleGift((Style)r.style));
+}
+
+void test_care_cap_and_rates(void) {
+  LifeRec r; hatch(r, DEC30_NOON);
+  CareCap cap; memset(&cap, 0, sizeof(cap));
+  int counted = 0;
+  for (int i = 0; i < 20; i++) counted += noteCare(r, cap, CareKind::Play, 1000u + i * 1000);
+  TEST_ASSERT_EQUAL(CARE_CAP_PER_HOUR, counted);               // mashing counts 4 an hour
+  TEST_ASSERT_TRUE(noteCare(r, cap, CareKind::Play, 1000u + 3600000u));
+  TEST_ASSERT_EQUAL_UINT16(5, r.counters[1]);
+
+  TEST_ASSERT_EQUAL_UINT16(384, needRateQ8(Stage::Baby));
+  TEST_ASSERT_EQUAL_UINT16(256, needRateQ8(Stage::Grown));
+  TEST_ASSERT_TRUE(schoolExempt(r, 5));                        // unnamed (naming pending): exempt
+  strcpy(r.name, "Bao");
+  TEST_ASSERT_TRUE(schoolExempt(r, 1));                        // day-1 baby stays home
+  TEST_ASSERT_FALSE(schoolExempt(r, 2));
+}
+
+void test_sanitize_cuts_broken_name(void) {
+  LifeRec r; clear(r, Kind::Hatched);
+  r.stage = 9; r.celebrated = 9; r.warmth = 200;
+  memcpy(r.name, "Lo\xC3\xAF" "c\xC3", 7);                     // "Loïc" + half an accent
+  sanitize(r);
+  TEST_ASSERT_EQUAL((int)Stage::Grown, (int)r.stage);
+  TEST_ASSERT_EQUAL_STRING("Lo\xC3\xAF" "c", r.name);
+}
+
+int main(int, char**) {
+  UNITY_BEGIN();
+  RUN_TEST(test_stage_from_day);
+  RUN_TEST(test_day_counting_across_year);
+  RUN_TEST(test_stage_is_monotonic_and_clock_adopts);
+  RUN_TEST(test_egg_cannot_hatch_faster_than_tap_cap);
+  RUN_TEST(test_style_tie_order_and_all_zero);
+  RUN_TEST(test_care_cap_and_rates);
+  RUN_TEST(test_sanitize_cuts_broken_name);
+  return UNITY_END();
+}

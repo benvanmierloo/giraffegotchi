@@ -6,16 +6,16 @@ week uses `-DLIFE_DEMO`.
 
 ## 1. Life core and save record (no visuals)
 
-- [ ] 1.1 Re-read the landed `pet-parts-rig` and `kind-care-rules` code and specs, and
+- [x] 1.1 Re-read the landed `pet-parts-rig` and `kind-care-rules` code and specs, and
   note the real names of four things: the world-clock decay and poop intervals in
   `Pet`, the boot catch-up entry point, the `inSchool` / presence API, and the rig's
   profile and head-anchor API. Update design D5, D8, D11b and D13 if they differ. Verify: the design names match the code on `main`.
-- [ ] 1.2 Add `src/core/life.{h,cpp}` (hardware-free, design D1). It covers: the
+- [x] 1.2 Add `src/core/life.{h,cpp}` (hardware-free, design D1). It covers: the
   `Stage`/`Style`/`CareKind` enums, `LifeRec`, `stageForDay`, `dayNumber`
   (days-from-civil), `effectiveDay` with monotonic reconcile, `eggStep`, `noteCare`
   (with the per-hour cap), `decideStyle`, `needRateQ8`, `napPolicy` and `stageProfile`.
   Verify: `bun compile` succeeds.
-- [ ] 1.3 Add `+<core/life.cpp>` to `[env:native]` `build_src_filter` in
+- [x] 1.3 Add `+<core/life.cpp>` to `[env:native]` `build_src_filter` in
   `platformio.ini`. Add about five small Unity cases in `test/test_life/test_life.cpp`:
   - day → stage (days 1, 2, 3, 7, 30);
   - 30 Dec → 1 Jan is day 3;
@@ -24,7 +24,7 @@ week uses `-DLIFE_DEMO`.
   - style tie order and the all-zero → sparkly case.
   
   Verify: `bun native` passes, with the existing tests still green.
-- [ ] 1.4 In `src/io/save.{h,cpp}`, add the `"life"` NVS key with its own magic and
+- [x] 1.4 (code done; on-device serial check pending, board is not ours; accessor is `save::lifeRec(slot)` because `save::life` shadows the `life::` namespace) In `src/io/save.{h,cpp}`, add the `"life"` NVS key with its own magic and
   version (`LifeSaveV1`, design D4), dispatched on size plus version. Add
   `save::restoreLife()`, `save::life(slot)` and a separate dirty flag written by
   `save::tick`. Fresh records make the panda an `Egg` and the active animal, and the
@@ -33,12 +33,12 @@ week uses `-DLIFE_DEMO`.
   - the first boot prints `[life] fresh: panda=egg, others=unstarted`;
   - every animal's needs in the `[save]` lines are unchanged;
   - a second boot loads `"life"` v1 with no reset.
-- [ ] 1.5 In `setup()` in `src/main.cpp`, wire the boot order from design D5: life
+- [x] 1.5 (code done; stage rate hook waits for 7.1; on-device check pending) In `setup()` in `src/main.cpp`, wire the boot order from design D5: life
   restore, then clock reconcile, then stage recompute, then the rate scale, then the
   catch-up. Add a once-a-minute `awakeMin` tick beside `updateDayNight`. Verify: the
   serial log shows `[life]` before the catch-up trace, and `awakeMin` grows by about 1
   per minute.
-- [ ] 1.6 Add a short "Life stages" section to `docs/architecture.md`, covering the core
+- [x] 1.6 Add a short "Life stages" section to `docs/architecture.md`, covering the core
   module, the `"life"` key and the boot order. Add to the `CLAUDE.md` invariants: "one
   versioned NVS slot per feature; life versions migrate records, never reset them", "registry slots are append-only",
   and "stage is monotonic". Verify: the doc and the notes name files and rules that
@@ -131,7 +131,7 @@ week uses `-DLIFE_DEMO`.
 ## 4. Stages on real days
 
 - [ ] 4.1 Make sure the rig module (`src/rig/`) has the proportions API
-  (`setProfile(body, head, eye, now, tweenMs)`) and
+  (`PetRig::setProportions(RigProportions{body, head, eye}, tweenMs, nowMs)`) and
   a head-anchor accessor (design D8). Add them only if `pet-parts-rig` did not. Apply
   `stageProfile(celebrated stage)` at boot and on swap; animals without a rig are
   unaffected. Verify on the device with debug key `g`: the baby, kid, teen and grown-up
@@ -204,7 +204,7 @@ week uses `-DLIFE_DEMO`.
   at boot, on a stage change, and on a swap. Add one native case for the composed rate, if the hook lives in
   `pet.cpp`. Verify: `bun native` passes, and on the device a baby's meters fall
   visibly faster than a grown-up's in the same demo window.
-- [ ] 7.2 Add naps: a core awake counter, plus `pet.setNapping()`, which pauses the
+- [ ] 7.2 Add naps: a core awake counter, plus `Pet::setStageNap()` (not the clock-unknown `setNap`), which pauses the
   world clock like night sleep and shows as Sleepy. Never nap at night, at school, at
   grandma's, or in the clock-unknown sleep. Any
   touch or care action wakes the pet and resets the counter. Verify on the device, in a
