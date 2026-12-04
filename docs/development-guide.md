@@ -197,6 +197,7 @@ cp tools/parts/panda.toml /tmp/x.toml && bun run cutparts panda --config /tmp/x.
 | `box_feet` | where the feet stand inside the species' sprite box (geom w×h, device px), so the rig stands where the whole-pose sprite stood. Default: bottom-centre |
 | `diff_tol` | how far apart two palette colours must be to count as "different" for `region`/`overlay` (sum of \|dR\|+\|dG\|+\|dB\|, default 48) |
 | `sources` | a table renaming pose names to files, e.g. `[sources]` `closed = "blink2"`: every `source`, `tic_source`, `reference` and palette entry named `closed` loads `img/<species>/blink2.png` |
+| `register` | a table fixing a pose's alignment instead of the head-window search: `[register]` `sleepy = [dx, dy]` (or `[scale, dx, dy]`), source px. For a pose whose head is drawn elsewhere (the duck's slumped sleepy head under its cap); the cut prints it as "fixed by [register]" |
 | `leanPx` | head lean toward the gaze, ±px (default 0 = the rig's 2). Raise it (e.g. 3) for animals whose pupils barely move (flamingo, giraffe) |
 | `sick` | `"overlay"` (default: the `sick_face` part shows) or `"recolor"`: Sick tints the body, head and appendage slots with `sick_colour` (RGB, default `[96, 200, 72]`) at `sick_opa` (1..255, default 90 ≈ 35%). Written to `PartSet.sickRecolor` |
 | `[base]` | head/body split on the reference. `split` picks how (below). For `outline` (the default): `face_seed`, `face_select`, `outline_select`, `ring_px`, `ears_max_y`, `shoulder_y`, `body_top_y`, `neck_top_y`, `neck_inset`, `neck_colour`, `outline_colour` |

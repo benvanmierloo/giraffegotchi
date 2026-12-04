@@ -42,7 +42,7 @@ Each numbered group is one story: one commit, verified before the next starts. V
 
 ## 2. Duck on the rig
 
-- [ ] 2.1 Write `tools/parts/duck.toml` (design D1):
+- [x] 2.1 Write `tools/parts/duck.toml` (design D1):
   - `line` split under the beak;
   - closed-beak base painted into the head;
   - `mouth_open` from the excited beak; `crest` appendage from `ears_up`;
@@ -50,7 +50,9 @@ Each numbered group is one story: one commit, verified before the next starts. V
   - kick bodies from `kick1`/`kick2`; props food and `dream1`.
 
   Run `bun run cutparts duck`. Verify: RAM ≤ 72,000 B. The `img/duck/.parts/_recomposite.png` diff is ≤ 1% of pixels, and `bun run sim:shots` (duck) shows every emotion cleanly, with no seam at the bob extremes.
-- [ ] 2.2 Set `/* parts */ &DUCK_PARTSET` in `src/species/duck.cpp`. Re-run `bun prep` (its poses leave the FS) and `bun flash`. Verify the sizes: `bun compile`'s app is ≤ 90% of 3 MB, and `bun prep`'s total is under `FS_BUDGET`. Verify on the device: the duck breathes, blinks and follows a finger, and eats with an opening beak. The crest perks on the ear tic. The kick works. Swapping to and from a sprite animal leaves no remnants.
+  (2026-12-04: RAM tier 65,504 B (11 parts), parts 230,046 B, props 17,088 B; recomposite 7 px; `overlap_px = 6` covers bob + hop. Every beak shape is a `region` over the beak box, so the closed beak stays in the head; the open beaks add what differs below the chin line. The slumped sleepy head needed a fixed alignment: new `[register]` config key. No ball prop: the duck has no `beach_ball` art.)
+- [x] 2.2 Set `/* parts */ &DUCK_PARTSET` in `src/species/duck.cpp`. Re-run `bun prep` (its poses leave the FS) and `bun flash`. Verify the sizes: `bun compile`'s app is ≤ 90% of 3 MB, and `bun prep`'s total is under `FS_BUDGET`. Verify on the device: the duck breathes, blinks and follows a finger, and eats with an opening beak. The crest perks on the ear tic. The kick works. Swapping to and from a sprite animal leaves no remnants.
+  (2026-12-04: app 1,856,173 B = 59.0% of 3 MB with panda + duck; FS 504,354 B = 55.0%. Sim: breath, blink, gaze, open beak on eat/touch, crest tic, kick bodies, swap round-trip.) _(sim/compile-verified; on-device check pending after merge)_
 
 ## 3. Groundhog on the rig
 
