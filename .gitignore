@@ -19,6 +19,7 @@ docs/other_giraffes/
 .agents/
 .claude/
 _bmad/
+.opencode/
 
 # cleanart originals — kept locally, never committed (any depth)
 .backups/
