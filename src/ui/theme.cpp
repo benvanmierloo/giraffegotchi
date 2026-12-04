@@ -22,7 +22,7 @@ void init() {
   lv_style_set_bg_opa(&topBar, LV_OPA_80);   // over the sky; blends only inside the 26 px strip
   lv_style_set_radius(&topBar, 12);
   lv_style_set_border_width(&topBar, 0);
-  lv_style_set_pad_all(&topBar, 6);
+  lv_style_set_pad_all(&topBar, 0);   // hud places its children absolutely (6 px margins in hud.cpp)
 
   lv_style_init(&topBarText);
   lv_style_set_text_font(&topBarText, font14());

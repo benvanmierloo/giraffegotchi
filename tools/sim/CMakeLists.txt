@@ -47,7 +47,8 @@ file(GLOB RIG_SOURCES CONFIGURE_DEPENDS ${SRC}/rig/*.cpp)
 # The candy chrome (candy-redesign): theme, action bar, icons and the Fredoka fonts
 # are LVGL-only, so the sim builds the real files and can look-check them.
 file(GLOB UI_FONTS CONFIGURE_DEPENDS ${SRC}/ui/fonts/*.c)
-set(UI_SOURCES ${SRC}/ui/theme.cpp ${SRC}/ui/actionbar.cpp ${SRC}/ui/icons.c ${UI_FONTS})
+set(UI_SOURCES ${SRC}/ui/theme.cpp ${SRC}/ui/actionbar.cpp ${SRC}/ui/hud.cpp ${SRC}/ui/fx.cpp ${SRC}/ui/icons.c
+    ${SRC}/render/draw.cpp ${UI_FONTS})
 file(GLOB PART_SETS CONFIGURE_DEPENDS ${SRC}/art/*_parts.c)
 add_executable(pet_sim
   main.cpp

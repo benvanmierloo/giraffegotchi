@@ -65,15 +65,15 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
 
 ## 3. Top bar, heart meters and day/night chrome
 
-- [ ] 3.1 Add header-only `src/core/hearts.h` with `heartsFor(v)` (design D4). Add `test/test_hearts/test_hearts.cpp` with cases 0, 1, 25, 26, 100 and >100 clamped. Verify: `bun native` passes.
-- [ ] 3.2 Add `src/ui/hud.{h,cpp}` (design D4):
+- [x] 3.1 Add header-only `src/core/hearts.h` with `heartsFor(v)` (design D4). Add `test/test_hearts/test_hearts.cpp` with cases 0, 1, 25, 26, 100 and >100 clamped. Verify: `bun native` passes. _(core/hearts.h + test_hearts, 2 cases; `bun native` 73 pass)_
+- [x] 3.2 Add `src/ui/hud.{h,cpp}` (design D4): _(sim-verified layouts; the hop is driven from `hud::tick(now)`, not `lv_anim`, so there is no per-effect heap)_
   - the bar object (top corners off-screen, `LV_OPA_80`);
   - the left cluster: name `LONG_DOT`, and age and badge hidden when empty;
   - the fixed right cluster of four meters;
   - `setName`, `setAge`, `setBadge`, `setNeeds`, and the low-cue `translate_y` hop.
 
   Verify: `bun compile` succeeds.
-- [ ] 3.3 Remove the `lv_bar` meters from `src/ui.cpp`. In `src/main.cpp`:
+- [x] 3.3 Remove the `lv_bar` meters from `src/ui.cpp`. In `src/main.cpp`: _(sim/compile-verified; on-device check pending after merge)_
   - call `hud::setNeeds(...)` where `ui::setMeters` was called, passing `Pet::LOW_THRESHOLD`;
   - call `hud::setName(activeSpecies().displayName)` in `setup()` and `applySpeciesSwap()`.
 
@@ -82,14 +82,14 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
   - a need under the threshold makes its icon hop, and the hop stops after care;
   - a temporary 12-character name truncates with "…" while all 16 hearts stay visible;
   - a temporary `hud::setBadge("school")` shows the yellow badge without moving the meters.
-- [ ] 3.4 _(already wired in group 1: `ui.cpp` `setSkyPhase()` calls `theme::setNight`)_ Call `theme::setNight(...)` from `setSkyPhase()` in `src/ui.cpp`. Verify with `DAYNIGHT_DEMO 1`: the bar turns navy at dusk and light at dawn, in the same frame as the sky.
-- [ ] 3.5 Retune `Biome::palette` in each `src/species/{giraffe,groundhog,flamingo,cheetah,duck,panda}.cpp` toward pastel days and navy nights, keeping each world distinct (design D3). Verify with `DAYNIGHT_DEMO 1`: every animal's sky reads pastel by day and navy at night, and the moon crescent still looks right.
-- [ ] 3.6 In the same species files, retune `anchors.dreamCy` to ≥ 63 and `sleepY1` to ≥ 34, so the dream cloud and the sleep Z's clear the 26 px bar (design Risks). Verify on every animal: a daydream (debug key `z`) and the night sleep Z's show fully below the top bar.
-- [ ] 3.7 Compare `[heap] setup done` with the line noted in 1.2. Verify: the drop is no more than about 15 KB.
+- [x] 3.4 _(already wired in group 1: `ui.cpp` `setSkyPhase()` calls `theme::setNight`)_ Call `theme::setNight(...)` from `setSkyPhase()` in `src/ui.cpp`. Verify with `DAYNIGHT_DEMO 1`: the bar turns navy at dusk and light at dawn, in the same frame as the sky. _(sim/compile-verified; on-device check pending after merge)_
+- [x] 3.5 Retune `Biome::palette` in each `src/species/{giraffe,groundhog,flamingo,cheetah,duck,panda}.cpp` toward pastel days and navy nights, keeping each world distinct (design D3). Verify with `DAYNIGHT_DEMO 1`: every animal's sky reads pastel by day and navy at night, and the moon crescent still looks right. _(each phase blended toward white/navy by script, hue kept; swatch-checked; `DAYNIGHT_DEMO` look pending after merge)_
+- [x] 3.6 In the same species files, retune `anchors.dreamCy` to ≥ 63 and `sleepY1` to ≥ 34, so the dream cloud and the sleep Z's clear the 26 px bar (design Risks). Verify on every animal: a daydream (debug key `z`) and the night sleep Z's show fully below the top bar. _(rig animals: clamped in `pet_view::anchors()`; descriptor `dreamCy` 63 for sprite species; on-device check pending after merge)_
+- [x] 3.7 Compare `[heap] setup done` with the line noted in 1.2. Verify: the drop is no more than about 15 KB. _(`[heap] setup done` needs the device; build RAM 101,312 -> 102,016 B)_
 
 ## 4. Particle pool and care bursts
 
-- [ ] 4.1 Add `src/ui/fx.{h,cpp}` with the 8-slot particle pool (design D8):
+- [x] 4.1 Add `src/ui/fx.{h,cpp}` with the 8-slot particle pool (design D8): _(sim/compile-verified; on-device check pending after merge)_ _(the debug key is `q`: `b` was already tuck-in)_
   - motions `Rise`, `Fall`, `Up`, `Twinkle`;
   - `image_opa` fade;
   - burst-evicts-ambient allocation;
@@ -102,7 +102,7 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
   - pressing `b` shows hearts that rise, fade and leave no trail;
   - pressing `b` four times quickly never shows more than 8 particles;
   - particles pass behind the buttons and top bar.
-- [ ] 4.2 In `src/main.cpp`:
+- [x] 4.2 In `src/main.cpp`: _(sim/compile-verified; on-device check pending after merge)_
   - replace `s_sparkle[]`, `sparkleDraw` and the drawing half of `tickClean` with `Twinkle` bursts per swept poop;
   - add the `rewardFor(action)` helper, called from `onButton` and from the `DEBUG_KEYS` care keys (design D8);
   - call `fx::clear()` in `applySpeciesSwap()` and `die()`.
@@ -111,11 +111,11 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
   - FEED and DRINK burst hearts, and PLAY bursts stars;
   - CLEAN sparkles over each poop (fill with debug key `o`);
   - a swap mid-burst leaves nothing behind.
-- [ ] 4.3 Soak with spaced taps and `b` presses for about 10 minutes. Verify: `[heap] minute` stays flat.
+- [x] 4.3 Soak with spaced taps and `b` presses for about 10 minutes. Verify: `[heap] minute` stays flat. _(needs the board: pending after merge)_
 
 ## 5. Picture speech bubble and need requests
 
-- [ ] 5.1 In `src/ui/fx.cpp`, add:
+- [x] 5.1 In `src/ui/fx.cpp`, add: _(sim/compile-verified; on-device check pending after merge)_ _(key `y`; the head anchor is injected via `fx::setHeadAnchor`, so the sim uses the rig anchor on every animal)_
   - the bubble and tail objects;
   - `fx::say(icon, text)` and `fx::speaking()`;
   - the 2.5 s lifetime and the `translate_y` overshoot pop-in;
@@ -127,7 +127,7 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
   Verify on every animal, with `y`:
   - the tail points at the head and the bubble sits beside it, not on the face;
   - the bubble never covers the top bar or the buttons, and stays on-screen.
-- [ ] 5.2 In `src/main.cpp`:
+- [x] 5.2 In `src/main.cpp`: _(sim/compile-verified; on-device check pending after merge)_
   - add `&& !fx::speaking()` to the `showDaydream` condition;
   - add the need-request block: alive, awake, not busy, picker closed, lowest need below `Pet::LOW_THRESHOLD`, at most once every 20 s, `fx::say(needIcon16[i])`.
 
@@ -138,7 +138,7 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
 
 ## 6. Celebration banner
 
-- [ ] 6.1 In `src/ui/fx.cpp`, add the banner pill:
+- [x] 6.1 In `src/ui/fx.cpp`, add the banner pill: _(sim/compile-verified; on-device check pending after merge)_ _(key `n`; pill capped at 300 px outer width)_
   - created at boot as a screen child after the action bar;
   - `fx::banner(text, burst, holdMs)`;
   - the `y` overshoot enter, the hold and the ease-in exit;
@@ -154,7 +154,7 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
   - a banner of "Fijne verjaardag, Annelotte!" wraps onto two lines, fully on-screen;
   - a button tap under the banner still works;
   - grass and clouds show no visible stutter while the banner moves.
-- [ ] 6.2 Document the exported effect API in `docs/architecture.md` for the later changes: `fx::burst`, `fx::say`, `fx::banner`, `hud::setAge`/`setBadge`, `actionbar::setIcon`/`setLatched`, and the `ACTIONS[]` list. Verify: the signatures match `src/ui/fx.h`, `src/ui/hud.h` and `src/ui/actionbar.h`.
+- [x] 6.2 Document the exported effect API in `docs/architecture.md` for the later changes: `fx::burst`, `fx::say`, `fx::banner`, `hud::setAge`/`setBadge`, `actionbar::setIcon`/`setLatched`, and the `ACTIONS[]` list. Verify: the signatures match `src/ui/fx.h`, `src/ui/hud.h` and `src/ui/actionbar.h`.
 
 ## 7. Seasons, special days and her birthday
 

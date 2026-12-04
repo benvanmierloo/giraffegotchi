@@ -47,14 +47,14 @@ static const Firefly SAV_FF[] = {
   {30,136}, {55,150}, {72,126}, {250,142}, {286,130}, {306,152},
 };
 static const Biome SAVANNA = {
-  { /* NIGHT     */ {0x0865, 0x2104},   // deep navy
-    /* DAWN      */ {0x39ED, 0x2966},   // cool blue-violet, first light
-    /* SUNRISE   */ {0xFC6D, 0x92E9},   // pink-orange
-    /* MORNING   */ {0xE671, 0xBD2B},   // soft warm gold
-    /* DAY       */ {0x6DBC, 0xCD4B},   // bright blue (original)
-    /* AFTERNOON */ {0xF64F, 0xCD0A},   // warm gold
-    /* SUNSET    */ {0xE36B, 0x6A25},   // deep orange
-    /* DUSK      */ {0x5A2F, 0x2947} }, // purple
+  { /* NIGHT     */ {0x08A6, 0x18E5},   // deep navy
+    /* DAWN      */ {0x31AC, 0x2146},   // cool blue-violet, first light
+    /* SUNRISE   */ {0xFD31, 0x9B4B},   // pink-orange
+    /* MORNING   */ {0xEEF5, 0xC58D},   // soft warm gold
+    /* DAY       */ {0x967D, 0xD5AD},   // bright blue (original)
+    /* AFTERNOON */ {0xFED4, 0xD56C},   // warm gold
+    /* SUNSET    */ {0xEC0E, 0x6205},   // deep orange
+    /* DUSK      */ {0x41CD, 0x2127} }, // purple
   SAV_GRASS, 22,
   SAV_STARS, 9,
   SAV_TREES, 2, drawAcaciaTree,
@@ -72,7 +72,7 @@ extern const Species GIRAFFE = {   // `extern` for external linkage (const is in
   "george",
   "/giraffe",
   /* geom    */ { 150, 160, 85, 34, 165 },
-  /* anchors */ { 155, 101, 52, 202, 86, 216, 42, 230, 42 },
+  /* anchors */ { 155, 101, 52, 202, 86, 216, 42, 230, 63 },
   /* caps    */ CAP_KITE | CAP_KICK,   // the giraffe's signature play moves
   /* anims   */ &GIR_ANIMS,
   /* biome   */ &SAVANNA,

@@ -50,14 +50,14 @@ static const Blade GRV_BAMBOO[] = {
 static const Star GRV_STARS[] = { {24,48}, {60,80}, {250,40}, {272,92}, {306,62}, {40,110} };
 static const Firefly GRV_FF[] = { {22,148}, {58,136}, {78,152}, {252,144}, {288,134}, {312,150} };
 static const Biome GROVE = {
-  { /* NIGHT     */ {0x0845, 0x0903},   // deep indigo, dark jade
-    /* DAWN      */ {0x5A90, 0x1A26},   // lavender mist, shadowed moss
-    /* SUNRISE   */ {0xFD56, 0x3327},   // peach-pink glow, moss
-    /* MORNING   */ {0xCF3A, 0x3BE8},   // misty mint, fresh moss
-    /* DAY       */ {0x861C, 0x4469},   // soft mountain blue, jade
-    /* AFTERNOON */ {0xF6F7, 0x4408},   // warm cream haze, jade
-    /* SUNSET    */ {0xEBCF, 0x2A86},   // rose-coral, deep moss
-    /* DUSK      */ {0x51ED, 0x1184} }, // plum, dark jade
+  { /* NIGHT     */ {0x0886, 0x08E4},   // deep indigo, dark jade
+    /* DAWN      */ {0x4A2E, 0x1A06},   // lavender mist, shadowed moss
+    /* SUNRISE   */ {0xFDD8, 0x4389},   // peach-pink glow, moss
+    /* MORNING   */ {0xDF7C, 0x546B},   // misty mint, fresh moss
+    /* DAY       */ {0xAEBD, 0x5CEC},   // soft mountain blue, jade
+    /* AFTERNOON */ {0xFF59, 0x5C8B},   // warm cream haze, jade
+    /* SUNSET    */ {0xF471, 0x2266},   // rose-coral, deep moss
+    /* DUSK      */ {0x418C, 0x1164} }, // plum, dark jade
   GRV_BAMBOO, 18,
   GRV_STARS,   6,
   nullptr,     0, nullptr,   // no trees — the bamboo stalks are the grove
@@ -69,7 +69,7 @@ extern const Species PANDA = {   // `extern` for external linkage (const is inte
   "oreo",
   "/panda",
   /* geom    */ { 150, 160, 85, 34, 165 },   // same footprint as the giraffe; verify vs data/panda/happy.png
-  /* anchors */ { 155, 101, 52, 202, 86, 216, 42, 230, 42 },  // copied from duck; refine on device
+  /* anchors */ { 155, 101, 52, 202, 86, 216, 42, 230, 63 },  // copied from duck; refine on device
   /* caps    */ CAP_KICK,                     // ball kick; no kite art -> no CAP_KITE
   /* anims   */ &PD_ANIMS,
   /* biome   */ &GROVE,

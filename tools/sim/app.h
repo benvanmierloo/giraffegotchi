@@ -51,6 +51,13 @@ void pickerRoundTrip();
 // scribbles the pose buffer), then attach the part set again.
 void swapRoundTrip();
 
+// Candy chrome (candy-redesign groups 3-6): the real top bar and effects.
+void setNeeds(int hunger, int thirst, int fun, int hygiene);     // hearts + the low hop (< 30)
+void setHudText(const char* name, const char* age, const char* badge);   // null = leave as is
+void fxBurst(int kind, int n);              // 0 hearts, 1 stars, 2 sparkles at the middle of the scene
+void fxSay(const char* text);               // picture bubble beside the head (text optional)
+void fxBanner(const char* text);            // celebration banner (queued like the firmware)
+
 PetRig& rig();
 uint32_t arenaBytes();
 

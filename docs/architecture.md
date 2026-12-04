@@ -265,3 +265,35 @@ a transparent hit container that tiles y 196-240.
 3. Look-check without the board: `bun run sim -- --shot x.png --species panda` draws the real bar
    (`--pointer X,Y --press` taps it, `--latch ID` shows the ring, `--night` flips the theme); keep
    `SIM_ACTIONS` in `tools/sim/app.cpp` in step with `ACTIONS[]`.
+
+### Top bar, effects and the exported effect API (groups 3-6)
+
+All three modules are LVGL-only (the simulator builds them), created once at boot, and never
+allocate at runtime: motion is computed from the loop's clock in `tick(now)` (no `lv_anim`, no
+layers: particles use plain image opacity, the bubble and banner use translate/position only).
+
+- **`src/ui/hud.{h,cpp}`** - the 26 px top bar (`hud::build(screen)`, after the scene).
+  `hud::setName(const char*)`, `hud::setAge(const char*)`, `hud::setBadge(const char*)` (null or
+  empty hides age/badge; the name shrinks first, the four heart meters never move),
+  `hud::setNeeds(const uint8_t v[4], uint8_t lowThreshold)` (hunger, thirst, fun, hygiene;
+  hearts = `heartsFor(v)` from `core/hearts.h`; a low need hops, never turns red) and
+  `hud::tick(now)` for the hop.
+- **`src/ui/fx.{h,cpp}`** - `fx::build(sceneRoot)` (8 particle images + the bubble, after the
+  kite) and `fx::buildBanner(screen)` (after the action bar). Then:
+  `fx::burst(Particle, x, y, n, spread = 30, Motion = Auto)` (Heart/Star rise, Spark twinkles,
+  Flake/Petal/Leaf fall; a burst takes free slots, then evicts ambient ones),
+  `fx::say(icon16, text = nullptr)` + `fx::speaking()` (2.5 s picture bubble beside the head),
+  `fx::banner(text, Burst = None, holdMs = 1700)` (queue of 3, texts to 48 bytes, wraps to two
+  lines, 4th request logged and dropped), `fx::tick(now)` (once per loop, before
+  `lv_timer_handler()`), `fx::pause(on, now)` (the picker), `fx::clear()` (species swap, the pet
+  leaving), `fx::seed()`, `fx::setHeadAnchor(fn)`.
+- The bubble's head anchor is injected: `main.cpp` installs `headForFx` (the rig's
+  `petHeadAnchor`, else the descriptor's `sleepX0/sleepY0` with halfW 0); the simulator installs
+  the rig's own.
+- **`actionbar::setIcon(id, icon)` / `actionbar::setLatched(id, on)`** and the `ACTIONS[]` list
+  are described above.
+- Care rewards live in `main.cpp` `rewardFor(Reward)` (FEED/DRINK hearts at the mouth, PLAY stars
+  over the head, CLEAN twinkles per swept poop); the DEBUG_KEYS care keys call it too. Debug keys
+  (build with `-DDEBUG_KEYS`): `q` burst, `y` bubble, `n` four banners at once ('b' stays tuck-in).
+- Sim: `--needs H,T,F,C`, `--name/--age/--badge`, `--burst heart|star|spark`, `--say [TEXT]`,
+  `--banner TEXT` (repeat to queue); interactively `b y c h`. Shots run on a 33 ms/frame fake clock.

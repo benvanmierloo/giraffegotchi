@@ -7,6 +7,7 @@
 //   p      picker round-trip (scribble the arena, re-copy the parts)
 //   g      baby <-> grown-up (0.6 s tween) n  night sky on / off
 //   f      eat      k  kick      d  daydream   i  next idle look / tic
+//   b      burst (hearts / stars / sparkles)   y  speech bubble   c  banner   h  cycle heart meters
 //   s      next species (every species with a generated src/art/<sp>_parts.c)
 //   q / Esc  quit
 //
@@ -15,7 +16,9 @@
 //                 [--baby] [--away] [--night] [--blink 0|1|2] [--mouth 0|1]
 //                 [--frames N] [--toggle-at F] [--scale S] [--aa 0|1]
 //                 [--in-ram 0|1] [--picker-at F] [--swap-at F] [--bench]
-//                 [--play eat|kick|dream] [--idle POSE]   (frame f is at (f+1)*33 ms)
+//                 [--play eat|kick|dream] [--idle POSE]
+//                 [--needs H,T,F,C] [--name N] [--age A] [--badge B]      (top bar, candy-redesign)
+//                 [--burst heart|star|spark] [--say [TEXT]] [--banner TEXT [--banner TEXT ...]]   (fx, at frame 0)   (frame f is at (f+1)*33 ms)
 //   bun run sim -- --list-emotions | --list-species
 //   --species NAME also works interactively (default: panda).
 // Exit status: 0 ok, 1 attach / PNG write failed, 2 bad arguments.
@@ -120,6 +123,16 @@ static bool handleKey(SDL_Keycode k, uint32_t now) {
     case 'a': app::setAway(!app::away()); break;
     case 'g': app::setBaby(!app::baby(), now, false); break;
     case 'n': app::setNight(!app::night()); break;
+    case 'b': { static int k = 0; app::fxBurst(k++, 4); break; }      // hearts / stars / sparkles
+    case 'y': app::fxSay("Honger"); break;                            // picture bubble
+    case 'c': app::fxBanner("Fijne verjaardag, Annelotte!"); break;   // banner (press again: it queues)
+    case 'h': {                                                       // cycle the heart meters
+      static int step = 0;
+      static const int V[4][4] = {{100, 75, 50, 25}, {80, 60, 40, 0}, {10, 10, 10, 10}, {100, 100, 100, 100}};
+      step = (step + 1) % 4;
+      app::setNeeds(V[step][0], V[step][1], V[step][2], V[step][3]);
+      break;
+    }
     case 'p': app::pickerRoundTrip(); break;
     case 's': app::nextSpecies(); break;
     case 'f': app::playEat(now); break;
@@ -160,6 +173,9 @@ int main(int argc, char** argv) {
   int ptrX = -1, ptrY = -1, latch = -1;
   const char* play = nullptr;
   const char* idle = nullptr;
+  const char *hudName = nullptr, *hudAge = nullptr, *hudBadge = nullptr, *sayText = nullptr, *banners[5];
+  int nBanners = 0, burstKind = -1, nh[4] = {-1, 0, 0, 0};
+  bool say = false;
   RigInput ovr;
   for (int i = 1; i < argc; i++) {
     const char* a = argv[i];
@@ -211,6 +227,17 @@ int main(int argc, char** argv) {
       if (!(play = next()) || (strcmp(play, "eat") && strcmp(play, "kick") && strcmp(play, "dream")))
         return usage(play ? play : a);
     }
+    else if (!strcmp(a, "--needs")) { if (!(v = next()) || sscanf(v, "%d,%d,%d,%d", &nh[0], &nh[1], &nh[2], &nh[3]) != 4) return usage(a); }
+    else if (!strcmp(a, "--name")) { if (!(hudName = next())) return usage(a); }
+    else if (!strcmp(a, "--age")) { if (!(hudAge = next())) return usage(a); }
+    else if (!strcmp(a, "--badge")) { if (!(hudBadge = next())) return usage(a); }
+    else if (!strcmp(a, "--burst")) {
+      if (!(v = next())) return usage(a);
+      burstKind = !strcmp(v, "heart") ? 0 : !strcmp(v, "star") ? 1 : !strcmp(v, "spark") ? 2 : -1;
+      if (burstKind < 0) return usage(v);
+    }
+    else if (!strcmp(a, "--say")) { say = true; if (i + 1 < argc && strncmp(argv[i + 1], "--", 2)) sayText = argv[++i]; }
+    else if (!strcmp(a, "--banner")) { if (nBanners >= 5 || !(banners[nBanners] = next())) return usage(a); nBanners++; }
     else if (!strcmp(a, "--idle")) { if (!(idle = next())) return usage(a); }
     else return usage(a);
   }
@@ -248,6 +275,11 @@ int main(int argc, char** argv) {
     else app::playDaydream(0);
   }
   if (idle) app::playIdle(idle);
+  if (nh[0] >= 0) app::setNeeds(nh[0], nh[1], nh[2], nh[3]);
+  app::setHudText(hudName, hudAge, hudBadge);
+  if (burstKind >= 0) app::fxBurst(burstKind, 4);
+  if (say) app::fxSay(sayText);
+  for (int b = 0; b < nBanners; b++) app::fxBanner(banners[b]);
 
   if (shot) {
     double renderNs = 0;

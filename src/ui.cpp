@@ -337,13 +337,6 @@ SkyPhase currentSkyPhase() { return s_phaseId; }
 // ---------------------------------------------------------------- controls
 namespace ui {
 
-static const int      METER_X[4]     = {2, 80, 158, 236};
-static const uint16_t METER_COLOR[4] = {C_GREEN, C_CYAN, C_YELLOW, C_MAGENTA};
-static const TextId   METER_TEXT[4]  = {TextId::MeterHunger, TextId::MeterThirst, TextId::MeterFun, TextId::MeterClean};
-static lv_obj_t* s_meterLbl[4];
-static lv_obj_t* s_bar[4];
-static int s_meterVal[4] = {-1, -1, -1, -1};
-
 // Set a button label's text and keep every letter inside the button: a word too
 // wide for Fredoka 14 drops to 12.
 static void setFittedLabel(lv_obj_t* l, const char* text, int maxW) {
@@ -354,7 +347,7 @@ static void setFittedLabel(lv_obj_t* l, const char* text, int maxW) {
 }
 
 // Placeholder context button + status line (kind-care-rules D10); candy-redesign restyles both.
-static const Rect CTX_RECT = {244, 22, 72, 26};
+static const Rect CTX_RECT = {244, 30, 72, 26};   // below the 26 px top bar (group 9 moves it into the action bar)
 static const int  CTX_TEXT_MAX_W = 66;
 static lv_obj_t* s_ctxBtn = nullptr;
 static lv_obj_t* s_ctxLbl = nullptr;
@@ -374,28 +367,6 @@ static void styleButton(lv_obj_t* b, uint16_t bg) {
 }
 
 void buildControls(lv_obj_t* screen) {
-  // Meters: label + bar per stat (D6). Value/colour set only on change.
-  for (int i = 0; i < 4; i++) {
-    lv_obj_t* l = lv_label_create(screen);
-    lv_label_set_text(l, tr(METER_TEXT[i]));
-    s_meterLbl[i] = l;
-    lv_obj_set_style_text_color(l, draw::col(C_WHITE), 0);
-    lv_obj_set_pos(l, METER_X[i], 0);
-    lv_obj_t* b = lv_bar_create(screen);
-    lv_obj_remove_style_all(b);
-    lv_obj_set_pos(b, METER_X[i] + 13, 4);
-    lv_obj_set_size(b, 60, 8);
-    lv_bar_set_range(b, 0, 100);
-    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(b, draw::col(C_DARKGREY), 0);
-    lv_obj_set_style_border_color(b, draw::col(C_WHITE), 0);
-    lv_obj_set_style_border_width(b, 1, 0);
-    lv_obj_set_style_pad_all(b, 1, 0);
-    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(b, draw::col(METER_COLOR[i]), LV_PART_INDICATOR);
-    s_bar[i] = b;
-  }
-
   // Context button: the one extra care action (D10); main sets its label + action.
   s_ctxBtn = lv_button_create(screen);
   styleButton(s_ctxBtn, C_NAVY);
@@ -435,19 +406,8 @@ void setStatus(TextId id) {
 }
 
 void relabel() {
-  for (int i = 0; i < 4; i++) if (s_meterLbl[i]) lv_label_set_text(s_meterLbl[i], tr(METER_TEXT[i]));
   setContext(s_ctxId);
   setStatus(s_statusId);
-}
-
-void setMeters(uint8_t hunger, uint8_t thirst, uint8_t fun, uint8_t hygiene) {
-  const uint8_t v[4] = {hunger, thirst, fun, hygiene};
-  for (int i = 0; i < 4; i++) {
-    if (s_meterVal[i] == v[i]) continue;
-    s_meterVal[i] = v[i];
-    lv_bar_set_value(s_bar[i], v[i], LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(s_bar[i], draw::col(v[i] < Pet::LOW_THRESHOLD ? C_RED : METER_COLOR[i]), LV_PART_INDICATOR);
-  }
 }
 
 }  // namespace ui

@@ -47,14 +47,14 @@ static const Firefly LAG_FF[] = {
   {22,148}, {42,138}, {66,126}, {80,146}, {248,136}, {282,148}, {298,142}, {308,130},
 };
 static const Biome LAGOON = {
-  { /* NIGHT     */ {0x08C6, 0x0946},   // deep teal-navy sky, dark water
-    /* DAWN      */ {0x422D, 0x2A8B},   // cool blue-violet, teal water
-    /* SUNRISE   */ {0xFCB4, 0x3CB2},   // flamingo pink-orange over turquoise
-    /* MORNING   */ {0xE5B9, 0x45B5},   // soft warm pink, bright turquoise
-    /* DAY       */ {0x5DFB, 0x4657},   // tropical blue sky, turquoise lagoon
-    /* AFTERNOON */ {0xF656, 0x3D75},   // warm peach, teal water
-    /* SUNSET    */ {0xF36F, 0x2B6E},   // hot flamingo pink, deep teal
-    /* DUSK      */ {0x59ED, 0x19A8} }, // purple-pink, deep teal
+  { /* NIGHT     */ {0x08C7, 0x0926},   // deep teal-navy sky, dark water
+    /* DAWN      */ {0x31CC, 0x224A},   // cool blue-violet, teal water
+    /* SUNRISE   */ {0xFD56, 0x4CF3},   // flamingo pink-orange over turquoise
+    /* MORNING   */ {0xEE5B, 0x5DF6},   // soft warm pink, bright turquoise
+    /* DAY       */ {0x8E9D, 0x5E98},   // tropical blue sky, turquoise lagoon
+    /* AFTERNOON */ {0xFED9, 0x55D6},   // warm peach, teal water
+    /* SUNSET    */ {0xFC11, 0x232D},   // hot flamingo pink, deep teal
+    /* DUSK      */ {0x418C, 0x1188} }, // purple-pink, deep teal
   LAG_REEDS, 16,
   LAG_STARS, 5,
   nullptr,   0, nullptr,   // no trees in the lagoon (opt out of the tree hook)
@@ -66,7 +66,7 @@ extern const Species FLAMINGO = {   // `extern` for external linkage (const is i
   "frances",
   "/flamingo",
   /* geom    */ { 150, 160, 85, 34, 165 },   // same footprint as the giraffe (head at top)
-  /* anchors */ { 155, 101, 52, 202, 86, 216, 42, 230, 42 },  // copied from giraffe; refine on device
+  /* anchors */ { 155, 101, 52, 202, 86, 216, 42, 230, 63 },  // copied from giraffe; refine on device
   /* caps    */ CAP_KICK,                     // one-leg kick; no kite art -> no CAP_KITE
   /* anims   */ &FL_ANIMS,
   /* biome   */ &LAGOON,

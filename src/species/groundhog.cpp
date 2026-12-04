@@ -45,14 +45,14 @@ static const Firefly MDW_FF[] = {
   {20,150}, {40,140}, {66,128}, {80,148}, {250,138}, {280,150}, {296,144}, {306,132},
 };
 static const Biome MEADOW = {
-  { /* NIGHT     */ {0x0865, 0x0A22},
-    /* DAWN      */ {0x39ED, 0x1A44},
-    /* SUNRISE   */ {0xFC6D, 0x33A6},
-    /* MORNING   */ {0xE671, 0x3D06},
-    /* DAY       */ {0x6DBC, 0x4E4C},   // green ground (vs savanna tan)
-    /* AFTERNOON */ {0xF64F, 0x4586},
-    /* SUNSET    */ {0xE36B, 0x2A44},
-    /* DUSK      */ {0x5A2F, 0x1263} },
+  { /* NIGHT     */ {0x08A6, 0x09E3},
+    /* DAWN      */ {0x31AC, 0x1A24},
+    /* SUNRISE   */ {0xFD31, 0x4408},
+    /* MORNING   */ {0xEEF5, 0x5569},
+    /* DAY       */ {0x967D, 0x668E},   // green ground (vs savanna tan)
+    /* AFTERNOON */ {0xFED4, 0x5DC9},
+    /* SUNSET    */ {0xEC0E, 0x2224},
+    /* DUSK      */ {0x41CD, 0x1223} },
   MDW_GRASS, 16,
   MDW_STARS, 5,
   nullptr,   0, nullptr,   // no trees in the meadow (opt out of the tree hook)
@@ -64,7 +64,7 @@ extern const Species GROUNDHOG = {   // `extern` for external linkage (const is 
   "hank",
   "/groundhog",
   /* geom    */ { 150, 150, 85, 44, 165 },   // squat: H 150, sits at y44..194 on the ground
-  /* anchors */ { 166, 110, 60, 195, 90, 210, 54, 225, 54 },  // mouth / food-drop / sleep / dream
+  /* anchors */ { 166, 110, 60, 195, 90, 210, 54, 225, 63 },  // mouth / food-drop / sleep / dream
   /* caps    */ CAP_NONE,                     // no signature moves (PLAY = butterfly/bubbles only)
   /* anims   */ &GH_ANIMS,
   /* biome   */ &MEADOW,

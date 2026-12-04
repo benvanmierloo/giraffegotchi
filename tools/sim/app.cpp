@@ -10,6 +10,8 @@
 #include "ui/theme.h"            // the real candy chrome (candy-redesign groups 1-2)
 #include "ui/actionbar.h"
 #include "ui/icons.h"
+#include "ui/hud.h"
+#include "ui/fx.h"
 // CMakeLists.txt defines SIM_HAVE_<SPECIES> for every src/art/<species>_parts.c
 // it found, so a species shows up here as soon as it has been cut.
 #ifdef SIM_HAVE_PANDA
@@ -114,6 +116,13 @@ const ActionDef SIM_ACTIONS[] = {
   {0, &icon_bowl, theme::MINT}, {1, &icon_drop, theme::SKY_CANDY}, {2, &icon_ball, theme::PLAY_PINK},
   {3, &icon_soap, theme::LAVENDER}, {4, &icon_book, theme::SUN},
 };
+uint8_t s_needs[4] = {100, 70, 40, 20};   // hunger thirst fun hygiene: the last one is low (its icon hops)
+bool rigHead(int& x, int& y, int& hw) {   // the speech bubble anchors on the rig's live head
+  RigAnchors a;
+  if (!s_rig.anchors(a)) return false;
+  x = a.headX; y = a.headY; hw = a.headHalfW;
+  return true;
+}
 void onAction(lv_event_t* e) { printf("[sim] action %d pressed\n", (int)(intptr_t)lv_event_get_user_data(e)); }
 
 void paintScene() {
@@ -156,7 +165,13 @@ bool begin(bool parts_in_ram) {
     fprintf(stderr, "[sim] rig attach failed\n");
     return false;
   }
+  fx::setHeadAnchor(rigHead);
+  fx::build(scr);                          // particles + bubble: in front of the pet, behind the chrome
+  hud::build(scr);
+  hud::setName(s_sp->name);
+  hud::setNeeds(s_needs, 30);
   actionbar::build(scr, SIM_ACTIONS, sizeof(SIM_ACTIONS) / sizeof(SIM_ACTIONS[0]), onAction);
+  fx::buildBanner(scr);                    // after the action bar: draws over the buttons
   printf("[sim] %s: %u B of parts, RAM tier %u B, %u B copied into the %u B arena\n",
          ps.species, (unsigned)ps.totalBytes,
          (unsigned)ps.ramBytes, (unsigned)s_rig.arenaBytes(), (unsigned)ARENA_BYTES);
@@ -215,7 +230,25 @@ void tick(const RigInput& in0) {
   }
   lv_obj_set_hidden(s_prop, !prop);
   s_rig.update(in);
+  fx::tick(in.now_ms);
+  hud::tick(in.now_ms);
 }
+
+void setNeeds(int hunger, int thirst, int fun, int hygiene) {
+  s_needs[0] = (uint8_t)hunger; s_needs[1] = (uint8_t)thirst; s_needs[2] = (uint8_t)fun; s_needs[3] = (uint8_t)hygiene;
+  hud::setNeeds(s_needs, 30);
+}
+void setHudText(const char* name, const char* age, const char* badge) {
+  if (name) hud::setName(name);
+  if (age) hud::setAge(age);
+  if (badge) hud::setBadge(badge);
+}
+void fxBurst(int kind, int n) {
+  static const fx::Particle K[] = {fx::Particle::Heart, fx::Particle::Star, fx::Particle::Spark};
+  fx::burst(K[((kind % 3) + 3) % 3], 160, 120, (uint8_t)n);
+}
+void fxSay(const char* text) { fx::say(&icon_drop, text); }
+void fxBanner(const char* text) { fx::banner(text, fx::Burst::Hearts); }
 
 int emotionCount() { return EMOTION_COUNT; }
 const char* emotionName(int i) { return EMOTIONS[i].name; }
