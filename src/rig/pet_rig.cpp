@@ -15,7 +15,9 @@ namespace {
 const float BREATH_PX = 2.f;                 // head bob, grown-up px (whole-pixel steps)
 const uint32_t BREATH_MS = 3400;
 const float LOOK_PX = 3.f;                   // pupil travel, clamped to the measured range
-const float HEAD_LEAN_X = 2.f;               // the face leans toward the finger
+const float HEAD_LEAN_X = 2.f;               // the face leans toward the finger (PartSet.leanPx overrides)
+const float EAR_TIC_PX = 2.f;                // ear / crest lift when the set measured no tic offset
+const float TAIL_TIC_PX = 2.f;               // resting-tail flick when the set measured no tic offset
 const float HEAD_LEAN_Y = 1.f;
 const float LOOK_SMOOTH_MS = 90.f;
 const uint32_t POINTER_HOLD_MS = 1500;       // eyes keep looking after the finger lifts
@@ -71,6 +73,7 @@ bool PetRig::attach(const PartSet* set, uint8_t* arena, size_t cap) {
     slot_role_[s] = -1;
   }
   resetCache();
+  setTint(false);   // a tint belongs to the set (and expression) it was shown with
   set_ = set;
   arena_used_ = 0;
 
@@ -123,6 +126,7 @@ bool PetRig::attach(const PartSet* set, uint8_t* arena, size_t cap) {
 
 void PetRig::detach() {
   if (!root_) return;
+  setTint(false);
   lv_obj_set_hidden(root_, true);
   for (int s = 0; s < S_COUNT; s++) {
     lv_obj_set_hidden(slot_[s], true);
@@ -164,12 +168,13 @@ void PetRig::setExpression(const Expression& x) {
 
 void PetRig::clearIdle() {
   idle_grin_ = idle_tail_ = false;
-  idle_look_ = idle_head_dy_ = idle_ear_dy_ = 0;
+  idle_look_ = idle_head_dy_ = 0;
+  idle_ear_ = false;
 }
 
 void PetRig::playIdle(const char* name) {
   if (!name) return;
-  const bool ears = has(R_EAR_L) || has(R_EAR_R);
+  const bool ears = has(R_EAR_L) || has(R_EAR_R) || has(R_CREST);
   if (!strcmp(name, "happy")) {              // the neutral face
     clearIdle();
   } else if (!strcmp(name, "happy2")) {      // a little lean + glance, alternating sides
@@ -181,10 +186,10 @@ void PetRig::playIdle(const char* name) {
     idle_grin_ = true;
   } else if (!strcmp(name, "blink")) {
     blinkNow();
-  } else if (!strcmp(name, "ears_up")) {     // ears up, or (no ears) a hop up
-    if (ears) idle_ear_dy_ = -2; else idle_head_dy_ = -2;
-  } else if (!strcmp(name, "ears_down")) {   // ears down, or back down from the hop
-    if (ears) idle_ear_dy_ = 2; else idle_head_dy_ = 0;
+  } else if (!strcmp(name, "ears_up")) {     // ears / crest to their tic offset, or (none) a hop up
+    if (ears) idle_ear_ = true; else idle_head_dy_ = -2;
+  } else if (!strcmp(name, "ears_down")) {   // ears settle back, or back down from the hop
+    if (ears) idle_ear_ = false; else idle_head_dy_ = 0;
   } else if (!strcmp(name, "tail_left")) {   // tail flick (only if the set has a tail)
     idle_tail_ = true;
   }
@@ -327,12 +332,15 @@ void PetRig::update(const RigInput& in) {
   // sits lower for a sad / sagging look, hops when excited.
   body_x_ = (float)feet_x_;
   body_y_ = (float)feet_y_;
-  head_x_ = neck_x + roundf(look_x_ * HEAD_LEAN_X) * sh;
+  const float lean_x = p.leanPx > 0 ? (float)p.leanPx : HEAD_LEAN_X;
+  head_x_ = neck_x + roundf(look_x_ * lean_x) * sh;
   head_y_ = neck_y + (roundf(look_y_ * HEAD_LEAN_Y) - bob + x.headDrop - hop + idle_head_dy_) * sh;
   sb_ = sb;
   sh_ = sh;
 
-  show(S_BODY, body_role_ >= 0 && has(body_role_) ? body_role_ : R_BODY, 0, 0, sb, 1.f);
+  const bool kicking = body_role_ >= 0 && has(body_role_);
+  show(S_BODY, kicking ? body_role_ : R_BODY, 0, 0, sb, 1.f);
+  setTint(x.tint && p.sickRecolor.opa > 0);
   show(S_HEAD, R_HEAD, 0, 0, sh, 1.f);
 
   // Blink: open -> half (squashed pupils) -> closed arcs -> half -> open, ~0.2 s.
@@ -398,11 +406,11 @@ void PetRig::update(const RigInput& in) {
 
   // Extras: each overlay role has its own slot (z-order, design D8).
   static const struct { int role; Slot slot; } EXTRA_SLOTS[] = {
-      {R_TAIL, S_TAIL},           {R_DIRT_BODY, S_DIRT_BODY}, {R_BOOK, S_BOOK},
+      {R_DIRT_BODY, S_DIRT_BODY}, {R_BOOK, S_BOOK},
       {R_SICK_FACE, S_SICK_FACE}, {R_DIRT_FACE, S_DIRT_FACE}, {R_SWEAT, S_SWEAT},
       {R_SLEEP_GEAR, S_SLEEP_GEAR}, {R_FLY, S_FLY}};
   for (const auto& es : EXTRA_SLOTS) {
-    bool on = es.role == R_TAIL && idle_tail_;
+    bool on = false;
     for (int i = 0; i < EXPR_MAX_EXTRAS; i++) on |= x.extras[i] == es.role;
     if (!on) { hideSlot(es.slot); continue; }
     const PartDef& d = p.parts[es.role];
@@ -414,9 +422,69 @@ void PetRig::update(const RigInput& in) {
     }
     show(es.slot, es.role, ox, oy, s, 1.f);
   }
-  // Ears (none for the panda; parts-all-animals cuts them where the art allows).
-  show(S_EAR_L, R_EAR_L, 0, idle_ear_dy_, sh, 1.f);
-  show(S_EAR_R, R_EAR_R, 0, idle_ear_dy_, sh, 1.f);
+  // Tail (behind the body). At rest: R_TAIL if it was cut out of the base pose
+  // (atRest). The tail tic swaps in R_TAIL_ALT if the set has it, else flicks a
+  // resting tail by its tic offset, else shows a tic-only tail (the panda's
+  // tail_left overlay). A kick body carries its own tail, so a resting or
+  // alternative tail hides during the kick.
+  {
+    const bool rest_tail = has(R_TAIL) && p.parts[R_TAIL].atRest;
+    int role = -1;
+    float ox = 0.f, oy = 0.f;
+    if (idle_tail_ && has(R_TAIL_ALT)) {
+      role = R_TAIL_ALT;
+    } else if (idle_tail_ && has(R_TAIL)) {
+      role = R_TAIL;
+      if (rest_tail) {
+        const PartDef& d = p.parts[R_TAIL];
+        ox = d.ticDx;
+        oy = d.ticDy;
+        if (!d.ticDx && !d.ticDy) ox = -TAIL_TIC_PX;
+      }
+    } else if (rest_tail) {
+      role = R_TAIL;
+    }
+    if (kicking && (role == R_TAIL_ALT || (role == R_TAIL && rest_tail))) role = -1;
+    if (role < 0) hideSlot(S_TAIL);
+    else show(S_TAIL, role, ox, oy, p.parts[role].attach == PART_ATTACH_HEAD ? sh : sb, 1.f);
+  }
+
+  // Ears and crest (behind the head). Resting ones always show; the ear tic
+  // moves them to their tic offset and back. A tic-only crest (cut from the
+  // ears_up pose) shows only during the tic.
+  static const struct { int role; Slot slot; } APPENDAGES[] = {
+      {R_EAR_L, S_EAR_L}, {R_EAR_R, S_EAR_R}, {R_CREST, S_CREST}};
+  for (const auto& a : APPENDAGES) {
+    if (!has(a.role)) { hideSlot(a.slot); continue; }
+    const PartDef& d = p.parts[a.role];
+    const float s = d.attach == PART_ATTACH_HEAD ? sh : sb;
+    if (idle_ear_) {
+      float ox = d.ticDx, oy = d.ticDy;
+      if (!d.ticDx && !d.ticDy && d.atRest) oy = -EAR_TIC_PX;
+      show(a.slot, a.role, ox, oy, s, 1.f);
+    } else if (d.atRest) {
+      show(a.slot, a.role, 0, 0, s, 1.f);
+    } else {
+      hideSlot(a.slot);
+    }
+  }
+}
+
+// The Sick skin tint (PartSet.sickRecolor) on the body, head and appendage
+// slots; eyes, mouths and extras keep their colours. LVGL recolors per draw
+// chunk with a small temporary buffer (no per-frame big malloc).
+void PetRig::setTint(bool on) {
+  if (on == tinted_ || !root_) return;
+  tinted_ = on;
+  static const Slot SKIN[] = {S_TAIL, S_BODY, S_EAR_L, S_EAR_R, S_CREST, S_HEAD};
+  for (Slot s : SKIN) {
+    if (on) {
+      lv_obj_set_style_image_recolor(slot_[s], lv_color_hex(set_->sickRecolor.rgb), 0);
+      lv_obj_set_style_image_recolor_opa(slot_[s], set_->sickRecolor.opa, 0);
+    } else {
+      lv_obj_set_style_image_recolor_opa(slot_[s], LV_OPA_TRANSP, 0);
+    }
+  }
 }
 
 bool PetRig::anchors(RigAnchors& a) const {

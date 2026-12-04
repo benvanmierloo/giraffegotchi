@@ -27,7 +27,17 @@ typedef struct PartDef {
   uint8_t attach;                 // PART_ATTACH_BODY / PART_ATTACH_HEAD
   uint8_t ram;                    // 1 = everyday tier, copied into the parts arena (D4)
   const lv_image_dsc_t* img;      // const RGB565A8 descriptor (flash on the ESP32)
+  // Appendages (ears, crest, tail; parts-all-animals D1b). Appended, so older
+  // generated sets leave them 0.
+  int8_t ticDx, ticDy;            // offset during its tic (ear tic / tail flick), px; 0,0 = the rig's default
+  uint8_t atRest;                 // 1 = drawn at rest (cut out of the base pose); 0 = shown only by its tic
 } PartDef;
+
+// A colour tint over the skin parts (LVGL image recolor). opa 0 = none.
+typedef struct PartRecolor {
+  uint32_t rgb;                   // 0xRRGGBB
+  uint8_t opa;                    // 0..255
+} PartRecolor;
 
 typedef struct PartSet {
   const char* species;
@@ -40,6 +50,9 @@ typedef struct PartSet {
   int8_t lookL[4], lookR[4];      // measured pupil travel, px: left, right, up, down
   uint32_t ramBytes;              // sum of the ram=1 parts, each padded to PART_ARENA_ALIGN
   uint32_t totalBytes;            // sum of every part's pixel bytes
+  // parts-all-animals (appended; 0 = the old behaviour):
+  int8_t leanPx;                  // head lean toward the gaze, px (0 = the rig's 2)
+  PartRecolor sickRecolor;        // Sick tints body, head and appendages (opa 0 = the sick_face overlay only)
 } PartSet;
 
 // The rig copies RAM-tier parts into the arena at this alignment; the cut tool

@@ -154,16 +154,21 @@ A species drawn by the pet rig (`src/rig/`, openspec `pet-parts-rig`) is built f
 bun run cutparts panda                      # cut + write src/art/panda_parts.{c,h} and previews
 bun run cutparts panda --dry-run            # print the table only
 bun run cutparts panda --register kick1     # print how a pose aligns to the reference
+bun run cutparts all                        # every tools/parts/*.toml, then the grand total vs the app budget
 cp tools/parts/panda.toml /tmp/x.toml && bun run cutparts panda --config /tmp/x.toml --dry-run   # try a scratch copy
 ```
 
 - **Writes:**
   - `src/art/<species>_parts.{c,h}`: the generated `const PartSet <SPECIES>_PARTSET` plus the image data. Never edit these by hand; commit them.
-  - `img/<species>/.parts/`: one preview PNG per part, plus `_recomposite.png` (the parts put back together) next to `_reference.png` (the voted `happy`). This folder is gitignored.
+  - `src/art/<species>_props.{c,h}` when the config has `[[prop]]` entries: one `const lv_image_dsc_t <SPECIES>_PROP_<ROLE>` per prop, plus `<SPECIES>_PROP_DREAMS[]` / `<SPECIES>_PROP_DREAM_N`. Unreferenced props are dropped by the linker, so they cost no flash until a descriptor uses them.
+  - `img/<species>/.parts/`: one preview PNG per part, plus `_recomposite.png` (the parts put back together, resting appendages included) next to `_reference.png` (the voted `happy`). Also `_bob.png` (the rest pose with the head 2 px up, for a `line`/`neck` split or resting appendages), `_tic.png` (every appendage at its tic offset), and `prop_<role>.png` (4x). This folder is gitignored.
 - **Prints:**
   - each pose's alignment to the reference (shift, scale and a % score);
   - per part: its rectangle, bytes and tier (RAM or flash);
-  - the RAM-tier total against the arena, the pupil look ranges, the feet and neck anchors, and the recomposite pixel diff.
+  - the RAM-tier total against the arena, the pupil look ranges, the feet and neck anchors, and the recomposite pixel diff;
+  - per appendage: at rest or tic only, and its tic offset with the overlap it was measured at;
+  - per prop: its size and bytes;
+  - with `all`: per species RAM tier, parts, props and flash, the grand total, and the share of `APP_BUDGET`. `APP_BUDGET` is the app partition (from `platformio.ini`'s `board_build.partitions`) minus the firmware without art (`.pio/build/esp32dev/firmware.bin` minus the part sets and props the species descriptors link). Over 85% prints a warning. Without a build it falls back to the whole app partition.
 - **Fails, writing nothing,** when:
   - a base role is missing (body, head, pupil L/R, closed L/R, mouth_smile, mouth_open);
   - a selector finds no pixels;
@@ -182,11 +187,17 @@ cp tools/parts/panda.toml /tmp/x.toml && bun run cutparts panda --config /tmp/x.
 | `palette_extra` | poses that only ADD the colours they bring (each judged on its own pixel count, so a small sweat drop or a book isn't drowned out); the base palette keeps its colours |
 | `box_feet` | where the feet stand inside the species' sprite box (geom w×h, device px), so the rig stands where the whole-pose sprite stood. Default: bottom-centre |
 | `diff_tol` | how far apart two palette colours must be to count as "different" for `region`/`overlay` (sum of \|dR\|+\|dG\|+\|dB\|, default 48) |
-| `[base]` | head/body split on the reference: `face_seed`, `face_select`, `outline_select`, `ring_px`, `ears_max_y`, `shoulder_y`, `body_top_y`, `neck_top_y`, `neck_inset`, `neck_colour`, `outline_colour` |
+| `sources` | a table renaming pose names to files, e.g. `[sources]` `closed = "blink2"`: every `source`, `tic_source`, `reference` and palette entry named `closed` loads `img/<species>/blink2.png` |
+| `leanPx` | head lean toward the gaze, ±px (default 0 = the rig's 2). Raise it (e.g. 3) for animals whose pupils barely move (flamingo, giraffe) |
+| `sick` | `"overlay"` (default: the `sick_face` part shows) or `"recolor"`: Sick tints the body, head and appendage slots with `sick_colour` (RGB, default `[96, 200, 72]`) at `sick_opa` (1..255, default 90 ≈ 35%). Written to `PartSet.sickRecolor` |
+| `[base]` | head/body split on the reference. `split` picks how (below). For `outline` (the default): `face_seed`, `face_select`, `outline_select`, `ring_px`, `ears_max_y`, `shoulder_y`, `body_top_y`, `neck_top_y`, `neck_inset`, `neck_colour`, `outline_colour` |
+| `[base]` `split = "line"` | one-blob animals (groundhog, duck): `line = [[x, y], ...]`, a polyline in source px (held flat past its ends); opaque pixels above it are head. `overlap_px` (device px, default 3): the body continues that far up behind the head, each body column's top pixel repeated, so a bob never shows a gap. Optional `overlap_colour` (RGB) recolours the band's inside; the band's left/right edge pixels keep the repeated outline. Optional `face_seed`/`face_select` make the `face` mask (default: the filled head) |
+| `[base]` `split = "neck"` | long necks (giraffe, flamingo): head = every opaque pixel above the narrowest silhouette row inside `neck_box = [x0, y0, x1, y1]` (topmost on a tie), or above `neck_y` if given. The neck stays in the body and continues `overlap_px` up under the jaw like `line`. `body_boxes = [[...]]` force pixels above the cut to the body |
 | `[[base.paint]]` | a feature painted out of the head: `mask`, `dilate`, `clip`, `colour` (RGB or `"patch"`) |
 | `[masks.<name>]` | a helper mask (not a part), same keys as a `feature` part. `face` is built in |
 | `[patch_colour]` | which masks give the eye-patch colour (`masks`, `exclude`, `exclude_dilate`) |
 | `[[part]]` | one part: `role` (a `PartRole` from `src/rig/part_role.h`, lower case), `method`, `source`, `ram`, optional `attach` (`head`/`body`) and `nudge = [dx, dy]` |
+| `[[prop]]` | one prop: `role` (`food`, `ball` or `dream1`..`dream9`), `source` (a file stem in `img/<species>/objects/`; default the role, `beach_ball` for `ball`), `size` (px, or `[w, h]`: the uncropped output box), optional `margin` (px kept clear, default 2) and `keep_largest`. The firmware sizes are food 40, ball 80 (copied into the 80×80 ball buffer), dreams 64 |
 
 Part methods:
 - **`base`** makes `body` and `head` from the reference pose.
@@ -194,7 +205,17 @@ Part methods:
 - **`variant_body`** makes the body of another pose (e.g. a kick): its opaque pixels minus the reference head, plus the base split's neck fill and shoulder outline (so a head bob mid-kick shows no gap). The cut writes `.parts/_<role>_bob.png`: that body under the base head bobbed 2 px up.
 - **`region`** makes a drawn-in eye set: the source inside the `within` mask grown by `within_dilate` (∩ `box`), plus whatever differs from the reference inside the `extra` boxes (e.g. a worried brow), minus `exclude` boxes. It covers the base eye patch completely, so the head's painted-out patch never shows through.
 - **`overlay`** makes what a pose adds over the reference (sweat, sick tint, dirt, a fly, a book, sleep gear, a tail): the pixels that differ from the reference inside `box` (and `within`), minus `exclude` boxes, plus everything opaque inside `solid` boxes. Blobs without a `min_thick`×`min_thick` square (default 2: the 1-px slivers where two poses' outlines differ) or under `min_blob` px (default 3) are dropped; `keep_largest` keeps one blob. `attach` defaults to `head`.
+- **`appendage`** makes an ear, a head crest or a tail (roles `ear_l`, `ear_r`, `crest`, `tail`, `tail_alt`): the source's opaque pixels inside `box`, minus `exclude` boxes, optionally ∩ `select` and flooded from `seed`; one blob unless `keep_largest = false`. `attach` defaults to `head` (use `body` for a tail).
+  - **Cut from the reference** (no `source`, or `source` = the reference): the part is drawn **at rest** (`PartDef.atRest`) and is taken out of its parent (head or body). The parent keeps `join_px` device px (default 3) of the cut so a moved appendage never shows a hole: `join_fill = "source"` (default) keeps the appendage's own pixels there, so the rest pose is unchanged; `"parent"` grows the parent's neighbouring colours into it instead.
+  - **Cut from another pose** (e.g. a crest that only shows in `ears_up`, or the `tail_left` tail as `tail_alt`): only what that pose adds over the reference (`diff = false` takes every opaque pixel in the box); `min_thick`/`min_blob` as for `overlay`. It is shown only by its tic.
+  - **Tic offset:** `tic_source` (e.g. `ears_up`) measures where the appendage sits in that pose: the shift (±10 device px) with the best overlap against what the pose has near the box outside the resting head and body. Under 30% overlap it stays (0, 0) (the rig then lifts ears 2 px / flicks a tail 2 px). `tic = [dx, dy]` sets it by hand. Written to `PartDef.ticDx/ticDy`.
 - Differences are judged after the downscale, between palette colours more than `diff_tol` apart, so near-twin colours don't count.
+- Props use the same majority-vote downscale with **their own** palette (the parts palette is untouched), hard alpha, centred in the uncropped box.
+
+How the rig uses the appendage parts (`src/rig/pet_rig.cpp`):
+- **Ear tic** (`ears_up` then `ears_down`): resting ears and crest move to their tic offset and settle back; a tic-only crest shows meanwhile. A set with no ears or crest does the small head hop instead.
+- **Tail tic** (`tail_left`): shows `tail_alt` in place of `tail` if the set has it; else a resting tail flicks by its tic offset; else a tic-only `tail` (the panda's `tail_left` overlay) shows. A kick body carries its own tail, so a resting or alternative tail hides during the kick.
+- Draw order, back to front: tail, body, …, ears, crest, head. Sick with `sickRecolor` tints the tail, body, ear, crest and head slots.
 
 Notes on the coordinates and selectors:
 - Boxes, seeds and y-lines are **source px on the reference canvas**. That works because every pose is registered (aligned) to the reference first:
