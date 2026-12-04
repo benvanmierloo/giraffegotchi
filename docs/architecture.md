@@ -399,7 +399,7 @@ layers: particles use plain image opacity, the bubble and banner use translate/p
   and `ui/memorygame` are the games. Quick play is the old PLAY rotation (butterfly, bubbles, kite, kick).
 - **Play points and tricks:** points, learned tricks (flip, dance) and the best catch live in the `"play"` blob
   (`io/play_save`, per species slot) and never touch the care blob. No currency: points only teach tricks.
-- **Tricks are a rig overlay, not a pose write:** `play/tricks` keyframes → `pet_view::trick` → `PetRig::setMotion`
-  (offset, rotation, squash about a shared pivot; each slot turns about its own centre, so no layer buffer).
-  Refused while sick, asleep, eating, hidden, in a game or while the feet are steered. `FLIP_ROTATES` in
-  `play/tricks.h` is `false` (the shipped flip has no rotation: the rotating one measured too slow on the board).
+- **Tricks are a rig overlay, not a pose write:** `play/tricks` held poses → `pet_view::trick` → `PetRig::setMotion`
+  (whole-pixel offsets of the pet / head group plus ear tic, tail flick, grin, shut eyes; no per-frame scale or
+  rotation, which cost ~100 ms/frame). The one transform is the flip's held upside-down pose (`FLIP_UPSIDE_DOWN` in
+  `play/tricks.h`). Refused while sick, asleep, eating, hidden, in a game or while the feet are steered.
