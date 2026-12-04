@@ -2,6 +2,8 @@
 #include "care_config.h"
 #include <Arduino.h>
 #include <Preferences.h>
+#include <nvs_flash.h>
+#include <esp_system.h>
 #include <string.h>
 
 namespace {
@@ -115,4 +117,17 @@ float lon() { return s_blob.v.lon100 / 100.0f; }
 
 care::Schedule schedule() { return setup_rules::schedule(s_blob.v); }   // emptyValues() -> the defaults
 
+}  // namespace settings
+
+namespace settings {
+void factoryReset() {
+  Serial.println("[boot] factory reset: erasing NVS");
+  Serial.flush();
+  nvs_flash_deinit();
+  const esp_err_t e = nvs_flash_erase();
+  Serial.printf("[boot] nvs erase: %s\n", e == ESP_OK ? "ok" : "FAILED");
+  Serial.flush();
+  esp_restart();
+  for (;;) {}
+}
 }  // namespace settings

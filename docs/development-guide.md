@@ -113,19 +113,32 @@ bun run sim:shots                                                 # the whole se
   cmake -S tools/sim -B /tmp/sim-asan -DSIM_ASAN=ON -DCMAKE_BUILD_TYPE=Debug && cmake --build /tmp/sim-asan -j
   ```
 
-## Configuration (`.env`)
+## Configuration (`.env`, a developer seed)
 
-WiFi + location in a gitignored `.env`, injected as build flags by `tools/load_env.py`:
+The pet's Wi-Fi, location and name are set by the grown-up in setup mode (the phone page), not at
+build time. A gitignored `.env` is only a **developer seed**, injected as `SEED_*` build flags by
+`tools/load_env.py`:
 
 ```ini
 WIFI_SSID="Your Network"
 WIFI_PW="your-password"
-LAT=30.0858
-LON=-97.8403
-TZ=CST6CDT,M3.2.0,M11.1.0
+LAT=50.85
+LON=4.35
+TZ=CET-1CEST,M3.5.0,M10.5.0/3
+# optional: CHILD_NAME=Zoe  BIRTHDAY=2017-03-14  LANG=nl
+SETUP_SKIP=1
 ```
 
-No `.env` → still builds, skips WiFi/NTP, stays daytime.
+- With `SETUP_SKIP=1` and no stored settings, the firmware writes the seed as complete settings and
+  boots straight into the pet. Without it, a fresh board opens first-time setup.
+- A factory reset on a `SETUP_SKIP` dev build re-seeds on the next boot. To rehearse the real flow use the gift build.
+- `env:gift` ignores `.env` entirely (the build log says so), so no credentials end up in the binary.
+- Gifting: `bun erase` (whole flash, NVS included), then `bun flash:gift`. The device opens first-time setup with empty fields.
+- NVS is **not encrypted**: the stored Wi-Fi password is readable from a flash dump.
+- **BOOT button (GPIO0)**, read only after boot: hold 3 s and release = grown-ups' settings (pet mode); hold 10 s =
+  the erase screen, then hold the red button 3 s = factory reset (`nvs_flash_erase()` + restart; settings, pets and
+  progress). Never hold BOOT while switching on or pressing EN: that enters the ROM download mode (a normal restart fixes it).
+- The settings page has the same factory reset (type WISSEN/ERASE) in settings mode.
 
 ## Art pipeline
 

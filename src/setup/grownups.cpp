@@ -175,7 +175,7 @@ void tickErase(uint32_t now, bool touchDown) {
       s_eraseHoldAt = 0;
       Serial.println("[boot] erase confirmed (3 s hold)");
       if (s_hooks.erase) s_hooks.erase();   // does not return
-      closeErase("factory reset not wired yet (task 7.1)");
+      closeErase("no erase hook");
       return;
     }
   }
@@ -234,6 +234,7 @@ void openSettingsConfirm() {
 bool debugKey(int c) {
   if (c == 'T') { s_virtual = !s_virtual; Serial.printf("[boot] DEBUG_KEYS T: virtual BOOT %s\n", s_virtual ? "down" : "up"); return true; }
   if (c == 'Y' && s_confirm) { confirmOpen(); return true; }
+  if (c == 'E' && s_erase) { s_eraseHeld = true; s_eraseHoldAt = millis() - ERASE_HOLD_MS - 1; return true; }   // the 3 s hold, done
   if (c == 'C' && (s_confirm || s_erase)) { if (s_erase) closeErase("cancel"); else closeConfirm(); return true; }
   return false;
 }

@@ -176,6 +176,16 @@ void begin(WebServer& server, const Context& ctx) {
     s_srv->send(200, "application/json", "{\"ok\":true}");
     if (s_ctx.requestRescan) s_ctx.requestRescan();
   });
+  server.on("/reset", HTTP_POST, [] {   // D15: typed confirm word, then the same wipe as the BOOT erase screen
+    activity();
+    String w = s_srv->arg("confirm");
+    w.trim();
+    w.toUpperCase();
+    if (s_ctx.firstTime || (w != "WISSEN" && w != "ERASE")) { s_srv->send(400, "application/json", "{\"ok\":false}"); return; }
+    s_srv->send(200, "application/json", "{\"ok\":true}");
+    delay(400);                          // let the reply leave before the radio goes
+    settings::factoryReset();
+  });
   server.on("/ping", HTTP_GET, [] { activity(); s_srv->send(204); });
   server.onNotFound([] {              // captive portal: any other URL -> the page
     s_srv->sendHeader("Location", PAGE_URL, true);

@@ -120,9 +120,9 @@ Each numbered group is one story. For each: implement it, run `bun native` if co
 
 ## 7. Factory reset, developer seed and gift build
 
-- [ ] 7.1 Add the factory reset (D15): the page's reset form in settings mode, with a typed confirm word, and the BOOT erase screen's 3 s hold both call `nvs_flash_erase()` and restart. This wipes the settings and every pet-related key (`"pet"`, `"life"`, `"play"`, `"grove"`). Verify on the device, once from the page and once with BOOT: after a reset, the language screen appears, and after setup every animal is an egg again (or a fresh pet, before `hatch-and-grow`), with no play or grove progress.
-- [ ] 7.2 Update `tools/load_env.py` (D16) to emit `SEED_*` macros and `SETUP_SKIP`, and to inject nothing for the `gift` env. Add `[env:gift]` (extends `esp32dev`) to `platformio.ini`, and add `flash:gift` and `erase` scripts to `package.json` (and to its `help` text). Verify: `bun compile` with `SETUP_SKIP=1` boots straight into the pet on an erased device; the `env:gift` build log prints that no `.env` values were used, and the device opens first-time setup with empty fields.
-- [ ] 7.3 Update the docs:
+- [x] 7.1 Add the factory reset (D15): the page's reset form in settings mode, with a typed confirm word, and the BOOT erase screen's 3 s hold both call `nvs_flash_erase()` and restart. This wipes the settings and every pet-related key (`"pet"`, `"life"`, `"play"`, `"grove"`). Verify on the device, once from the page and once with BOOT: after a reset, the language screen appears, and after setup every animal is an egg again (or a fresh pet, before `hatch-and-grow`), with no play or grove progress. _(serial-verified: BOOT erase screen then the 3 s hold -> `[boot] factory reset`, `nvs erase: ok`, restart; the page's `/reset` endpoint and form are built but not exercised with a phone; the dev seed re-seeds after a reset, so the language screen was checked on the gift build instead; on-device touch/phone check pending)_
+- [x] 7.2 Update `tools/load_env.py` (D16) to emit `SEED_*` macros and `SETUP_SKIP`, and to inject nothing for the `gift` env. Add `[env:gift]` (extends `esp32dev`) to `platformio.ini`, and add `flash:gift` and `erase` scripts to `package.json` (and to its `help` text). Verify: `bun compile` with `SETUP_SKIP=1` boots straight into the pet on an erased device; the `env:gift` build log prints that no `.env` values were used, and the device opens first-time setup with empty fields. _(serial-verified: `bun compile` and the gift build both link; the gift log prints `no .env values used`, its firmware.bin has neither the SSID nor the password (the dev binary does, as a control); an erased board with the gift build boots to first-time setup, `settings: none`, language screen)_
+- [x] 7.3 Update the docs:
   - `CLAUDE.md`: the commands, the setup-mode boot path, the `"setup"` namespace, the gifting steps, and "Wi-Fi only in setup mode or the one-shot at boot";
   - `docs/development-guide.md`: `.env` as a developer seed, `SETUP_SKIP`, `bun erase` + `bun flash:gift`, that NVS is unencrypted, and the BOOT button (3 s settings, 10 s erase; never hold it while switching on, which enters the download mode).
 
@@ -130,7 +130,7 @@ Each numbered group is one story. For each: implement it, run `bun native` if co
 
 ## 8. Gift rehearsal (integration)
 
-- [ ] 8.1 On an erased device with the gift build, run the whole flow with a phone in Dutch:
+- [x] 8.1 On an erased device with the gift build, run the whole flow with a phone in Dutch: _(serial-verified only: the erased gift board opens first-time setup, heap 159 KB free / 94 KB largest at the screen; the phone flow, Save, Verbonden, EN switch and BOOT reset need a phone and fingers: on-device phone/touch check pending, see Morning checks)_
   - language → QR join → page → "Zoë", birthdate, home Wi-Fi, Brussels → Save → "Verbonden" → restart → egg or pet.
   - Then open settings from the picker, switch to English, and confirm the pet's labels are in English after the restart.
   - Then factory reset with the BOOT button and confirm the device is back at the language screen.

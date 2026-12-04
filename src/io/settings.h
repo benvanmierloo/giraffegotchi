@@ -22,6 +22,7 @@ bool save(const setup_rules::SetupValues& v);
 bool setComplete(bool on);
 bool setHolidayPending(bool on);
 bool setSeeded(bool on);
+[[noreturn]] void factoryReset(); // D15: erase the whole NVS partition (settings + every pet key), then restart
 bool forget();                    // remove the blob ("no settings"; dev re-seed / tests)
 
 // Read-only accessors for other features (D11).

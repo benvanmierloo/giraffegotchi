@@ -558,7 +558,7 @@ void run(const Hooks& hw, bool firstTime, bool askLanguage) {
   lv_indev_set_read_cb(indev, touchRead);
   lv_timer_set_period(lv_indev_get_read_timer(indev), 10);
 
-  grownups::begin({nullptr, nullptr});      // BOOT: hint + erase screen; settings release = nothing here
+  grownups::begin({nullptr, settings::factoryReset});      // BOOT: hint + erase screen; settings release = nothing here
   activity();
   if (s_askLanguage) {
     buildLanguageScreen();

@@ -87,6 +87,8 @@ button{font:inherit}
 <button id="save" type="submit" data-t="save"></button>
 <div id="msg"></div>
 </form>
+<form id="rf" hidden><details><summary data-t="reset"></summary><small data-t="resetHint"></small>
+<input id="rword" autocomplete="off" autocapitalize="characters" data-ph="resetPh"><button id="rbtn" type="submit" data-t="resetGo"></button><div id="rmsg"></div></details></form>
 </main>
 <script>
 "use strict";
@@ -99,6 +101,7 @@ only24:"Staat je netwerk er niet bij? Het toestel ziet alleen 2,4 GHz-wifi.",tz:
 tzSaved:"Opgeslagen:",tzFallback:"Niet herkend, Brussel wordt gebruikt:",adv:"Geavanceerd",tzRule:"Tijdzoneregel (POSIX)",
 opt:"School en bedtijd (niet verplicht)",days:"Schooldagen",dayNames:["ma","di","wo","do","vr","za","zo"],start:"School begint",
 end:"School eindigt",bed:"Bedtijd",wake:"Opstaan",hol:"Schoolvakanties",holHint:"Van de eerste tot en met de laatste vakantiedag.",
+reset:"Alles wissen (fabrieksinstellingen)",resetHint:"Wist alles: instellingen, huisdieren en voortgang. Typ WISSEN om te bevestigen.",resetPh:"WISSEN",resetGo:"Alles wissen",resetDone:"Gewist. Het toestel start opnieuw.",
 holiday:"Vakantiemodus: stuur het huisdier naar oma (we gaan op reis)",save:"Opslaan",saving:"Bezig...",saved:"Opgeslagen! Kijk nu naar het scherm van het huisdier.",savedRestart:"Opgeslagen! Het huisdier start opnieuw.",fix:"Kijk de rode velden na.",
 e_letters:"Alleen letters graag (en spaties, - of ').",e_length:"Hoogstens 12 tekens.",e_required:"Vul dit in.",
 e_date:"Geef een geldige datum.",e_pass:"Dit netwerk heeft een wachtwoord nodig.",e_passlen:"Een wifi-wachtwoord heeft 8 tot 63 tekens.",
@@ -111,6 +114,7 @@ only24:"Network missing? The device only sees 2.4 GHz Wi-Fi.",tz:"Time zone",tzA
 tzSaved:"Saved:",tzFallback:"Not detected, Brussels is used:",adv:"Advanced",tzRule:"Time zone rule (POSIX)",
 opt:"School and bedtime (optional)",days:"School days",dayNames:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],start:"School starts",
 end:"School ends",bed:"Bedtime",wake:"Wake-up",hol:"School holidays",holHint:"From the first to the last day off.",
+reset:"Erase everything (factory reset)",resetHint:"Erases everything: settings, pets and progress. Type ERASE to confirm.",resetPh:"ERASE",resetGo:"Erase everything",resetDone:"Erased. The device is restarting.",
 holiday:"Holiday mode: send the pet to grandma's (we're going away)",save:"Save",saving:"Saving...",saved:"Saved! Now look at the pet's screen.",savedRestart:"Saved! The pet is restarting.",fix:"Please check the fields in red.",
 e_letters:"Letters only, please (and spaces, - or ').",e_length:"12 characters at most.",e_required:"Please fill this in.",
 e_date:"Please enter a valid date.",e_pass:"This network needs a password.",e_passlen:"A Wi-Fi password has 8 to 63 characters.",
@@ -249,7 +253,7 @@ function apply(c){
   ["start","end","bed","wake"].forEach(k=>{$(k).value=c[k]||DEF[k];});
   (c.breaks||[]).forEach((b,i)=>{if(i<6){$("b"+i+"f").value=b[0]||"";$("b"+i+"t").value=b[1]||"";}});
   schedDirty=false;
-  $("holrow").hidden=c.mode!=="settings";$("holiday").checked=false;   // D14: settings mode only, one-shot
+  $("holrow").hidden=c.mode!=="settings";$("rf").hidden=c.mode!=="settings";$("holiday").checked=false;   // D14: settings mode only, one-shot
   relabel();
 }
 
@@ -314,6 +318,12 @@ $("rescan").addEventListener("click",rescan);
 $("opt").addEventListener("input",()=>{schedDirty=true;});
 $("opt").addEventListener("change",()=>{schedDirty=true;});
 $("f").addEventListener("submit",save);
+$("rf").addEventListener("submit",async ev=>{
+  ev.preventDefault();const m=$("rmsg");
+  try{const r=await fetch("/reset",{method:"POST",body:new URLSearchParams({confirm:$("rword").value})});
+    if(r.ok){m.className="ok";m.textContent=tr("resetDone");$("rbtn").disabled=true;}else{m.className="bad";m.textContent=tr("resetHint");}
+  }catch(e){m.className="ok";m.textContent=tr("resetDone");}   // the device may drop the link while restarting
+});
 setInterval(()=>{if(!document.hidden)fetch("/ping").catch(()=>{});},60000);   // keeps settings mode open
 
 loadCfg().then(apply).catch(()=>apply({lang:location.hash==="#en"?"en":"nl"}));   // opened from a file (no device): NL, or #en

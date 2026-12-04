@@ -72,6 +72,14 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 - **Display on HSPI, touch on VSPI** (separate buses); upright only (`setRotation(1)`).
 - Species swap is **latched, applied only at the top of `loop()`** (atomic; no frame straddles two species). Pose buffer is allocated once at the max species size — never realloc on swap.
 
+## Setup mode (first-time-setup)
+
+- Boot gate in `main.cpp` `setup()`: no completed settings (NVS namespace `"setup"`, key `"cfg"`, `src/io/settings.*`) or a settings request -> `src/setup/setup_mode.cpp` (AP + captive portal + gzipped bilingual page `src/setup/portal.html`, Wi-Fi check, Later), which never builds the pet and always leaves by restart.
+- **Wi-Fi only in setup mode or the one-shot at boot** (`syncTime`, with the stored network). Settings come back via the picker's gear (3 s hold) or BOOT (3 s release).
+- **Factory reset** = `settings::factoryReset()` (`nvs_flash_erase()` + restart): BOOT 10 s -> erase screen -> hold 3 s, or the page's reset form (type WISSEN/ERASE). Wipes settings and every pet key.
+- `.env` is only a developer seed (`SEED_*`, `SETUP_SKIP=1`); `[env:gift]` injects nothing. **Gifting: `bun erase` then `bun flash:gift`.** NVS is unencrypted. Never hold BOOT while switching on (download mode).
+- Debug keys (`-DDEBUG_KEYS`, `PLATFORMIO_BUILD_FLAGS=-DDEBUG_KEYS bun upload`) are listed in the glow-up overnight log; `X` forgets the settings (re-seed on a dev build) and never leave a board with `complete=0`.
+
 ## Testing
 
 - `bun native` — 60 Unity tests over `pet` + `sky` + `care` + `text` (hardware-free; the automated safety net). Keep core hardware-free.

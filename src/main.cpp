@@ -21,23 +21,23 @@
 #include "setup/setup_mode.h"
 #include "setup/grownups.h"
 
-// Developer seed values, injected from .env by tools/load_env.py and read only by
-// devSeed() (first-time-setup D16). The running firmware reads settings:: instead.
+// Developer seed values, injected from .env by tools/load_env.py (SEED_*; none in env:gift)
+// and read only by devSeed() (first-time-setup D16). The running firmware reads settings::.
 // Fallbacks: no network, Brussels time and sky.
-#ifndef WIFI_SSID
-#define WIFI_SSID ""
+#ifndef SEED_WIFI_SSID
+#define SEED_WIFI_SSID ""
 #endif
-#ifndef WIFI_PW
-#define WIFI_PW ""
+#ifndef SEED_WIFI_PW
+#define SEED_WIFI_PW ""
 #endif
-#ifndef TZ
-#define TZ "CET-1CEST,M3.5.0,M10.5.0/3"   // Europe/Brussels w/ DST
+#ifndef SEED_TZ
+#define SEED_TZ "CET-1CEST,M3.5.0,M10.5.0/3"   // Europe/Brussels w/ DST
 #endif
-#ifndef LAT
-#define LAT 50.85f
+#ifndef SEED_LAT
+#define SEED_LAT 50.85f
 #endif
-#ifndef LON
-#define LON 4.35f
+#ifndef SEED_LON
+#define SEED_LON 4.35f
 #endif
 
 // TEMP: cycle all sky phases every few seconds, ignoring the real clock, so the
@@ -820,19 +820,29 @@ static void touchBegin() {
   ts.setRotation(1);
 }
 
-// Developer seed (first-time-setup D16, minimal until task 7.2): with SETUP_SKIP=1
+// Developer seed (first-time-setup D16): with SETUP_SKIP=1
 // in .env and no stored settings, write the .env network/timezone/location as
 // complete settings, so a dev board boots straight into the pet.
 static void devSeed() {
 #if defined(SETUP_SKIP) && SETUP_SKIP
   if (settings::present()) return;
   setup_rules::SetupValues v = setup_rules::emptyValues();
-  strlcpy(v.ssid, WIFI_SSID, sizeof(v.ssid));
-  strlcpy(v.pass, WIFI_PW, sizeof(v.pass));
-  strlcpy(v.tzPosix, TZ, sizeof(v.tzPosix));
-  v.lat100 = (int16_t)lroundf((float)LAT * 100.0f);
-  v.lon100 = (int16_t)lroundf((float)LON * 100.0f);
+  strlcpy(v.ssid, SEED_WIFI_SSID, sizeof(v.ssid));
+  strlcpy(v.pass, SEED_WIFI_PW, sizeof(v.pass));
+  strlcpy(v.tzPosix, SEED_TZ, sizeof(v.tzPosix));
+  v.lat100 = (int16_t)lroundf((float)SEED_LAT * 100.0f);
+  v.lon100 = (int16_t)lroundf((float)SEED_LON * 100.0f);
   v.lang = UI_DEFAULT_LANG;
+#ifdef SEED_LANG
+  v.lang = (SEED_LANG[0] == 'e' || SEED_LANG[0] == 'E') ? UI_LANG_EN : UI_LANG_NL;
+#endif
+#ifdef SEED_CHILD_NAME
+  strlcpy(v.childName, SEED_CHILD_NAME, sizeof(v.childName));
+#endif
+#ifdef SEED_BIRTHDAY      // "YYYY-MM-DD"
+  { unsigned y = 0, m = 0, d = 0;
+    if (sscanf(SEED_BIRTHDAY, "%u-%u-%u", &y, &m, &d) == 3) { v.birthYear = y; v.birthMonth = m; v.birthDay = d; } }
+#endif
   if (settings::save(v) && settings::setSeeded(true) && settings::setComplete(true))
     Serial.println("[setup] settings: seeded from .env (SETUP_SKIP)");
 #endif
@@ -931,7 +941,7 @@ void setup() {
   lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(indev, touchRead);
   lv_timer_set_period(lv_indev_get_read_timer(indev), 10);   // ~100 Hz, like the old polling
-  grownups::begin({openSettingsFromPet, nullptr});           // BOOT button; erase = task 7.1
+  grownups::begin({openSettingsFromPet, settings::factoryReset});   // BOOT button; 3 s erase hold = factory reset (D15)
 
   updateDayNight(true);   // starting phase (scene exists now) before the first paint
   runCatchUp(lastSeenAtBoot, "boot");   // after restore + the first night/school flags (D8)
