@@ -33,6 +33,8 @@ enum class TextId : uint16_t {
   // growing up (hatch-and-grow group 5): the party banners take the pet's name (%s);
   // AgeFmt takes the day number ("dag 1"; no stage word, the top bar has no room for it)
   GrewKid, GrewTeen, GrewAdult, AgeFmt,
+  // the picker gear's hint after a tap (the settings need a 3 s hold)
+  PickGearHint,
   Count
 };
 

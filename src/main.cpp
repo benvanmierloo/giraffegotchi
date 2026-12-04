@@ -1043,7 +1043,11 @@ static lv_obj_t* s_pkName[PK_PAGE];
 static lv_obj_t* s_pkMore;
 static lv_obj_t* s_pkSwapping;
 static const uint32_t GEAR_HOLD_MS = 3000;   // grown-ups' gear: only a 3 s hold opens the confirm (D13)
+static const uint32_t GEAR_HINT_MS = 3000;   // a tap shows "hold for 3 s" in the title this long
 static uint32_t s_gearAt = 0;                // gear pressed at (0 = not held)
+static uint32_t s_gearUpAt = 0;              // finger left the gear at (0 = still on it); BOOK_GRACE bridges flicker
+static uint32_t s_gearHintUntil = 0;         // the title shows the gear hint until then (0 = title as usual)
+static lv_obj_t* s_pkTitle;
 static int s_pkPage = 0;
 
 static int pickerPages() { return (speciesCount() + PK_PAGE - 1) / PK_PAGE; }
@@ -1093,6 +1097,8 @@ static void hidePicker() {
   if (s_pk) lv_obj_delete_async(s_pk);  // async: may be called from one of its own events
   s_pk = nullptr;
   s_gearAt = 0;
+  s_gearUpAt = 0;
+  s_gearHintUntil = 0;
   draw::show(ui::sceneRoot(), true);
   ui::repaint();
   s_pickerOpen = false;
@@ -1114,9 +1120,15 @@ static void onPickerTile(lv_event_t* e) {
 }
 static void onPickerBack(lv_event_t*) { closePicker(); }
 static void onPickerMore(lv_event_t*) { pickerFill((s_pkPage + 1) % pickerPages()); }
-static void onPickerGear(lv_event_t* e) {   // press stamps, release / press-lost clears; loop() times it
-  if (lv_event_get_code(e) == LV_EVENT_PRESSED) { s_gearAt = millis(); if (!s_gearAt) s_gearAt = 1; }
-  else s_gearAt = 0;
+// Press stamps the hold; release / press-lost only marks the finger up. loop() times both: a
+// re-press within BOOK_GRACE continues the same hold (the panel flickers), else it was a tap.
+static void onPickerGear(lv_event_t* e) {
+  if (lv_event_get_code(e) == LV_EVENT_PRESSED) {
+    if (!s_gearAt || !s_gearUpAt) { s_gearAt = millis(); if (!s_gearAt) s_gearAt = 1; }
+    s_gearUpAt = 0;
+  } else if (s_gearAt) {
+    s_gearUpAt = millis(); if (!s_gearUpAt) s_gearUpAt = 1;
+  }
 }
 
 // Picker controls take their look from theme::picker* (candy-redesign 1.4).
@@ -1145,7 +1157,7 @@ static void buildPicker() {
   lv_obj_set_flex_flow(s_pkBody, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(s_pkBody, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_row(s_pkBody, PK_GAP, 0);
-  label(s_pkBody, tr(TextId::PickChoose));
+  s_pkTitle = label(s_pkBody, tr(TextId::PickChoose));
 
   lv_obj_t* grid = draw::obj(s_pkBody, 0, 0, PK_COLS * PK_TW + (PK_COLS - 1) * PK_GAP, LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
@@ -1956,10 +1968,25 @@ void loop() {
   // open or the pet is away), and the picker gear's 3 s hold. The settings confirm
   // and the erase screen are modal: the pet waits under them, like the picker.
   grownups::poll(now, s_touchDown);
-  if (s_pickerOpen && s_gearAt && now - s_gearAt >= GEAR_HOLD_MS) {
-    s_gearAt = 0;
-    Serial.println("[boot] gear held 3 s");
-    grownups::openSettingsConfirm();
+  if (s_pickerOpen && s_gearAt) {
+    if (s_gearUpAt) {
+      if (now - s_gearUpAt > BOOK_GRACE) {   // let go for good before 3 s: a tap, say how it works
+        Serial.printf("[boot] gear tap (%u ms)\n", (unsigned)(s_gearUpAt - s_gearAt));
+        s_gearAt = 0;
+        s_gearUpAt = 0;
+        lv_label_set_text(s_pkTitle, tr(TextId::PickGearHint));
+        s_gearHintUntil = now + GEAR_HINT_MS;
+        if (!s_gearHintUntil) s_gearHintUntil = 1;
+      }
+    } else if (now - s_gearAt >= GEAR_HOLD_MS) {
+      s_gearAt = 0;
+      Serial.println("[boot] gear held 3 s");
+      grownups::openSettingsConfirm();
+    }
+  }
+  if (s_pickerOpen && s_gearHintUntil && (int32_t)(now - s_gearHintUntil) >= 0) {
+    s_gearHintUntil = 0;
+    lv_label_set_text(s_pkTitle, tr(TextId::PickChoose));
   }
   if (grownups::modal()) {
     lv_timer_handler();
