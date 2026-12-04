@@ -211,8 +211,8 @@ The loop starts in `Dark`, with the timer armed for the next edge.
 For the modals, the idle machine now runs **before** the modal early return. When it would enter `Dozing` while the picker or naming keypad is open, main cancels the modal (the same as Back) and the chain continues next pass. The naming keypad cancel must leave naming pending, as the life-stages rules already require for an interrupted keypad.
 
 ### D10. Developer aids
-- `-DNO_SLEEP` sets the machine's `noSleep` input: doze and dim still happen, `Dark` never does.
-- `DEBUG_KEYS` builds still sleep, because serial input can't wake light sleep. CLAUDE.md will say "use `NO_SLEEP` with `DEBUG_KEYS` for long sessions".
+- `-DPOWER_NO_SLEEP` sets the machine's `noSleep` input: doze and dim still happen, `Dark` never does. (Renamed from `NO_SLEEP`, which collides with an ESP-IDF `rtc.h` enum.)
+- `DEBUG_KEYS` builds still sleep, because serial input can't wake light sleep. CLAUDE.md will say "use `POWER_NO_SLEEP` with `DEBUG_KEYS` for long sessions".
 - Debug key `Z` (unused today) advances to the next stage at once.
 - Each stage edge, wake cause, silent edge and time check logs a `[power]` line. Each wake logs the gap and the free heap.
 
@@ -234,7 +234,7 @@ For the modals, the idle machine now runs **before** the modal early return. Whe
 ## Migration Plan
 
 - No save format change: care, life and play blobs are untouched.
-- Ship behind the normal build. `-DNO_SLEEP` is the instant rollback on a dev board.
+- Ship behind the normal build. `-DPOWER_NO_SLEEP` is the instant rollback on a dev board.
 - Measure before and after with a USB power meter (task 1 and the final task), on USB and on the PKCELL setup.
 
 ## Open Questions

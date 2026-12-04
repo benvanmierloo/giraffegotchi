@@ -25,7 +25,7 @@ The pet will run from a PKCELL Li-ion battery, and today the firmware never save
   - Setup mode keeps its own dimming and never sleeps.
 - **A daily time check.** In light sleep the clock runs on the ESP32's less accurate internal oscillator, and NTP only syncs at boot. Once a night the device does a quiet restart while the world is paused. The screen stays dark throughout, with no flash at all. It re-syncs the time over Wi-Fi, then goes back to sleep. If the sync fails it keeps its clock.
 - **The screen never lights by itself at night.** Only a tap or BOOT lights it. A crash or low-battery reset at night starts dark too. Today's boot briefly flashes the backlight (TFT_eSPI switches it on during init); that goes, so the backlight is lit in one place only.
-- **Developer aids.** A `-DNO_SLEEP` build flag, a debug key to force each stage, and `[power]` serial logs.
+- **Developer aids.** A `-DPOWER_NO_SLEEP` build flag, a debug key to force each stage, and `[power]` serial logs.
 - **Out of scope:** a night-clock mode when plugged in. The CYD cannot tell USB from battery without a hardware change.
 
 ## Capabilities
