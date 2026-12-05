@@ -105,7 +105,7 @@ Six species (giraffe, groundhog, flamingo "frances", cheetah "spot", duck "waddl
 
 **power-saving** (doze > dim > light-sleep dark, care charged while dark, schedule-edge wakes, nightly time check) is merged to `main` and archived (`openspec/changes/archive/2026-12-05-power-saving/`; the "power-saving Dn" decisions cited above are its `design.md`; run log `openspec/runs/2026-12-04-power-saving/log.md`). The spike (`spikes/power-sleep/`) was removed; it is in git history, and its serial logs are in the archive's `spike-logs/`. Its on-device checks were closed at archive without being done: the current per stage and the battery runtime, touch wake 20/20 and a held finger, duty-0 darkness, glow in a dark room across a restart, the power LED, and the overnight battery soak.
 
-`bun native` = 134 tests. Main specs: `openspec/specs/` (13). Active changes: `books-tricks-wishes` (implemented on branch `books-tricks-wishes`; its on-device checks are open) and **`grove-and-rooms`, ON HOLD** (the user's call): proposed, not started.
+`bun native` = 134 tests. Main specs: `openspec/specs/` (13). Active changes: `books-tricks-wishes` (implemented and merged to `main` 2026-12-05; tasks all ticked on the user's call, the full on-device pass not done: see its tasks.md; not archived yet) and **`grove-and-rooms`, ON HOLD** (the user's call): proposed, not started.
 
 Open questions and the on-device "morning checks" (touch and visuals nobody has seen yet): `openspec/runs/2026-12-04-glow-up/overnight-log.md`. The earlier LVGL migration (`2790dfe`) is on `main`.
 
