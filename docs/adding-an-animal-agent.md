@@ -30,7 +30,7 @@ Read these first (they are the source of truth; this playbook can drift):
   the other anatomy) — reference descriptors.
 - `docs/part-friendly-art.md` — what art cuts cleanly into parts, and why.
 - `docs/development-guide.md` → "Cut parts" — every key of the cut config.
-- `CLAUDE.md` → "Invariants / gotchas" — the rules that freeze the device if broken.
+- `docs/architecture.md` §6 "Key invariants" — the rules that freeze the device if broken.
 
 Confirm the art state:
 

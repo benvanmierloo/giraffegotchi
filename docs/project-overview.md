@@ -54,4 +54,4 @@ Adding an animal touches no engine code — just art + a cut config + a descript
 
 ## Related docs
 
-- [index.md](./index.md) · [architecture.md](./architecture.md) · [source-tree-analysis.md](./source-tree-analysis.md) · [development-guide.md](./development-guide.md) · [STATUS.md](./STATUS.md) · [PET_PROMPT.md](./PET_PROMPT.md) · [part-friendly-art.md](./part-friendly-art.md)
+- [index.md](./index.md) · [architecture.md](./architecture.md) · [source-tree-analysis.md](./source-tree-analysis.md) · [development-guide.md](./development-guide.md) · [PET_PROMPT.md](./PET_PROMPT.md) · [part-friendly-art.md](./part-friendly-art.md)

@@ -269,6 +269,45 @@ Data + art only — no engine changes. Full human steps: the **Adding an animal*
 - Heap is tight (no PSRAM): no per-frame or per-animation big mallocs. Watch the `[heap]` serial lines; an LVGL assert logs `[lv-assert]` and restarts.
 - Constants are `static constexpr`/`static const` with an inline rationale; comments explain **why**.
 
+## Debug builds
+
+`PLATFORMIO_BUILD_FLAGS=-DDEBUG_KEYS bun upload` adds single-key serial commands (`bun monitor`). This
+list is the one home for them; the handler is the `#ifdef DEBUG_KEYS` block in `src/main.cpp` `loop()`.
+Any key except `Z`, `i` and `l` counts as idle activity. Keep on-device captures short (minutes):
+compress the schedule with the flags below instead of waiting real hours.
+
+| Area | Keys |
+|---|---|
+| Clock and care | `F` +1 h · `D` / `N` force day / night · `S` force school (toggle) · `M` school/night at 10:00 (toggle) · `V` cycle a school holiday (covers today / ended yesterday / none) · `K` 8 h catch-up · `b` tuck in · `H` call home · `m` medicine · `x` snack · `f` meal · `d` drink · `p` play · `k` kick · `c` bath (toggle) · `o` poop to the cap · `i` state + clock (known/unknown, local time, last sync, last check) |
+| Look and effects | `e` cycle a forced emotion · `a` hide/show the pet (away) · `w` 10 s synthetic finger sweep · `Q` the tap hop · `q` heart burst · `y` picture bubble · `n` four banners at once · `z` next thought bubble now · `J` cycle a date override (needs a synced clock) · `L` NL/EN |
+| Life | `g` +1 life day · `l` life counters / style / rate / nap · `r` cycle a forced style flourish · `E` reset life (panda = egg, others unstarted) and restart (with the erase screen open, `E` completes its 3 s hold instead) · `W` egg warmth 99 · `u` egg +25 warmth · `7` start a pending party without a touch · `8` accept the keypad's default name |
+| Play | `v` catch round (a synthetic finger sweeps it) · `j` memory game, auto-solved · `t` grant all seven tricks and perform the next · `R` a counted BOOK read (gap ignored) |
+| Swap and picker | `s` next species · `P` open the picker · `B` close it |
+| Power | `Z` next idle stage now (doze > dim > dark) · `!` `abort()` (inside the night window it must boot dark) |
+| Settings | `T` virtual BOOT down/up · `Y` confirm the settings prompt · `C` cancel it · `O` the settings confirm (as a 3 s gear hold) · `G` restart into settings · `U` restart into first-time setup · `X` forget the settings and restart (a dev build re-seeds from `.env`; never leave a board with `complete=0`) |
+| Profiling | `0` frame profiler on/off · `9` object-tree dump · `6` invalidation probe · `1` decor off · `2` / `3` / `4` toggle scenery / HUD / action bar · `h` heap line |
+
+Setup mode has its own keys (`src/setup/setup_mode.cpp`): `E` / `N` language, `n` next, `r` rescan,
+`z` portal dry run, `c` / `x` Wi-Fi check with the right / a wrong password, `f` fix Wi-Fi, `o` continue offline, `h` heap.
+
+Serial lines worth watching: `[rig]` (frame time every 3 s, the pet's own draw ms, `[rig] head anchor`,
+`[rig] idle <pose>`), `[power]`, `[care]`, `[daynight]`, `[save]`, `[swap]`, `[life]`, `[play]`, `[heap]`.
+
+Build flags (add to `PLATFORMIO_BUILD_FLAGS`, e.g. `"-DDEBUG_KEYS -DPOWER_NO_SLEEP"`):
+
+| Flag | Effect |
+|---|---|
+| `-DPOWER_NO_SLEEP` | the power chain stops at Dimmed (never dark). Serial input cannot wake light sleep, so use it with `DEBUG_KEYS` for long serial sessions. (Not `NO_SLEEP`: ESP-IDF's `rtc.h` has an enum of that name.) |
+| `-DPOWER_TEST_TIMER_MS=N` | a silent timer wake at least every N ms while dark (unattended checks of the dark path) |
+| `-DSCHEDULE_FROM_BUILD` | the `-DCARE_*` times (bedtime, wake, school days/start/end) win over the stored settings, to shift the schedule a few minutes ahead without the portal (`[power] edge ...`, `[power] timer Ns (edge)`) |
+| `-DTIME_CHECK_MIN=M` | moves the nightly time check (with `SCHEDULE_FROM_BUILD`, inside the shifted night) |
+| `-DPOWER_TEST_NTP_FAIL` | skips the Wi-Fi join on the quiet boots (nightly check, clock retry): the router-off stand-in |
+| `-DPOWER_TEST_CLOCK_RETRY_MS=N` | the first clock retry N ms after boot (then doubling, cap 8 h) |
+| `-DDEBUG_OFFLINE` | skips Wi-Fi (the offline nap comes after 20 s) |
+| `-DLIFE_DEMO` | a life day lasts 3 minutes (see below) |
+
+`bun run serial:capture --boot "t:0.3"` presses BOOT through DTR, which wakes a dark board.
+
 ## Life stages: testing growth
 
 - Serial `g` (needs `-DDEBUG_KEYS`) adds one life day to the active animal; the stage rises and a party is pending until the pet is home, awake and touched.

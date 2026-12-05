@@ -66,6 +66,11 @@ listed under "Morning checks".
 - `Pet::sleepNow()` on every boot inside the night (power-on included): OK.
 
 ## Morning checks (need eyes, fingers or the USB power meter)
+
+Closed at archive (2026-12-05) without being done, though `tasks.md` ticks them: the current per stage and the
+battery runtime (7.2), the overnight battery soak (7.1), touch wake 20/20 and a held finger, duty-0 darkness, glow
+in a dark room across a restart, and the power LED (group 1 below).
+
 - [6.2] Dark room, a build with the check shifted a few minutes ahead (`-DSCHEDULE_FROM_BUILD -DCARE_BEDTIME_MIN=<past> -DTIME_CHECK_MIN=<now+4>` + short `DOZE/DIM/DARK_AFTER_*`): watch the quiet restart: no light at all, including the bootloader's ~0.3 s (GPIO21 floats there; a glow = hardware gate pull-down, design D8). Then a real tap: no "I napped" bubble, needs unchanged.
 - [6.2] Real router off during a shifted check: `[daynight] WiFi connect FAILED` then `time sync failed: keeping the clock`; the next day school and night still work (serial-verified only with `-DPOWER_TEST_NTP_FAIL`).
 - [6.3] A real power cycle (switch) at night lights the screen with the sleeping pet (verified with the EN reset stand-in).

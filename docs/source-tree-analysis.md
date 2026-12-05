@@ -45,7 +45,7 @@ imagigotchi/
 │   ├── sim/                #   desktop simulator of the rig (CMake + SDL2; --shot for headless PNGs)
 │   ├── load_env.py         # PlatformIO pre-build hook: .env → -D flags
 │   └── ui_icons.py, draw_ui_icons.py, fonts.sh, gen_portal.py, serial_capture.py   # UI assets + dev helpers
-├── docs/                   # this doc set + STATUS.md / PET_PROMPT.md / part-friendly-art.md
+├── docs/                   # this doc set + PET_PROMPT.md / part-friendly-art.md
 └── openspec/              # specs/ (behaviour today), changes/ (+ archive/: past changes, incl. the 2026-07 swappable-animals spine, epics, baseline), runs/ (glow-up run log)
 ```
 

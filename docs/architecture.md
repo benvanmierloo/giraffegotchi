@@ -6,7 +6,7 @@ The giraffe is no longer hardcoded: it's **one data descriptor in a registry**, 
 are switched on-device. Render and animation read the *active* descriptor, so a new animal is
 data, not a code fork. The authoritative invariants are the architecture spine
 (`openspec/changes/archive/2026-07-01-swappable-animals/design.md`, AD-1..15); this doc
-is the as-built summary. See [STATUS.md](./STATUS.md) for rendering internals.
+is the as-built summary.
 
 ## 1. Layers (one-way dependencies)
 
@@ -102,13 +102,18 @@ screen
   kick ball (it rotates every frame): `reloadBall()` copies the active animal's ball into it, then
   `lv_image_cache_drop` + re-sets the src.
 - **Display**: one 320×24 partial draw buffer (15 KB), blocking SPI flush via TFT_eSPI
-  (`setSwapBytes(true)`), millis() tick, `LV_DEF_REFR_PERIOD` 33 ms.
+  (`setSwapBytes(true)`: LVGL renders little-endian RGB565 and the generated art is LVGL-native; any other
+  combination gives scrambled colours), millis() tick, `LV_DEF_REFR_PERIOD` 33 ms.
 - **Touch**: an LVGL pointer indev over the XPT2046 — raw pressed/released (no debounce, so
   taps and rubs see exact press edges), read timer 10 ms, wake-on-tap inside the read
-  callback so the tap still reaches the widget. Care actions fire on `LV_EVENT_PRESSED`.
+  callback so the tap still reaches the widget. Care actions fire on `LV_EVENT_PRESSED`. BOOK's 800 ms
+  hold-to-open-picker is a tracker in `loop()` with a 160 ms dropout grace (resistive touch drops out
+  mid-hold), not `LV_EVENT_LONG_PRESSED`.
 - **Boot order**: GPIO21 (backlight) driven low and the RGB LED off as the first statements, the parts
-  arena allocated first (largest block), then WiFi/NTP (`syncTime`, driver needs the heap), then LVGL
-  init + object tree, then the first frame (`lv_refr_now`) and only then the backlight.
+  arena allocated first (largest block), then WiFi/NTP (`syncTime`, driver needs the heap; a lit boot waits
+  at most 8 s for Wi-Fi + 4 s for NTP, a quiet boot 10 + 8), then LVGL init + object tree, then the first
+  frame (`lv_refr_now`) and only then the backlight. There is no `TFT_BACKLIGHT_ON`: TFT_eSPI never touches
+  GPIO21.
 - **Power (power-saving)**: `core/power` (`power::Idle`, pure) decides Awake → Dozing → Dimmed → Dark;
   `main` applies it. Doze = no look (the pet keeps its real mood; the sleeping look is real sleep only); Dim = backlight 28 + LVGL refresh 200 ms + loop delay
   20 ms; Dark is applied at one point, `powerDarkPoint()` at the top of `loop()`:
@@ -130,8 +135,30 @@ screen
     throttle bypassed). A flag flip there is the edge: wake time, bedtime (untucked) and school end light the
     screen (`lightForEdge`: `litWake` + SLPOUT, relit at the next loop top); everything else saves when dirty
     and sleeps again. Dark minutes count as powered-on life minutes; a baby's nap counter runs in the dark;
-  - **developer**: `-DPOWER_NO_SLEEP` caps the chain at Dimmed — use it with `DEBUG_KEYS` for long serial sessions
-    (serial input cannot wake light sleep). Every backlight write logs `[power] backlight N`.
+  - **loop order is load-bearing**: `chargeCare(now)` runs before `refreshCareFlags()`, so a gap is charged under
+    the flags that held for all of it. Never move a flag refresh above the care tick. Before the first dark sleep
+    main charges and refreshes too (an edge in the throttle's last minute must not be slept across). Which edge woke
+    the board is read from the flag flip after the wake, never from the armed timer (the light-sleep clock runs fast,
+    and a 0 timer would mean "no timer");
+  - **the backlight is lit in one place per path**: a lit boot at the end of `setup()` after the first frame, setup
+    mode after its first frame, a dark wake in `leaveDark` after a fresh frame. At night only a tap or BOOT lights
+    it; the schedule's own lit wakes are the wake time, bedtime (untucked) and school end;
+  - **dark boots** (`s_darkBoot`) draw no frame and never write a backlight above 0: `setup()` ends in `enterDark()`
+    with `power::Idle::startDark`. They are the nightly time check and the clock retry (the `RTC_NOINIT` record
+    `s_powerRec`, trusted only after `ESP_RST_SW`), and an unexpected reset (panic / WDT / brownout) inside the
+    night window by the kept clock. Power-on (also an EN reset) and settings restarts light. Any boot inside the
+    night puts the pet to sleep at once (`Pet::sleepNow`: no fresh wake window, no need change);
+  - **nightly time check**: at `TIME_CHECK_MIN` (03:00, inside the night window), dark with a known clock,
+    `powerDarkPoint` saves, writes the record and `esp_restart()`s instead of sleeping; the quiet boot re-syncs NTP
+    and logs `[power] clock drift ±N s over H h`. A lit screen postpones it to the next dark moment before the wake
+    time, else that night is skipped. One function decides (`care::timeCheckUtc`, latched per night by the record's
+    `lastCheckUtc`, so a clock NTP stepped back never repeats it); the dark timer only arms a future check.
+    `time()` survives a software or panic reset; if NTP fails, a kept clock this chip once synced counts as known.
+    `syncTime` waits for a real SNTP answer (`sntp_get_sync_status`), since `getLocalTime` returns at once on a
+    kept clock. The **clock retry** (no NTP, a network stored) is the same quiet restart on `care::clockRetryDelayMs`
+    (count in the record; only while Dark and in Normal mode);
+  - **developer**: `-DPOWER_NO_SLEEP` caps the chain at Dimmed (see the development guide's "Debug builds" for it
+    and the other test flags). Every backlight write logs `[power] backlight N`.
 
 ## 4. Live species swap (AD-13)
 
@@ -170,16 +197,20 @@ append-only (the blobs index by slot). A factory reset erases the whole NVS.
 
 ## 6. Key invariants (keep true)
 
-1. **core stays hardware-free** — `pet` and `core/*` and `rig/expression` compile under `env:native`; 106 tests are the safety net.
+1. **core stays hardware-free** — `pet` and `core/*` and `rig/expression` compile under `env:native`; `bun native` is the safety net.
 2. **No species-specific literal outside the descriptor** (paths, geometry, anchors, palette, props).
 3. **Art is compiled in as const LVGL images** (RGB565A8, in flash) by `tools/cut_parts.py`: no filesystem, no PNG decode, no transparency key. Never hand-edit `src/art/*`; fix the cut config or the art and re-cut.
 4. **No direct panel draws** — only the LVGL flush in `render/display.cpp` writes pixels (and only `display::sleep`/`wake`/`on` send panel sleep commands). Objects are created once at boot (the picker, built on open, is the one exception) and only shown/hidden/moved.
 5. **One pet writer per frame** by priority `kick > tic > emotion` (AD-5), always through `pet_view`. Every species has a part set (`Species::parts` is non-null); away = `pet_view::setVisible(false)`. The rig's RAM tier lives in the parts arena, which only a species swap rewrites (the picker no longer borrows it). Foreground effects are separate LVGL objects in front of the pet and never touch its parts.
 6. **Custom draw callbacks cull every primitive against the clip area** (`draw::` helpers do); after rewriting a RAM image buffer (the kick ball) `lv_image_cache_drop` + re-set src.
-7. **Heap is tight (no PSRAM)** — no per-frame/per-animation big mallocs; an LVGL assert logs `[lv-assert]` and restarts. The parts arena is allocated first at boot; WiFi/NTP runs before LVGL init.
+7. **Heap is tight (no PSRAM)** — no per-frame/per-animation big mallocs; an LVGL assert logs `[lv-assert]` and restarts. The parts arena is allocated first at boot; WiFi/NTP runs before LVGL init (the driver needs ~55 KB; started after LVGL's object tree it failed to init its rx buffers).
 8. **Display on HSPI, touch on VSPI** — separate buses; upright only.
 9. **Every animal defines its own food, snack + biome** (project rule — no drawn-apple fallback, no borrowed world). A missing food image (`img == nullptr`) draws nothing, so a descriptor can ship before its food art.
 10. **The picker tile is the animal's face**, drawn from its part set (`rig/face_icon`, scaled, straight from flash). Built on `lv_layer_top()` on open, deleted on close; scene hidden; LVGL flex 4-column row-wrap grid, "more" paginates.
+11. **Every invalidated area costs a full scene pass**, whatever its size (measured: six tiny sleep-Z areas a frame cost ~20 ms). Several small movers changing every frame are expensive: group them in one object and invalidate only on whole-pixel changes (the sleep Z's: one box, 10 fps steps, 48 → 26 ms frames).
+12. **No opacity / transform / scale styles on the rig container, a parent of it, or any widget with children** (no PSRAM: LVGL would malloc a full-area draw layer). Scale only per `lv_image`; move in whole pixels at scale 256. Effects allocate nothing at runtime and take their motion from the loop clock (no `lv_anim`).
+13. **One versioned NVS blob per feature** (§5); neither touches another. Life records migrate forward, never reset; registry slots are append-only. A pet's stage only ever rises (`life::refresh`), so a wrong clock can't shrink it.
+14. **Species swap is latched** and applied only at the top of `loop()` (§4); the arena is never reallocated.
 
 ## 7. Hardware (pinout)
 
@@ -236,7 +267,8 @@ nothing.
 **Expressions** (`rig/expression.cpp`, pure, native-tested): `expressionFor(emotion, roles)`
 gives eyes, mouth, extras and motion (breathing speed, blink, head drop, follow, hop, fly buzz).
 A missing special eye set falls back to the pupils, a missing mouth to the smile, a missing
-extra to nothing.
+extra to nothing. Its switch is exhaustive with no `default:` and builds under `-Werror=switch`, so a
+new `Emotion` fails `bun native` until it gets a row.
 
 | Emotion | Eyes | Mouth | Extras |
 |---|---|---|---|
@@ -291,7 +323,8 @@ proportions per life stage (§11); the `--baby` sim flag and a debug toggle use 
 
 Debug (`-DDEBUG_KEYS`): a `[rig]` line every 3 s (whole-refresh ms, the pet's own draw ms, heap),
 `[rig] head anchor` once a second (10×/s while tweening), `[rig] idle <pose>`; keys `e` (emotion
-override), `a` (away), `w` (a 10 s synthetic finger sweep); the full key list is in CLAUDE.md. Measurements:
+override), `a` (away), `w` (a 10 s synthetic finger sweep); the full key list is in the development guide's
+"Debug builds". Measurements:
 `openspec/changes/archive/2026-12-04-pet-parts-rig/measurements.md`.
 
 ## 10. Candy chrome (candy-redesign)
@@ -383,6 +416,11 @@ layers: particles use plain image opacity, the bubble and banner use translate/p
   (clock adopt + stage recompute for every hatched slot; a raised stage leaves a party pending) ->
   UI -> `updateDayNight` -> `runCatchUp`. `awakeMin` (no-clock fallback) ticks once a minute.
 - Serial: `[life]` lines (`fresh`, `load v1`, per-slot dump, `stage ...`).
+- **The party gate:** `stage > celebrated` alone never plays it; it waits for home + awake + a touch on the plain
+  home screen (`s_mode == Normal`; the naming keypad likewise waits for Normal and no party). Until it plays the rig
+  stays at the `celebrated` stage's size and the gift is not worn; needs already follow the real `stage`. The commit
+  (`celebrated`, gift bits for every skipped stage, save) happens at the gift pop, so a power cut mid-party replays it.
+  The worn gift is the highest `gifts` bit (`life::wornGift`), drawn procedurally by `ui/gift.cpp` at `petHeadAnchor`.
 - **Egg and hatching (group 2):** `Species::egg` is an `EggLook` (RGB565 base + mark colour + `EggPattern`; the
   six looks live in `src/species/egg_looks.h`). `src/ui/egg.{h,cpp}` is one culled custom-draw object (shell,
   shadow, pattern, shine, cracks) plus the hint label under a full-screen transparent overlay that owns the press;
@@ -447,3 +485,5 @@ layers: particles use plain image opacity, the bubble and banner use translate/p
   O mouth, tongue; no per-frame scale or
   rotation, which cost ~100 ms/frame). The one transform is the flip's held upside-down pose (`FLIP_UPSIDE_DOWN` in
   `play/tricks.h`). Refused while sick, asleep, eating, hidden, in a game or while the feet are steered.
+  Every pose change redraws the pet's box (~50-65 ms under snow), so poses are few and whole-pet steps fewer (a
+  native test holds the budget).

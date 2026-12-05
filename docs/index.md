@@ -24,7 +24,6 @@ _Updated 2026-12-04 · every animal on the pet rig; art compiled in · entry poi
 - [Project Overview](./project-overview.md) — what it is, tech stack, module roles
 - [Source Tree Analysis](./source-tree-analysis.md) — annotated directory tree
 - [Development Guide](./development-guide.md) — bun commands, build/flash/test, the cut tool, the simulator, adding an animal
-- [STATUS.md](./STATUS.md) — rendering internals, the LVGL object tree, display gotchas
 - [PET_PROMPT.md](./PET_PROMPT.md) — AI image-gen prompt for a new animal's pose set
 - [part-friendly-art.md](./part-friendly-art.md) — how to draw an animal so it cuts cleanly into parts
 - [adding-an-animal-agent.md](./adding-an-animal-agent.md) — the step-by-step playbook for an AI agent

@@ -98,7 +98,7 @@ SETUP_SKIP=1                 # skip setup mode on a board with no settings
 
 **Gifting a board:** `bun erase`, then `bun upload:gift` (no `.env`; it starts in setup mode). Never hold BOOT while switching on (that's download mode).
 
-**Debug builds:** `PLATFORMIO_BUILD_FLAGS=-DDEBUG_KEYS bun upload` adds serial keys (skip an hour, force night or school, hatch the egg, +1 life day, next power stage, ...; listed in `CLAUDE.md`). Add `-DPOWER_NO_SLEEP` for long serial sessions: serial input cannot wake a dark board.
+**Debug builds:** `PLATFORMIO_BUILD_FLAGS=-DDEBUG_KEYS bun upload` adds serial keys (skip an hour, force night or school, hatch the egg, +1 life day, next power stage, ...; listed in [`docs/development-guide.md`](docs/development-guide.md#debug-builds)). Add `-DPOWER_NO_SLEEP` for long serial sessions: serial input cannot wake a dark board.
 
 ## Art pipeline
 
@@ -183,7 +183,6 @@ Layered, one-way dependencies (`main → {render, anim, rig, species, core} → 
 
 - [`docs/architecture.md`](docs/architecture.md): modules, invariants, the swappable-animal design.
 - [`docs/development-guide.md`](docs/development-guide.md): build, flash, test, the cut tool, the simulator.
-- [`docs/STATUS.md`](docs/STATUS.md): rendering internals and display gotchas.
 - [`docs/PET_PROMPT.md`](docs/PET_PROMPT.md) and [`docs/part-friendly-art.md`](docs/part-friendly-art.md): making art for a new animal.
 - [`openspec/specs/`](openspec/specs/): the specs of record (care rules, setup, rig, life stages, play, power saving, ...).
 
