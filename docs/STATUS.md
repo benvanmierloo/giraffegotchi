@@ -1,4 +1,4 @@
-# Giraffegotchi — Project Status & Handoff
+# ImagiGotchi — Project Status & Handoff
 
 _Last updated: 2026-12-04 (§1–§3 updated for the parts rig, compiled-in art and `max_app_4MB.csv`; §4 onward is older and partly historical)._
 

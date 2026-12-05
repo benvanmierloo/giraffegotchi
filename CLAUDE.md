@@ -1,4 +1,4 @@
-# CLAUDE.md — giraffegotchi
+# CLAUDE.md — imagigotchi
 
 Tamagotchi-style digital pet on an ESP32 **"Cheap Yellow Display" (CYD)**, ILI9341 240×320 +
 XPT2046 touch. PlatformIO / Arduino / C++. It's a **swappable-animal platform**: each animal is
@@ -96,7 +96,7 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 ## Testing
 
 - `bun native` — Unity tests over the pure core and the rig's expression table (hardware-free; the automated safety net; 124 test cases at last count). Keep core hardware-free.
-- render/anim/main are hardware-bound → look-check the rig on the Mac (`bun run sim:shots`), then verify on-device (Elliot flashes + watches; serial traces `[daynight]`/`[care]`/`[save]`/`[swap]`/`[heap]`). Behavior-neutral A/B baseline: `openspec/changes/archive/2026-07-01-swappable-animals/baseline.md`.
+- render/anim/main are hardware-bound → look-check the rig on the Mac (`bun run sim:shots`), then verify on-device (Ben flashes + watches; serial traces `[daynight]`/`[care]`/`[save]`/`[swap]`/`[heap]`). Behavior-neutral A/B baseline: `openspec/changes/archive/2026-07-01-swappable-animals/baseline.md`.
 
 ## State (2026-12-05)
 
@@ -110,6 +110,6 @@ Open questions and the on-device "morning checks" (touch and visuals nobody has 
 
 ## Working style
 
-Elliot: work story-by-story, commit per story, verify on the physical device, often edits art
+Ben: work story-by-story, commit per story, verify on the physical device, often edits art
 in parallel. Direct + momentum. Commit/push only when asked. End commit messages with the
 `Co-Authored-By` trailer.

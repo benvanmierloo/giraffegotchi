@@ -1,9 +1,9 @@
-# Source Tree Analysis — Giraffegotchi
+# Source Tree Analysis — ImagiGotchi
 
 _Updated 2026-12-04 · every animal on the pet rig; art compiled in._
 
 ```
-giraffegotchi/
+imagigotchi/
 ├── platformio.ini          # esp32dev (firmware) + gift + native (tests) envs; TFT flags; max_app_4MB.csv partitions
 ├── package.json            # bun task scripts (setup/compile/upload/upload:gift/erase/native/monitor/cleanart/cutparts/sim)
 ├── .env                    # (gitignored) developer seed: WiFi + lat/lon/TZ → build flags

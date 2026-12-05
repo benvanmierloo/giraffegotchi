@@ -1,4 +1,4 @@
-# Giraffegotchi
+# ImagiGotchi
 
 <a href="https://www.buymeacoffee.com/benvanmierloo"><img src="https://img.shields.io/badge/Buy%20me%20a%20coffee-ffdd00?logo=buymeacoffee&logoColor=black" alt="Buy me a coffee"></a>
 
@@ -14,7 +14,7 @@ It is a **swappable-animal platform**: each animal is one data descriptor plus a
 
 It was built as a gift for a Dutch/Belgian-speaking 9-year-old, so every word on screen exists in Dutch (default) and English, and grown-ups set it up from a phone.
 
-> **A fork.** This repo is a fork of [elliotboney/giraffegotchi](https://github.com/elliotboney/giraffegotchi), which created the giraffe, the swappable-animal platform, the biomes, the day/night sky and the first five animals. See [What's new in this fork](#whats-new-in-this-fork).
+> **A fork.** This project is by [benvanmierloo](https://github.com/benvanmierloo), forked from Elliot Boney's original [elliotboney/giraffegotchi](https://github.com/elliotboney/giraffegotchi). Elliot made the original game, the first swappable-animal design and the art of the giraffe, groundhog, flamingo, cheetah and duck with their biomes and the day/night sky. See [What's new in this fork](#whats-new-in-this-fork).
 
 ## What's new in this fork
 
@@ -263,6 +263,8 @@ Layered, one-way dependencies (`main → {render, anim, rig, species, core} → 
 
 ## Credits and support
 
-The original Giraffegotchi, its giraffe, groundhog, flamingo, cheetah and duck, the biomes and the sky are by [elliotboney](https://github.com/elliotboney/giraffegotchi). The fork's work is by [benvanmierloo](https://github.com/benvanmierloo).
+ImagiGotchi is by [Ben Van Mierloo](https://github.com/benvanmierloo).
+
+It started as a fork of Elliot Boney's original [Giraffegotchi](https://github.com/elliotboney/giraffegotchi) (up to commit `440a954`). Elliot made the original game, the first swappable-animal design and the art of the giraffe, groundhog, flamingo, cheetah and duck with their biomes and the day/night sky. Thank you, Elliot! The rest is by Ben, including the panda, the pet rig, the LVGL renderer, the care rules, setup mode, the candy UI, hatching and growing up, play and games, and power saving. See `LICENSE`.
 
 If you enjoy it, you can [buy me a coffee](https://www.buymeacoffee.com/benvanmierloo).

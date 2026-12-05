@@ -1,4 +1,4 @@
-# Architecture — Giraffegotchi
+# Architecture — ImagiGotchi
 
 _Updated 2026-12-04 — as-built after the swappable-animals refactor, the LVGL migration and the glow-up run (kind care rules, setup mode, the parts rig for all six animals, the candy UI, hatch-and-grow, play-and-games; merged to `main`)._
 

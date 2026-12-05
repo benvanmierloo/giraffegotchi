@@ -297,7 +297,7 @@ int main(int argc, char** argv) {
   } else {
     disp = lv_sdl_window_create(W, H);
     lv_sdl_window_set_zoom(disp, (float)zoom);
-    lv_sdl_window_set_title(disp, "giraffegotchi sim  (mouse = finger, e/E emotion, s species, a away, g baby, f/k/d eat/kick/dream, i idle, q quit)");
+    lv_sdl_window_set_title(disp, "imagigotchi sim  (mouse = finger, e/E emotion, s species, a away, g baby, f/k/d eat/kick/dream, i idle, q quit)");
     mouse = lv_sdl_mouse_create();
     SDL_AddEventWatch(keyWatch, nullptr);
   }

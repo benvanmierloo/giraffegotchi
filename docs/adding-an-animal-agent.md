@@ -1,7 +1,7 @@
 # Adding an animal — AI-agent playbook
 
 A step-by-step contract for an **AI coding agent** (Claude Code, Cursor, etc.) asked to
-"add an animal" to giraffegotchi. Follow it top to bottom. It encodes the architecture's hard
+"add an animal" to ImagiGotchi. Follow it top to bottom. It encodes the architecture's hard
 rules so you don't relearn them the painful way. The README has the human-facing version; this
 file is the one to load into an agent's context.
 
@@ -12,7 +12,7 @@ There is no filesystem, sprite decode or `data/` folder: `bun upload` ships ever
 **Golden rule: an animal is _data + art_. You add art, ONE cut config (`tools/parts/<name>.toml`)
 and ONE `.cpp` descriptor, and register it. You do NOT touch the render / anim / core / hardware layers.** If a task seems to need an engine change,
 stop and surface that — it means the descriptor model is missing something, and that's a design
-decision for Elliot, not a silent edit.
+decision for Ben, not a silent edit.
 
 Every animal MUST define **its own food** and **its own environment (biome)** — never ship an
 animal that borrows another's world or falls back to the generic drawn apple. (This is a project
@@ -42,7 +42,7 @@ ls src/art/<name>_parts.c   # the generated parts (committed)
 
 - All three present → art is done; go straight to the descriptor (Step 4).
 - `img/<name>/` only → clean it (Step 2) and write the cut config (Step 3).
-- Nothing → art must be generated first (Step 1). Art generation is usually **Elliot's lane**
+- Nothing → art must be generated first (Step 1). Art generation is usually **Ben's lane**
   (ChatGPT + hand-tuning); don't fabricate PNGs. Flag it and continue with everything you _can_ do.
 
 **Then get the name.** Two identifiers, both required (see the descriptor table): the internal
@@ -218,7 +218,7 @@ bun compile            # REQUIRED: native does NOT compile the descriptors; this
 bun run cutparts all   # the grand flash total vs the app budget (warns above 85%)
 ```
 
-Then hand off to Elliot for the on-device gate (only he has the hardware):
+Then hand off to Ben for the on-device gate (only Ben has the hardware):
 
 ```bash
 bun upload     # firmware + all compiled-in art (there is no separate sprite flash)

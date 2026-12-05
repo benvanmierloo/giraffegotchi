@@ -1,4 +1,4 @@
-# Development Guide — Giraffegotchi
+# Development Guide — ImagiGotchi
 
 _Updated 2026-12-04 (every animal on the pet rig; art compiled in; `max_app_4MB.csv`)._
 
