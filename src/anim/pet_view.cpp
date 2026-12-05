@@ -38,12 +38,12 @@ bool       s_baby = false;
 uint32_t   s_trickFrames = 0;     // loops of the running trick / hop (8.1 spike: avg frame time)
 uint32_t   s_mRenders = 0, s_mRenderUs = 0, s_mMaxUs = 0;   // refreshes that drew during it (onRefr)
 uint8_t    s_mTrace[64], s_mTraceKey[64];                    // per-render ms + pose key of the running trick / hop (the [rig]   renders line)
-const char* motionName() { return s_trickOn ? (s_trick == play::Trick::Flip ? "trick flip" : "trick dance") : "hop"; }
+const char* motionName() { return s_trickOn ? play::trickName(s_trick) : "hop"; }
 void motionStart() { s_trickFrames = 0; s_mRenders = s_mRenderUs = s_mMaxUs = 0; }
 void motionReport(uint32_t ms) {
   if (!s_trickFrames) return;
-  Serial.printf("[rig] %s: %u frames, avg %.1f ms/frame; %u renders, render avg %.1f ms, max %.1f ms\n",
-                motionName(), (unsigned)s_trickFrames, (double)ms / s_trickFrames, (unsigned)s_mRenders,
+  Serial.printf("[rig] %s%s: %u frames, avg %.1f ms/frame; %u renders, render avg %.1f ms, max %.1f ms\n",
+                s_trickOn ? "trick " : "", motionName(), (unsigned)s_trickFrames, (double)ms / s_trickFrames, (unsigned)s_mRenders,
                 s_mRenders ? s_mRenderUs / 1000.0 / s_mRenders : 0.0, s_mMaxUs / 1000.0);
   Serial.print("[rig]   renders (key:ms):");
   for (uint32_t i = 0; i < s_mRenders && i < 64; i++) Serial.printf(" %u:%u", (unsigned)s_mTraceKey[i], (unsigned)s_mTrace[i]);
@@ -229,6 +229,8 @@ void tick(uint32_t now, bool touchDown, int tx, int ty) {
       m.dx = tp.dx; m.dy = tp.dy; m.headDx = tp.headDx; m.headDy = tp.headDy; m.look = tp.look;
       m.ears = tp.flags & play::POSE_EARS; m.tail = tp.flags & play::POSE_TAIL;
       m.grin = tp.flags & play::POSE_GRIN; m.shut = tp.flags & play::POSE_SHUT;
+      m.wink = tp.flags & play::POSE_WINK; m.star = tp.flags & play::POSE_STAR;
+      m.mouthO = tp.flags & play::POSE_O; m.tongue = tp.flags & play::POSE_TONGUE;
       m.upsideDown = tp.flags & play::POSE_UPSIDE;
       s_rig.setMotion(m);
       if (tp.key != s_trickKey) {   // a new pose: its one-shot cue

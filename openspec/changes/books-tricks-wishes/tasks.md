@@ -4,9 +4,9 @@ Each numbered group is one story: build it, `bun upload`, check it on the device
 
 ## 1. Trick vocabulary: seven tricks, four new face cues (no new tricks yet)
 
-- [ ] 1.1 In `src/play/tricks.h`, widen `TrickPose::flags` to `uint16_t` and add `POSE_WINK / POSE_STAR / POSE_O / POSE_TONGUE` (design D4). Replace the two-trick ternaries in `trickDurationMs` / `trickPose` with one table indexed by `Trick` (`TRICK_COUNT` entries, still Flip and Dance), and make `pickTrick` gather all set bits up to `TRICK_COUNT` (design D1). The enum and the bits grow in 2.1, together with their tables. Verify: `bun native` passes the existing flip and dance tests unchanged.
-- [ ] 1.2 In `src/rig/pet_rig.{h,cpp}`, add `Motion::wink / star / mouthO / tongue`. Apply them as slot visibility while `motion_on_`, with the D4 precedence (eyes: shut > wink > star; mouth: tongue > O > grin). A missing part is skipped. Map the new flags in `pet_view::trick` (`src/anim/pet_view.cpp:227`). Verify: `bun compile` succeeds, and `bun run sim` builds.
-- [ ] 1.3 In `src/main.cpp`, make the trick plumbing generic: a name table for the `[play] trick <name>` log, `announceTricks` driven by a bit → `{Trick, TextId}` table (highest new bit wins), and the `t` debug key granting every known bit and cycling `nextTrick` through `TRICK_COUNT` (design D11). Verify: `bun compile` succeeds, and on the device `t` still flips, then dances.
+- [x] 1.1 In `src/play/tricks.h`, widen `TrickPose::flags` to `uint16_t` and add `POSE_WINK / POSE_STAR / POSE_O / POSE_TONGUE` (design D4). Replace the two-trick ternaries in `trickDurationMs` / `trickPose` with one table indexed by `Trick` (`TRICK_COUNT` entries, still Flip and Dance), and make `pickTrick` gather all set bits up to `TRICK_COUNT` (design D1). The enum and the bits grow in 2.1, together with their tables. Verify: `bun native` passes the existing flip and dance tests unchanged.
+- [x] 1.2 In `src/rig/pet_rig.{h,cpp}`, add `Motion::wink / star / mouthO / tongue`. Apply them as slot visibility while `motion_on_`, with the D4 precedence (eyes: shut > wink > star; mouth: tongue > O > grin). A missing part is skipped. Map the new flags in `pet_view::trick` (`src/anim/pet_view.cpp:227`). Verify: `bun compile` succeeds, and `bun run sim` builds.
+- [x] 1.3 In `src/main.cpp`, make the trick plumbing generic: a name table for the `[play] trick <name>` log, `announceTricks` driven by a bit → `{Trick, TextId}` table (highest new bit wins), and the `t` debug key granting every known bit and cycling `nextTrick` through `TRICK_COUNT` (design D11). Verify: `bun compile` succeeds, and on the device `t` still flips, then dances.
 
 ## 2. Five new tricks
 
@@ -42,7 +42,7 @@ Each numbered group is one story: build it, `bun upload`, check it on the device
 
 ## 4. Wish bubbles
 
-- [ ] 4.1 Add `Wish`, `WISH_THRESHOLD = 40` and `Pet::wish()` to `src/pet.{h,cpp}` (design D7). Add tests in `test/test_pet`:
+- [x] 4.1 Add `Wish`, `WISH_THRESHOLD = 40` and `Pet::wish()` to `src/pet.{h,cpp}` (design D7). Add tests in `test/test_pet`:
   - all needs ≥ 40 → None
   - Thirst 35 → Drink
   - Hunger 20 and Fun 20 → Food (tie order)

@@ -104,14 +104,18 @@ class PetRig {
 
   // A whole-pet motion overlay (a trick, play-and-games D9). Cheap on purpose: whole-pixel
   // offsets of the whole pet and of the head group, plus switches for parts the rig already has
-  // (ear tic, tail flick, grin, shut eyes); no per-frame scale. The one transform is upsideDown:
-  // every slot turned 180 degrees about the pet's centre (nearest-neighbour), meant to be held
-  // still (breathing pauses while a motion is set). Face, blink and eye-follow keep running.
+  // (ear tic, tail flick, grin, shut eyes, a left-eye wink, star eyes, the "O" mouth, the tongue);
+  // no per-frame scale. The face cues are slot swaps over the expression, each skipped when the set
+  // lacks its part: eyes shut > wink > star, mouth tongue > mouthO > grin. The one transform is
+  // upsideDown: every slot turned 180 degrees about the pet's centre (nearest-neighbour), meant to
+  // be held still (breathing pauses while a motion is set). Face, blink and eye-follow keep running
+  // (for an eye a cue doesn't take over).
   struct Motion {
     int16_t dx = 0, dy = 0;           // whole pet, screen px
     int16_t headDx = 0, headDy = 0;   // the head and everything on it, grown-up px (scaled, rounded)
     int8_t look = 0;                  // eyes glance -1 left / 1 right (wins over the finger)
     bool ears = false, tail = false, grin = false, shut = false;
+    bool wink = false, star = false, mouthO = false, tongue = false;
     bool upsideDown = false;
   };
   void setMotion(const Motion& m) { motion_ = m; motion_on_ = true; }

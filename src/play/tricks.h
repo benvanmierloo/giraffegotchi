@@ -13,17 +13,28 @@
 
 namespace play {
 
-enum class Trick : uint8_t { Flip = 0, Dance = 1 };
+// A trick's bit in the learned mask (core/play.h TRICK_*) is 1 << (int)Trick. New tricks are
+// appended before Count (with their bit and a table row in tricks.cpp); never renumber.
+enum class Trick : uint8_t { Flip = 0, Dance = 1, Count };
+constexpr int TRICK_COUNT = (int)Trick::Count;
+constexpr uint8_t trickBit(Trick t) { return (uint8_t)(1u << (int)t); }
+constexpr uint8_t ALL_TRICKS = (uint8_t)((1u << TRICK_COUNT) - 1);   // every known trick's bit
 
 // TrickPose::flags
-enum : uint8_t {
+enum : uint16_t {
   POSE_EARS   = 1,    // ears / crest at their tic offset (no ears: nothing)
   POSE_TAIL   = 2,    // the tail flick (no tail: nothing)
   POSE_GRIN   = 4,    // the grin for the smile
   POSE_SHUT   = 8,    // eyes squeezed shut (the closed arcs; sets without them keep their eyes)
   POSE_UPSIDE = 16,   // drawn upside down (the one rotated pose of the flip, FLIP_UPSIDE_DOWN)
   POSE_SPARK  = 32,   // cue: a spark burst at the head as this key starts (once per key)
+  POSE_WINK   = 64,   // the left eye shut (R_CLOSED_L), the right one as it is
+  POSE_STAR   = 128,  // star eyes (R_EYES_STAR_L/R)
+  POSE_O      = 256,  // the "O" mouth (R_MOUTH_O)
+  POSE_TONGUE = 512,  // the tongue out (R_MOUTH_TONGUE)
 };
+// Face cues the set lacks the part for are skipped (the rig's precedence: eyes shut > wink > star,
+// mouth tongue > O > grin, each over the expression's).
 
 // One instant of a trick. dx/dy: whole-pet offset in screen px (negative dy = up). headDx/headDy:
 // the head and everything on it, in grown-up px (the rig scales them for a baby); +headDy sinks
@@ -31,7 +42,7 @@ enum : uint8_t {
 struct TrickPose {
   int16_t dx, dy, headDx, headDy;
   int8_t look;
-  uint8_t flags;
+  uint16_t flags;
   uint8_t key;   // index of the key this pose comes from (a new key = a pose change)
 };
 
@@ -42,6 +53,7 @@ struct TrickPose {
 constexpr bool FLIP_UPSIDE_DOWN = true;
 
 uint32_t trickDurationMs(Trick t);
+const char* trickName(Trick t);   // "flip", "dance" (serial logs)
 // Pose at `t_ms` after the start. Returns false once the trick is over (out = identity).
 bool trickPose(Trick t, uint32_t t_ms, TrickPose& out);
 // A learned-trick bitmask (core/play.h TRICK_*) -> a random known trick; false if none known.

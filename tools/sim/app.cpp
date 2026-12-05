@@ -314,6 +314,8 @@ void tick(const RigInput& in0) {
       m.dx = tp.dx; m.dy = tp.dy; m.headDx = tp.headDx; m.headDy = tp.headDy; m.look = tp.look;
       m.ears = tp.flags & play::POSE_EARS; m.tail = tp.flags & play::POSE_TAIL;
       m.grin = tp.flags & play::POSE_GRIN; m.shut = tp.flags & play::POSE_SHUT;
+      m.wink = tp.flags & play::POSE_WINK; m.star = tp.flags & play::POSE_STAR;
+      m.mouthO = tp.flags & play::POSE_O; m.tongue = tp.flags & play::POSE_TONGUE;
       m.upsideDown = tp.flags & play::POSE_UPSIDE;
       s_rig.setMotion(m);
       if (tp.key != s_trickKey) { s_trickKey = tp.key; s_trickSpark = (tp.flags & play::POSE_SPARK) != 0; }

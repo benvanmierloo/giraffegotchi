@@ -1932,21 +1932,26 @@ static bool performTrick(uint32_t now, int which = -1) {
   if (which >= 0) t = (play::Trick)which;
   else if (!play::pickTrick(play_save::rec(activeSpeciesIndex()).tricks, esp_random(), t)) return false;
   const bool ok = pet_view::trick(t, now);
-  if (ok) Serial.printf("[play] trick %s\n", t == play::Trick::Flip ? "flip" : "dance");
+  if (ok) Serial.printf("[play] trick %s\n", play::trickName(t));
   return ok;
 }
 
-// Banner + one performance for a freshly learned trick (the higher one wins when both are new).
+// The "<name> learned ..." banner of each trick, indexed by play::Trick (its bit is 1 << index).
+static const TextId TRICK_LEARNED[] = {TextId::TrickFlip, TextId::TrickDance};
+static_assert(sizeof(TRICK_LEARNED) / sizeof(TRICK_LEARNED[0]) == play::TRICK_COUNT, "one banner per Trick");
+
+// Banner + one performance for a freshly learned trick (the highest new bit wins when several are new).
 static void announceTricks(uint32_t now) {
   const uint8_t f = s_freshTricks;
   s_freshTricks = 0;
-  if (!f) return;
-  const bool dance = (f & play::TRICK_DANCE) != 0;
+  int t = play::TRICK_COUNT - 1;
+  while (t >= 0 && !(f & play::trickBit((play::Trick)t))) t--;
+  if (t < 0) return;
   char b[48];
   const life::LifeRec& lr = activeLife();
-  snprintf(b, sizeof(b), tr(dance ? TextId::TrickDance : TextId::TrickFlip), life::named(lr) ? lr.name : activeSpecies().displayName);
+  snprintf(b, sizeof(b), tr(TRICK_LEARNED[t]), life::named(lr) ? lr.name : activeSpecies().displayName);
   fx::banner(b, fx::Burst::Stars);
-  if (pet_view::onRig()) performTrick(now, dance ? (int)play::Trick::Dance : (int)play::Trick::Flip);
+  if (pet_view::onRig()) performTrick(now, t);
 }
 
 // One play point for the active animal; tricks learned at 3 / 7 points are recorded (and saved at once).
@@ -2519,12 +2524,12 @@ void loop() {
       egg::wobble(now);
       Serial.printf("[life] DEBUG: warmth %u\n", r.warmth);
     }
-    else if (c == 't') {                  // grant both tricks and perform the next one (flip, dance, ...)
+    else if (c == 't') {                  // grant every trick and perform the next one (flip, dance, ...)
       static int nextTrick = 0;
-      play_save::rec(activeSpeciesIndex()).tricks = play::TRICK_FLIP | play::TRICK_DANCE;
+      play_save::rec(activeSpeciesIndex()).tricks |= play::ALL_TRICKS;
       play_save::markDirty();
       Serial.printf("[play] DEBUG: trick %s\n", performTrick(now, nextTrick) ? "ok" : "refused");
-      nextTrick ^= 1;
+      nextTrick = (nextTrick + 1) % play::TRICK_COUNT;
     }
     else if (c == 'Q') pet_view::hop(now);   // the tap hop alone (frame-time reference for the tricks)
     else if (c == 's' && !s_pickerOpen && !s_eggOn && !namepad::isOpen()) s_pendingSwap = (activeSpeciesIndex() + 1) % speciesCount();

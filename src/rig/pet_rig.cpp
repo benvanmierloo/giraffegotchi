@@ -393,9 +393,15 @@ void PetRig::update(const RigInput& in) {
   setTint(x.tint && p.sickRecolor.opa > 0);
   show(S_HEAD, R_HEAD, 0, 0, sh, 1.f);
 
+  // A trick's eye cue (shut > wink > star; shut is the blink below). Star eyes stand in for the
+  // expression's eyes; the wink shuts only the left eye. A set without the part skips the cue.
+  const bool m_wink = mon && !mo.shut && mo.wink && has(R_CLOSED_L);
+  const bool m_star = mon && !mo.shut && !m_wink && mo.star && has(R_EYES_STAR_L) && has(R_EYES_STAR_R);
+  const int eye_l = m_star ? R_EYES_STAR_L : x.eyeL, eye_r = m_star ? R_EYES_STAR_R : x.eyeR;
+
   // Blink: open -> half (squashed pupils) -> closed arcs -> half -> open, ~0.2 s.
   // Only the open pupils blink; drawn-in eye sets stay as drawn.
-  const bool pupils = watching || x.eyeL < 0 || x.eyeR < 0;
+  const bool pupils = watching || eye_l < 0 || eye_r < 0;
   int blink = 0;
   if (in.force_blink >= 0) {
     blink = in.force_blink;
@@ -422,10 +428,10 @@ void PetRig::update(const RigInput& in) {
     // Pupils: whole-pixel travel, each eye clamped to its measured patch room.
     const float lx = roundf(look_x_ * LOOK_PX), ly = roundf(look_y_ * LOOK_PX);
     const float squash = blink == 1 ? 0.45f : 1.f;
-    const struct { Slot slot; int pupil, closed; const int8_t* range; } eyes[2] = {
-        {S_EYE_L, R_PUPIL_L, R_CLOSED_L, p.lookL}, {S_EYE_R, R_PUPIL_R, R_CLOSED_R, p.lookR}};
+    const struct { Slot slot; int pupil, closed; const int8_t* range; bool wink; } eyes[2] = {
+        {S_EYE_L, R_PUPIL_L, R_CLOSED_L, p.lookL, m_wink}, {S_EYE_R, R_PUPIL_R, R_CLOSED_R, p.lookR, false}};
     for (const auto& e : eyes) {
-      if (blink == 2 && has(e.closed)) {
+      if ((blink == 2 || e.wink) && has(e.closed)) {
         show(e.slot, e.closed, 0, 0, se, 1.f);
       } else {
         const float ox = clampf(lx, -(float)e.range[0], (float)e.range[1]);
@@ -437,7 +443,7 @@ void PetRig::update(const RigInput& in) {
     // Drawn-in eyes stay put on the face (the head lean still follows). Eye
     // regions cover the head's patch, so they scale with the head; the closed
     // arcs scale like the pupils they replace.
-    const int fixed[2] = {x.eyeL, x.eyeR};
+    const int fixed[2] = {m_wink ? (int)R_CLOSED_L : eye_l, eye_r};
     const Slot slots[2] = {S_EYE_L, S_EYE_R};
     for (int i = 0; i < 2; i++) {
       const bool arc = fixed[i] == R_CLOSED_L || fixed[i] == R_CLOSED_R;
@@ -446,13 +452,15 @@ void PetRig::update(const RigInput& in) {
   }
 
   // Mouth: open while a finger is down on the pet itself, else the expression's.
-  // An animation's cue (the chomp) wins over the touch; idle may swap the
-  // smile for the grin.
+  // An animation's cue (the chomp) wins over the touch; a trick's tongue / "O" replace the
+  // expression's mouth; idle or a trick may swap the smile for the grin.
   const bool open = in.force_mouth >= 0 ? in.force_mouth == 1
                                         : (x.mouthOnTouch && in.pressed && contains(in.px, in.py));
   int mouth = has(x.mouth) ? x.mouth : R_MOUTH_SMILE;
   if (in.force_mouth == 2) mouth = R_MOUTH_SMILE;
   else if (open && has(R_MOUTH_OPEN)) mouth = R_MOUTH_OPEN;
+  else if (mon && mo.tongue && has(R_MOUTH_TONGUE)) mouth = R_MOUTH_TONGUE;
+  else if (mon && mo.mouthO && has(R_MOUTH_O)) mouth = R_MOUTH_O;
   else if ((idle_grin_ || (mon && mo.grin)) && mouth == R_MOUTH_SMILE && has(R_MOUTH_GRIN)) mouth = R_MOUTH_GRIN;
   show(S_MOUTH, mouth, 0, 0, sh, 1.f);
 
