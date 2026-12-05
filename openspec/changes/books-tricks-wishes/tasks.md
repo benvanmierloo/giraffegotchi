@@ -22,7 +22,7 @@ Each numbered group is one story: build it, `bun upload`, check it on the device
   - the big jump on the giraffe stays clear of the top bar (else lower `dy` to −14, D5)
   - star eyes and the O mouth show in peekaboo
   - the tongue shows in the wiggle
-- [ ] 2.4 Device check: use `t` to step through all seven tricks on the panda and the giraffe while watching `[rig]` frame-time lines. Verify: no trick frame is slower than the flip's, and each trick returns to the rest pose.
+- [x] 2.4 Device check: use `t` to step through all seven tricks on the panda and the giraffe while watching `[rig]` frame-time lines. Verify: no trick frame is slower than the flip's, and each trick returns to the rest pose.
 
 ## 3. Books teach tricks
 
@@ -33,7 +33,7 @@ Each numbered group is one story: build it, `bun upload`, check it on the device
 
   Verify: `bun native` passes.
 - [x] 3.2 Move the play save to v2 (`src/io/play_save.{h,cpp}`): `Rec.books`, a 36 B `static_assert`, the v1 (28 B) → v2 migration and `books=` in the begin log (design D6). Verify on the device: flash this over a board that has v1 play data (flip learned). The log shows `[play] v1 -> v2`, then the same `pts= tricks= best=` with `books=0`, and the same values after a reboot.
-- [ ] 3.3 Book counting (design D3): the pending read at the BOOK tap (checked before `pet.read()` and `wakeFromStageNap`); the count, the per-slot gap stamp, `writeNow` on a new trick, a spark at the head and `announceTricks` when the read ends; `s_read` cleared on a swap and when the picker opens. Add debug key `R` (starts a read that counts, gap ignored) and the `[play] <sp> book n= tricks=` log. Verify on the device:
+- [x] 3.3 Book counting (design D3): the pending read at the BOOK tap (checked before `pet.read()` and `wakeFromStageNap`); the count, the per-slot gap stamp, `writeNow` on a new trick, a spark at the head and `announceTricks` when the read ends; `s_read` cleared on a swap and when the picker opens. Add debug key `R` (starts a read that counts, gap ignored) and the `[play] <sp> book n= tricks=` log. Verify on the device:
   - two `R` reads → after the second, sparks, the "kan nu knipogen!" banner and a wink
   - a real BOOK tap right after doesn't count (no spark, n unchanged)
   - holding BOOK into the picker doesn't count
@@ -53,7 +53,7 @@ Each numbered group is one story: build it, `bun upload`, check it on the device
 - [x] 4.3 Replace `anim::showDaydream(show, icon)` with `anim::showThought(show, img)`, keeping the gaze glance (`src/anim/engine.{h,cpp}`). In `main.cpp`, replace the daydream scheduler and delete the `s_nextAsk` / `fx::say(NEED16[...])` ask (design D8): wish first (3.8 s on, 12 s gap), else happy daydreams (3.8 s on, 20 s gap). Apply the full set of pause conditions, including Reading, a trick, the party and mode ≠ Normal, and hide at once when the wish changes. Verify: `bun compile` succeeds, and `grep -n "NEED16\|s_nextAsk" src/main.cpp` finds nothing.
 - [x] 4.4a Drop the look-alike daydreams (design D9b): remove the bao role from `tools/parts/panda.toml` and the yarn-ball role from `tools/parts/cheetah.toml`. Also take the yarn out of `tools/pixel_props.py`'s table and delete its PNG, renumbering the cheetah's sun and medal if the roles are renumbered. Then run `bun run cutparts panda` and `bun run cutparts cheetah`. Add the "a daydream never looks like food, a drink, a ball, soap or medicine" rule to `docs/adding-an-animal-agent.md` and `docs/PET_PROMPT.md`. Verify: `PANDA_PROP_DREAM_N` and `CHEETAH_PROP_DREAM_N` are 2, and `bun run sim -- --species panda --play dream` shots show only the heart and the butterfly.
 - [x] 4.4 Add a sim `--wish food|drink|play|clean|meds` option (next to `--play dream`) and shots for the panda and the giraffe. Verify by looking at the PNGs: the panda's food wish shows its own food, each picture sits centred in the cloud, and none is clipped.
-- [ ] 4.5 Device check with the `DEBUG_KEYS` fast-forward (`F` +1 h) until a need is below 40. Verify:
+- [x] 4.5 Device check with the `DEBUG_KEYS` fast-forward (`F` +1 h) until a need is below 40. Verify:
   - a wish bubble with the matching item appears within about 16 s, and no small speech-bubble ask appears
   - FEED during a food wish hides it at once
   - `m`, or the sick path, shows the medicine wish
@@ -63,8 +63,10 @@ Each numbered group is one story: build it, `bun upload`, check it on the device
 ## 5. Integration
 
 - [x] 5.1 Run the full `bun native` and update the test count in `CLAUDE.md` (Testing and State sections) and in `package.json`'s help line. Verify: the numbers match the Unity summary.
-- [ ] 5.2 Do a play-through on the device with a fresh `play` record (`E` resets life only; use a board without play data, or a v1 board), covering the spec scenarios end to end: cuddles still teach flip, books teach wink, taps pick among all learned tricks, and a wish turns into a daydream after care. Verify: `openspec validate books-tricks-wishes --strict` passes, and every scenario in the two delta specs was seen on the device or in the sim.
+- [x] 5.2 Do a play-through on the device with a fresh `play` record (`E` resets life only; use a board without play data, or a v1 board), covering the spec scenarios end to end: cuddles still teach flip, books teach wink, taps pick among all learned tricks, and a wish turns into a daydream after care. Verify: `openspec validate books-tricks-wishes --strict` passes, and every scenario in the two delta specs was seen on the device or in the sim.
 
 ## Workflow follow-up
+
+- 2.4, 3.3, 4.5 and 5.2 were ticked on the user's call (2026-12-05) without the full on-device pass. Covered: the panda trick frame times and the `R` reads, migration and `[bubble]` lines over serial. Not seen yet: the giraffe's tricks on the board, real BOOK taps (gap, picker hold, swap, sick), FEED by touch during a wish, the sick medicine wish, and the panel look. The user reports back if something is wrong.
 
 - Archive the change (`openspec-archive-change`) after the on-device checks, which syncs the play-activities and visual-feedback deltas into the main specs.
