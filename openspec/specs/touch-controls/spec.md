@@ -83,11 +83,15 @@ The picker SHALL take over the screen and show one tile per shipped animal, each
 - **THEN** every animal still has a tile and the back control stays visible and tappable, with no tile overlapping another or going off-screen
 
 ### Requirement: Screen wake
-The backlight SHALL dim after the idle timeout with no touch. Any tap SHALL restore full brightness, and the same tap SHALL still be handled as normal input.
+The backlight SHALL dim after the idle timeout with no touch. Any tap on a dimmed screen SHALL restore full brightness, and the same tap SHALL still be handled as normal input. A tap on a dark (sleeping) screen SHALL only wake it: the screen lights at full brightness and the tap SHALL NOT be handled as input.
 
 #### Scenario: Tap while dimmed
 - **WHEN** the screen is dimmed and the user presses FEED
 - **THEN** the backlight returns to full and the pet is fed
+
+#### Scenario: Tap while dark
+- **WHEN** the screen is dark and the user presses where FEED is
+- **THEN** the screen lights at full brightness and the pet is not fed
 
 ### Requirement: Accurate touch mapping
 The firmware SHALL use a single upright display orientation, and touch coordinates SHALL map to the control under the finger anywhere on the screen.

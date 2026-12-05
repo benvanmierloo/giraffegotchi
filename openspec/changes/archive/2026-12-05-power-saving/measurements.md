@@ -5,7 +5,9 @@ espressif32 9.0.0). The RTC slow clock is the internal 150 kHz RC (`CONFIG_RTC_C
 1024 calibration cycles); the board has no 32 kHz crystal.
 
 Spike: `spikes/power-sleep/` (separate PlatformIO project, never in `src/`). Its README lists the keys.
-`drive.py` is the unattended host driver. Logs go to `spikes/power-sleep/logs/` (gitignored).
+`drive.py` is the unattended host driver. The spike was removed at archive (2026-12-05); it lives on in
+git history (`git show fbe7c3d:spikes/power-sleep/README.md`). Its serial logs are kept next to this file
+in `spike-logs/`.
 
 **Legend:** **A** = measured unattended by an agent on 2026-12-04 (serial only: nobody looked at
 the panel, touched it or read a meter). **H** = needs a human (still empty).
