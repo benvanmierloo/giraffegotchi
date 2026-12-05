@@ -62,7 +62,7 @@ Each numbered group is one story: build it, `bun upload`, check it on the device
 
 ## 5. Integration
 
-- [ ] 5.1 Run the full `bun native` and update the test count in `CLAUDE.md` (Testing and State sections) and in `package.json`'s help line. Verify: the numbers match the Unity summary.
+- [x] 5.1 Run the full `bun native` and update the test count in `CLAUDE.md` (Testing and State sections) and in `package.json`'s help line. Verify: the numbers match the Unity summary.
 - [ ] 5.2 Do a play-through on the device with a fresh `play` record (`E` resets life only; use a board without play data, or a v1 board), covering the spec scenarios end to end: cuddles still teach flip, books teach wink, taps pick among all learned tricks, and a wish turns into a daydream after care. Verify: `openspec validate books-tricks-wishes --strict` passes, and every scenario in the two delta specs was seen on the device or in the sim.
 
 ## Workflow follow-up
