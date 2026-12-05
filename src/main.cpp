@@ -2260,6 +2260,8 @@ void setup() {
   pet_view::begin(ui::sceneRoot(), s_arena, s_arena ? ARENA_BYTES : 0);   // rig objects after the scene
   pet_view::onSpeciesChanged();                          // place; attach the rig (parts into the arena)
   logHeap("rig attached");
+  gift::setHeadAnchor(petHeadAnchor);
+  gift::build(ui::sceneRoot());        // the worn gift: on the pet, behind every foreground effect (daydream, food, Z's, toys)
   anim::buildForeground(ui::sceneRoot());
   s_ballImg = lv_image_create(ui::sceneRoot());
   lv_image_set_pivot(s_ballImg, BALL_PX / 2, BALL_PX / 2);
@@ -2268,8 +2270,6 @@ void setup() {
   draw::show(s_kite, false);
   fx::seed(esp_random());
   fx::setHeadAnchor(headForFx);
-  gift::setHeadAnchor(petHeadAnchor);
-  gift::build(ui::sceneRoot());        // the worn gift: in front of the pet, behind the particles
   fx::build(ui::sceneRoot());          // particle pool + speech bubble, in front of the pet
   pethit::build(ui::sceneRoot(), onPetEdge);   // the pet touch layer: above the pet + effects, below every control (D1)
   pethit::setBox(spriteX(), spriteY(), spriteW(), spriteH());
