@@ -7,7 +7,8 @@
 // images stay plain blits. Each change of pose redraws what it uncovers, so the tables are a
 // budget: moving the whole pet (dx/dy) redraws the pet's whole box (~55-65 ms on the board under
 // the snow decor), moving the head group redraws only the head (~half). A flip has a few whole-pet
-// steps; the dance is head / ears / tail / eyes with one whole-pet beat at the end.
+// steps; the dance is head / ears / tail / eyes with one whole-pet beat at the end; wink, bow,
+// peekaboo and wiggle never move the whole pet (head and face only); the big jump has two.
 #include <stddef.h>
 #include <stdint.h>
 
@@ -15,7 +16,7 @@ namespace play {
 
 // A trick's bit in the learned mask (core/play.h TRICK_*) is 1 << (int)Trick. New tricks are
 // appended before Count (with their bit and a table row in tricks.cpp); never renumber.
-enum class Trick : uint8_t { Flip = 0, Dance = 1, Count };
+enum class Trick : uint8_t { Flip = 0, Dance = 1, Wink = 2, Bow = 3, Peekaboo = 4, Wiggle = 5, Jump = 6, Count };
 constexpr int TRICK_COUNT = (int)Trick::Count;
 constexpr uint8_t trickBit(Trick t) { return (uint8_t)(1u << (int)t); }
 constexpr uint8_t ALL_TRICKS = (uint8_t)((1u << TRICK_COUNT) - 1);   // every known trick's bit
@@ -53,7 +54,7 @@ struct TrickPose {
 constexpr bool FLIP_UPSIDE_DOWN = true;
 
 uint32_t trickDurationMs(Trick t);
-const char* trickName(Trick t);   // "flip", "dance" (serial logs)
+const char* trickName(Trick t);   // "flip", "dance", "wink", ... (serial logs)
 // Pose at `t_ms` after the start. Returns false once the trick is over (out = identity).
 bool trickPose(Trick t, uint32_t t_ms, TrickPose& out);
 // A learned-trick bitmask (core/play.h TRICK_*) -> a random known trick; false if none known.

@@ -1937,7 +1937,8 @@ static bool performTrick(uint32_t now, int which = -1) {
 }
 
 // The "<name> learned ..." banner of each trick, indexed by play::Trick (its bit is 1 << index).
-static const TextId TRICK_LEARNED[] = {TextId::TrickFlip, TextId::TrickDance};
+static const TextId TRICK_LEARNED[] = {TextId::TrickFlip, TextId::TrickDance, TextId::TrickWink, TextId::TrickBow,
+                                       TextId::TrickPeekaboo, TextId::TrickWiggle, TextId::TrickJump};
 static_assert(sizeof(TRICK_LEARNED) / sizeof(TRICK_LEARNED[0]) == play::TRICK_COUNT, "one banner per Trick");
 
 // Banner + one performance for a freshly learned trick (the highest new bit wins when several are new).

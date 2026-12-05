@@ -9,8 +9,12 @@ void setUp(void) {}
 void tearDown(void) {}
 
 void test_trick_tables(void) {
-  const Trick all[2] = {Trick::Flip, Trick::Dance};
-  const int wholePetBudget[2] = {2, 2};   // whole-pet steps redraw the pet's whole box: keep them few
+  const Trick all[7] = {Trick::Flip, Trick::Dance, Trick::Wink, Trick::Bow, Trick::Peekaboo, Trick::Wiggle, Trick::Jump};
+  const int wholePetBudget[7] = {2, 2, 0, 0, 0, 0, 2};   // whole-pet steps redraw the pet's whole box: keep them few
+  static_assert(sizeof(all) / sizeof(all[0]) == TRICK_COUNT, "every trick is in the table test");
+  int minDy[7] = {};
+  uint16_t seen[7] = {};   // every pose flag a trick uses
+  bool starAndO = false;   // peekaboo pops up with star eyes AND the "O" mouth in one pose
   for (Trick t : all) {
     TrickPose p, prev;
     TEST_ASSERT_TRUE(trickPose(t, 0, prev));
@@ -20,6 +24,9 @@ void test_trick_tables(void) {
       TEST_ASSERT_TRUE(trickPose(t, ms, p));
       TEST_ASSERT_TRUE(p.headDx >= -6 && p.headDx <= 6 && p.headDy >= -6 && p.headDy <= 6);
       moved |= p.dx || p.dy || p.headDx || p.headDy;
+      if (p.dy < minDy[(int)t]) minDy[(int)t] = p.dy;
+      seen[(int)t] |= p.flags;
+      if (t == Trick::Peekaboo && (p.flags & (POSE_STAR | POSE_O)) == (POSE_STAR | POSE_O)) starAndO = true;
       if (p.key != prev.key) {
         poses++;
         if (p.dx != prev.dx || p.dy != prev.dy) wholeSteps++;
@@ -35,6 +42,11 @@ void test_trick_tables(void) {
     TEST_ASSERT_FALSE(trickPose(t, trickDurationMs(t), p));       // over: identity
     TEST_ASSERT_EQUAL(0, p.dx + p.dy + p.headDx + p.headDy + p.look + p.flags);
   }
+  // Each new trick shows its own face cue; the big jump leaps higher than the dance's jump.
+  TEST_ASSERT_TRUE(seen[(int)Trick::Wink] & POSE_WINK);
+  TEST_ASSERT_TRUE(starAndO);
+  TEST_ASSERT_TRUE(seen[(int)Trick::Wiggle] & POSE_TONGUE);
+  TEST_ASSERT_TRUE(minDy[(int)Trick::Jump] < minDy[(int)Trick::Dance]);
 }
 
 void test_pick_trick(void) {
@@ -45,6 +57,14 @@ void test_pick_trick(void) {
   bool flip = false, dance = false;
   for (uint32_t r = 0; r < 4096; r += 256) { pickTrick(TRICK_FLIP | TRICK_DANCE, r, t); (t == Trick::Flip ? flip : dance) = true; }
   TEST_ASSERT_TRUE(flip && dance);
+  // all seven bits: every trick comes up across r, and nothing else
+  bool seen[TRICK_COUNT] = {};
+  for (uint32_t r = 0; r < 4096; r += 256) {
+    TEST_ASSERT_TRUE(pickTrick(ALL_TRICKS, r, t));
+    seen[(int)t] = true;
+  }
+  for (int i = 0; i < TRICK_COUNT; i++) TEST_ASSERT_TRUE(seen[i]);
+  TEST_ASSERT_EQUAL(127, ALL_TRICKS);
 }
 
 void test_resting_finger_gives_no_beat(void) {

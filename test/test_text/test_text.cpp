@@ -21,7 +21,11 @@ void test_play_templates_in_both_languages(void) {
   TEST_ASSERT_EQUAL_STRING("7 gevangen! Goed gedaan!", b);
   snprintf(b, sizeof(b), tr(TextId::TrickFlip), "oreo");
   TEST_ASSERT_EQUAL_STRING("oreo kan nu een salto!", b);
+  snprintf(b, sizeof(b), tr(TextId::TrickPeekaboo), "Mochi");
+  TEST_ASSERT_EQUAL_STRING("Mochi kan nu kiekeboe spelen!", b);
   setLanguage(Lang::EN);
+  snprintf(b, sizeof(b), tr(TextId::TrickJump), "Mochi");
+  TEST_ASSERT_EQUAL_STRING("Mochi learned the big jump!", b);
   snprintf(b, sizeof(b), tr(TextId::PlayCaught), 7);
   TEST_ASSERT_EQUAL_STRING("7 caught! Well done!", b);
 }

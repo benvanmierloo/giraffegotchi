@@ -63,4 +63,14 @@ q --shot "$OUT/idle_grin.png"     --frames 30 --idle happy3
 q --shot "$OUT/idle_hop.png"      --frames 30 --idle ears_up
 q --shot "$OUT/idle_tail.png"     --frames 30 --idle tail_left
 q --shot "$OUT/idle_unknown.png"  --frames 30 --idle no_such_pose             # ignored: the rest look
+# Tricks (books-tricks-wishes 2.3): the held poses at their key times (ms after the start; the
+# rest look is rest.png). Look for: the wink shuts ONE eye, bow shuts both, peekaboo pops up with
+# star eyes + the O mouth, the wiggle shows the tongue, the jump's leap stays clear of the top bar.
+tk() { q --shot "$OUT/trick_$1_$2.png" --trick "$1" --trick-t "$2"; }
+tk wink 100;     tk wink 450;     tk wink 900
+tk bow 500;      tk bow 1100
+tk peekaboo 450; tk peekaboo 900; tk peekaboo 1100
+tk wiggle 100;   tk wiggle 250
+tk jump 100;     tk jump 400;     tk jump 700
+q --shot "$OUT/trick_bow_excited.png" --emotion excited --trick bow --trick-t 500    # drawn-in eyes shut too
 echo "wrote $(ls "$OUT"/*.png | wc -l | tr -d ' ') $SP shots to ${OUT#$ROOT/}/"

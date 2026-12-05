@@ -6,8 +6,11 @@
 // Hardware-free (no Arduino includes), native-tested. main feeds raw touch samples + millis.
 namespace play {
 
-// Learned-trick bits (PlaySave tricks bitmask).
-enum : uint8_t { TRICK_FLIP = 1, TRICK_DANCE = 2 };
+// Learned-trick bits (PlaySave tricks bitmask). A trick's bit is 1 << its play::Trick index.
+enum : uint8_t {
+  TRICK_FLIP = 1, TRICK_DANCE = 2,
+  TRICK_WINK = 4, TRICK_BOW = 8, TRICK_PEEKABOO = 16, TRICK_WIGGLE = 32, TRICK_JUMP = 64,   // taught by books
+};
 
 // Measures one touch. begin() on press, sample() on every poll, end() on release.
 // Resting-finger jitter (< floor px from the last counted point) adds nothing; one sample

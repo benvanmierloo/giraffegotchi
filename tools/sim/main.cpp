@@ -16,7 +16,7 @@
 //                 [--baby] [--away] [--night] [--blink 0|1|2] [--mouth 0|1]
 //                 [--frames N] [--toggle-at F] [--scale S] [--aa 0|1]
 //                 [--in-ram 0|1] [--picker-at F] [--swap-at F] [--bench]
-//                 [--play eat|snack|drink|kick|dream] [--idle POSE] [--trick flip|dance --trick-t MS] [--faces] [--picker-names]
+//                 [--play eat|snack|drink|kick|dream] [--idle POSE] [--trick flip|dance|wink|bow|peekaboo|wiggle|jump --trick-t MS] [--faces] [--picker-names]
 //                 [--namepad [PREFILL] [--accents]]   (the naming keypad: empty, typed, or the accent pad)
 //                 [--needs H,T,F,C] [--name N] [--age A] [--badge B]      (top bar, candy-redesign)
 //                 [--date M-D] [--birthday M-D] [--child NAME] [--lang nl|en]   (seasons / special days / birthday)
@@ -271,7 +271,13 @@ int main(int argc, char** argv) {
     else if (!strcmp(a, "--birthday")) { if (!(v = next()) || sscanf(v, "%d-%d", &bdayM, &bdayD) != 2) return usage(a); }
     else if (!strcmp(a, "--child")) { if (!(childName = next())) return usage(a); }
     else if (!strcmp(a, "--lang")) { if (!(v = next())) return usage(a); langEn = !strcmp(v, "en"); }
-    else if (!strcmp(a, "--trick")) { if (!(v = next())) return usage(a); trick = !strcmp(v, "dance") ? 1 : 0; }
+    else if (!strcmp(a, "--trick")) {   // flip|dance|wink|bow|peekaboo|wiggle|jump (play::Trick order)
+      if (!(v = next())) return usage(a);
+      static const char* const TRICK_NAMES[] = {"flip", "dance", "wink", "bow", "peekaboo", "wiggle", "jump"};
+      trick = -1;
+      for (int t = 0; t < (int)(sizeof(TRICK_NAMES) / sizeof(TRICK_NAMES[0])); t++) if (!strcmp(v, TRICK_NAMES[t])) trick = t;
+      if (trick < 0) return usage(a);
+    }
     else if (!strcmp(a, "--trick-t")) { if (!(v = next())) return usage(a); frames = atoi(v) / 33 + 1; }
     else if (!strcmp(a, "--idle")) { if (!(idle = next())) return usage(a); }
     else if (!strcmp(a, "--egg")) { if (!(v = next()) || (eggWarmth = atoi(v)) < 0) return usage(a); }

@@ -10,14 +10,14 @@ Each numbered group is one story: build it, `bun upload`, check it on the device
 
 ## 2. Five new tricks
 
-- [ ] 2.1 Add `TRICK_WINK..TRICK_JUMP` (4..64) to `src/core/play.h` and extend `enum class Trick` in the same order (`TRICK_COUNT` = 7). Add the WINK, BOW, PEEKABOO, WIGGLE and JUMP keyframe tables to `src/play/tricks.cpp`, each with ≥ 5 keys before the end key, and their durations in `src/play/tuning.h`, per design D1 and D5. In `test/test_play`:
+- [x] 2.1 Add `TRICK_WINK..TRICK_JUMP` (4..64) to `src/core/play.h` and extend `enum class Trick` in the same order (`TRICK_COUNT` = 7). Add the WINK, BOW, PEEKABOO, WIGGLE and JUMP keyframe tables to `src/play/tricks.cpp`, each with ≥ 5 keys before the end key, and their durations in `src/play/tuning.h`, per design D1 and D5. In `test/test_play`:
   - extend `wholePetBudget[]` to 7 entries {2, 2, 0, 0, 0, 0, 2}, so the existing budget test covers all seven
   - add asserts that wink uses `POSE_WINK`, peekaboo `POSE_STAR | POSE_O`, wiggle `POSE_TONGUE`, and that the jump's highest `dy` is above the dance's
   - add a `test_pick_trick` case: a mask with all 7 bits picks every trick across `r`
 
   Verify: `bun native` passes, and on the device `t` cycles all seven.
-- [ ] 2.2 Add the five `TextId` rows (`TrickWink..TrickJump`, `%s` = name) to `src/core/text.{h,cpp}` with the NL/EN strings from design D10. Verify: `bun native` (`test_text`) passes, and the strings match the play-activities spec scenarios ("Mochi kan nu kiekeboe spelen!", "Mochi learned the big jump!").
-- [ ] 2.3 Extend the sim's `--trick` to accept `wink|bow|peekaboo|wiggle|jump` (`tools/sim/main.cpp:274`, `app::playTrick`). Shoot each new trick at 2–3 key times for all six species into `tools/sim/shots/` (add the shots to `tools/sim/shots.sh`). Verify by looking at the PNGs:
+- [x] 2.2 Add the five `TextId` rows (`TrickWink..TrickJump`, `%s` = name) to `src/core/text.{h,cpp}` with the NL/EN strings from design D10. Verify: `bun native` (`test_text`) passes, and the strings match the play-activities spec scenarios ("Mochi kan nu kiekeboe spelen!", "Mochi learned the big jump!").
+- [x] 2.3 Extend the sim's `--trick` to accept `wink|bow|peekaboo|wiggle|jump` (`tools/sim/main.cpp:274`, `app::playTrick`). Shoot each new trick at 2–3 key times for all six species into `tools/sim/shots/` (add the shots to `tools/sim/shots.sh`). Verify by looking at the PNGs:
   - the wink shuts one eye on every animal
   - the big jump on the giraffe stays clear of the top bar (else lower `dy` to −14, D5)
   - star eyes and the O mouth show in peekaboo

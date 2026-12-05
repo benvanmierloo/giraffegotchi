@@ -63,5 +63,10 @@ constexpr int      TRICK_FLIP_PTS    = 3;     // play points that teach flip
 constexpr int      TRICK_DANCE_PTS   = 7;     // ... and dance
 constexpr uint32_t TRICK_FLIP_MS     = 1100;
 constexpr uint32_t TRICK_DANCE_MS    = 1600;
+constexpr uint32_t TRICK_WINK_MS     = 1000;  // the five book tricks (books-tricks-wishes D5)
+constexpr uint32_t TRICK_BOW_MS      = 1400;
+constexpr uint32_t TRICK_PEEKABOO_MS = 1500;
+constexpr uint32_t TRICK_WIGGLE_MS   = 1200;
+constexpr uint32_t TRICK_JUMP_MS     = 1200;
 
 }  // namespace play_tune

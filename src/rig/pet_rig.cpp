@@ -443,7 +443,11 @@ void PetRig::update(const RigInput& in) {
     // Drawn-in eyes stay put on the face (the head lean still follows). Eye
     // regions cover the head's patch, so they scale with the head; the closed
     // arcs scale like the pupils they replace.
-    const int fixed[2] = {m_wink ? (int)R_CLOSED_L : eye_l, eye_r};
+    // A trick's shut eyes (shut > wink > star > the expression's) take the drawn-in eyes too, so
+    // bow / peekaboo / flip shut an excited pet's eyes; a set without the arcs keeps its eyes.
+    const bool shut = mon && mo.shut;
+    const int fixed[2] = {shut && has(R_CLOSED_L) ? (int)R_CLOSED_L : m_wink ? (int)R_CLOSED_L : eye_l,
+                          shut && has(R_CLOSED_R) ? (int)R_CLOSED_R : eye_r};
     const Slot slots[2] = {S_EYE_L, S_EYE_R};
     for (int i = 0; i < 2; i++) {
       const bool arc = fixed[i] == R_CLOSED_L || fixed[i] == R_CLOSED_R;

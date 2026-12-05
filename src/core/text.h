@@ -27,9 +27,11 @@ enum class TextId : uint16_t {
   EggHint, Hatched,
   // the naming keyboard (hatch-and-grow group 3)
   NameTitle, NameOk, NameAbc,
-  // play-and-games (D10b): PlayCaught takes the count (%d), TrickFlip/TrickDance the pet's name (%s)
+  // play-and-games (D10b): PlayCaught takes the count (%d), the Trick* banners the pet's name (%s)
+  // (books-tricks-wishes D10: the five book tricks, TrickWink..TrickJump, in Trick order)
   PlayCatch, PlayMemory, PlayQuick, PlayCaught, PlayAllPairs, PlayNewBest, PlayTryAgain,
-  PlayHihi, PlayScrub, PlaySqueaky, TrickFlip, TrickDance, PlaySleeping,
+  PlayHihi, PlayScrub, PlaySqueaky, TrickFlip, TrickDance,
+  TrickWink, TrickBow, TrickPeekaboo, TrickWiggle, TrickJump, PlaySleeping,
   // growing up (hatch-and-grow group 5): the party banners take the pet's name (%s);
   // AgeFmt takes the day number ("dag 1"; no stage word, the top bar has no room for it)
   GrewKid, GrewTeen, GrewAdult, AgeFmt,
