@@ -57,7 +57,11 @@ q --shot "$OUT/kick_roll.png"     --frames 10 --emotion excited --play kick   # 
 q --shot "$OUT/kick_windup.png"   --frames 31 --emotion excited --play kick   # ~1056 ms: kick1 body
 q --shot "$OUT/kick_extend.png"   --frames 36 --emotion excited --play kick   # ~1221 ms: kick2 body
 q --shot "$OUT/kick_flight.png"   --frames 55 --emotion excited --play kick   # ball up-right, eyes follow
-q --shot "$OUT/daydream.png"      --frames 30 --play dream                    # glance up-right at the bubble
+q --shot "$OUT/daydream.png"      --frames 30 --play dream                    # glance up-right at the bubble (the first daydream)
+q --shot "$OUT/daydream_2.png"    --frames 30 --play dream --dream 1          # the next one (cycles; none if the animal has no daydreams)
+# Wishes (books-tricks-wishes 4.4): the same thought bubble with the wish picture, centred, never
+# clipped; food is the animal's own (the same item FEED drops), the rest are the 40 px wish icons.
+for w in food drink play clean meds; do q --shot "$OUT/wish_$w.png" --frames 30 --wish "$w"; done
 q --shot "$OUT/idle_glance.png"   --frames 30 --idle happy2
 q --shot "$OUT/idle_grin.png"     --frames 30 --idle happy3
 q --shot "$OUT/idle_hop.png"      --frames 30 --idle ears_up

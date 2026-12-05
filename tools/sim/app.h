@@ -4,6 +4,7 @@
 #pragma once
 #include <stdint.h>
 #include "rig/pet_rig.h"
+#include "pet.h"   // Wish
 
 namespace app {
 
@@ -36,12 +37,13 @@ void setNight(bool night);             // scene stub colours + the theme variant
 void showEgg(int warmth);                // the egg screen (0..100 warmth: cracks at 33 / 66 / 90)
 void setLatched(int id, bool latched); // action-bar latched ring (ids 0..4: feed drink play clean book)
 bool night();
-// The firmware's animations on the rig (design D7), with a stand-in prop (a
-// small square: bamboo, ball, thought bubble) so the gaze has something to
-// follow. Same timing and cues as src/anim/engine.cpp / src/main.cpp.
+// The firmware's animations on the rig (design D7): the species' food / snack, the glass, a
+// stand-in square for the kick ball, and the real thought bubble (anim::showThought). Same timing
+// and cues as src/anim/engine.cpp / src/main.cpp.
 void playEat(uint32_t now_ms, int kind = 0);   // 0 the meal, 1 the snack, 2 the drink (anim::showEat)
 void playKick(uint32_t now_ms);
-void playDaydream(uint32_t now_ms);
+void playDaydream(uint32_t now_ms, int index = 0);   // the real thought bubble with the species' daydream `index`
+void playWish(uint32_t now_ms, Wish w);             // the real thought bubble with the wish picture (main.cpp's)
 // An idle look / tic by pose name (happy, happy2, happy3, blink, ears_up,
 // ears_down, tail_left); unknown names are ignored, like on the board.
 void playIdle(const char* name);

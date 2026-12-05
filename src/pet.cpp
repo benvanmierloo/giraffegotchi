@@ -288,3 +288,22 @@ Emotion Pet::emotion() const {
 
   return Emotion::Happy;   // idle by day = content (Sleepy is night-only now)
 }
+
+Wish Pet::wish() const {
+  if (sick_) return Wish::Medicine;
+
+  // Same scan as emotion(), with the gentler WISH_THRESHOLD (ties -> earlier StatId).
+  int worst = -1;
+  uint8_t worstVal = WISH_THRESHOLD;
+  for (uint8_t i = 0; i < STAT_COUNT; i++) {
+    if (stats_[i] < worstVal) { worstVal = stats_[i]; worst = i; }
+  }
+  switch (worst) {
+    case int(StatId::Hunger):  return Wish::Food;
+    case int(StatId::Thirst):  return Wish::Drink;
+    case int(StatId::Fun):     return Wish::Play;
+    case int(StatId::Hygiene): return Wish::Clean;
+    default: break;  // no stat below threshold
+  }
+  return Wish::None;
+}

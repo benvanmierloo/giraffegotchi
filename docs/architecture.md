@@ -19,7 +19,7 @@ main  →  { render, anim, rig, species, core }  →  hardware libs
 |---|---|---|
 | **core** | `pet.{h,cpp}`, `core/{sky,care,life,play,season,setup_rules,text}.{h,cpp}`, `core/{hearts,font_range}.h` | Pure logic, no hardware. `pet` (left at `src/pet.*`) = meters, emotions and the kind care rules (sick, away, weight, bedtime, grumpy). `sky` = solar/phase math. `care` = schedule + boot catch-up. `life` = stages, egg warmth, naming, gifts. `play` = touch metering, tricks, best score. `season` = decor dates. `setup_rules` = the settings POD + validation. `text` = the NL/EN table (`tr()`). All compile + unit-test under `env:native`. |
 | **species** | `species/species.h`, `species/registry.{h,cpp}`, `species/<animal>.cpp` | The `Species`/`AnimSpec`/`Biome`/`FoodItem` **data types** + the registry + each animal as a data file. Hardware-free (a `struct DrawCtx` forward-decl only, for the biome tree-hook pointer). |
-| **anim** | `anim/engine.{h,cpp}`, `anim/pet_view.{h,cpp}` | Species-agnostic animation engine: the emotion-base pose floor, idle rotation/tics, the foreground effect pool (eat/sleep Z's/daydream/bubbles/butterfly), per-species food (a const image in flash). Reads the active descriptor; shows/hides/moves pooled LVGL objects; never touches the panel. **`pet_view`** is the one seam every pet write goes through: it attaches the active species' part set to the pet rig and owns the parts arena. |
+| **anim** | `anim/engine.{h,cpp}`, `anim/pet_view.{h,cpp}` | Species-agnostic animation engine: the emotion-base pose floor, idle rotation/tics, the foreground effect pool (eat/sleep Z's/thought bubble/bubbles/butterfly), per-species food (a const image in flash). Reads the active descriptor; shows/hides/moves pooled LVGL objects; never touches the panel. **`pet_view`** is the one seam every pet write goes through: it attaches the active species' part set to the pet rig and owns the parts arena. |
 | **rig** | `rig/part_set.h`, `rig/pet_rig.{h,cpp}`, `rig/face_icon.{h,cpp}`, generated `art/<species>_{parts,props}.{c,h}` | The pet rig: every animal is drawn from separate parts (body, head, eyes, mouths, extras, appendages) as one transparent container + slot `lv_image`s created once; breathing, blink, eye-follow, mouth-on-touch, proportions. LVGL + libc only (no Arduino), so the Mac simulator (`tools/sim/`) builds the same files. The generated art is const flash data; the RAM-tier parts are copied into the **parts arena** (one 72,000 B block). `face_icon` builds the picker tile from a part set. |
 | **render** | `ui.{h,cpp}`, `render/{display,draw}.{h,cpp}`, `include/lv_conf.h` | **LVGL 9.6 is the only renderer.** `ui` builds the scene object tree (biome sky/ground/stars/trees/grass layers, sun/moon, clouds, birds, critters, poop) + the meters/buttons, and holds the procedural art; sole writer of `SKY_COLOR`/`GROUND_COLOR` + the sky-phase id. `render/display` = LVGL display over TFT_eSPI (the only code that writes pixels to the panel). `render/draw` = `DrawCtx` + clip-culling primitives + `obj`/`show` helpers. |
 | **ui** | `ui/*` (`theme`, `hud`, `actionbar`, `fx`, `decor`, `egg`, `namepad`, `gift`, `pethit`, `bath`, `bedtime`, `playmenu`, `gameshell`, `catchgame`, `memorygame`, `icons`, `fonts/`) | The candy chrome and the screens built on it. LVGL only (the simulator builds the same files); objects created once, no runtime allocation. See §10–§13. |
@@ -35,13 +35,13 @@ render/anim/main:
 
 - `name` (internal id / `img/` folder / save key), `displayName` (picker label).
 - `geom` — `w,h,x,y` + `horizonY` (buffers are sized from this; nothing assumes 150×160).
-- `anchors` — mouth / food-drop / sleep-Z / daydream positions.
+- `anchors` — mouth / food-drop / sleep-Z / thought-bubble (`dreamCx/Cy`: wishes and daydreams) positions.
 - `caps` — `Capability` flags (CAP_KITE/CAP_KICK): opt-in signature moves.
 - `anims` — `AnimSet` (idle rotation + variable-length tics).
 - `biome` — `Biome` (8-phase palette table + grass/stars/trees/fireflies + a tree draw-hook).
 - `food` — its own `FoodItem` (a const image compiled in by the cut tool + size); `img == nullptr` draws nothing.
 - `snack` — its own treat (`FoodItem`, 32 px), never the meal: SNACK drops it, FEED drops `food`.
-- `ball`, `dreams`/`dreamN` — the kick ball and daydream objects, const images from `src/art/<species>_props.h`.
+- `ball`, `dreams`/`dreamN` — the kick ball and daydream pictures (64×64; never a wish look-alike: no food, drink, ball, soap or medicine), const images from `src/art/<species>_props.h`.
 - `parts` — the generated `PartSet` the rig draws (required). The picker tile is its head, so there is no icon field.
 
 The registry (`registry.cpp`) holds the `SPECIES[]` list; `main` is the only module that swaps
@@ -76,7 +76,7 @@ screen
 │   ├─ clouds ×2, birds ×3, fireflies ×12, wandering butterfly, poops ×4   (pooled movers)
 │   ├─ grass layer    custom draw: swaying blades (behind the pet, so they show around its legs)
 │   ├─ pet rig        container + slot lv_images (the active species' parts)
-│   ├─ foreground pool  food / snack image, glass (ui/drink), sleep Z's, dream cloud+image, play butterfly, bubbles
+│   ├─ foreground pool  food / snack image, glass (ui/drink), sleep Z's, thought cloud+image (wish or daydream), play butterfly, bubbles
 │   └─ ball (rotating lv_image), kite, clean sparkles
 ├─ controls: 4 × (label + lv_bar meter), 4 × lv_button + BOOK hit container (256,182 64×58)
 └─ lv_layer_top: the animal picker (built on open, deleted on close)
@@ -89,6 +89,14 @@ screen
 - **Pooled movers/effects**: a fixed pool created at boot; "animating" = `lv_obj_set_pos` or a
   hidden-flag toggle (LVGL invalidates old + new areas). Foreground objects are created after the
   pet, so they cross the pet's area with no split code.
+- **The thought bubble** (books-tricks-wishes D8): one 110×92 custom-draw cloud + one `lv_image`.
+  `anim::showThought(show, img)` takes any const image and centres it on the cloud from the image's
+  own size (40 px wishes and food, 64 px daydreams), no scaling; the pet glances at it. `main.cpp`'s
+  `bubbleTick` picks the picture: a wish (`Pet::wish()`, below 40: the species' food or the 40 px
+  `icon_wish_glass/ball/soap/medicine`; 3.8 s on, 12 s gap) else, while Happy, the next daydream
+  (`Species::dreams`, 20 s gap). It pauses (and hides at once) for an egg, sleep, away, eating, play,
+  clean, a trick, Reading, a party, any `Mode` but Normal or the picker / keypad, and hides when the
+  wish changes. The worn gift is built before the pool, so it draws behind the cloud.
 - **Art** is const **RGB565A8** `lv_image_dsc_t`s in flash (colour plane then alpha plane, 3 B/px),
   generated by `tools/cut_parts.py`; nothing is decoded at runtime. The only RAM image is the 80×80
   kick ball (it rotates every frame): `reloadBall()` copies the active animal's ball into it, then
@@ -256,7 +264,7 @@ extra to nothing.
 | eat / drink | the pupils watch the item drop; the mouth closes, opens as it arrives, then opens and closes once per bite |
 | play: butterfly / bubbles / kick | the pupils watch the butterfly / the newest bubble (mouth open) / the ball |
 | clean | the pupils watch the first sparkle |
-| daydream | a glance at the bubble |
+| thought bubble (wish / daydream) | a glance at the bubble |
 | sleep | the Sleepy expression; the Z's rise from beside the head, clear of the sleep gear |
 
 Animation cues are per frame (`pet_view::lookAt(x, y, prio)`, `pet_view::mouthCue`), set by
@@ -272,7 +280,7 @@ If the RAM tier does not fit, the rig logs `[rig] arena too small` and draws eve
 flash (slower, still correct).
 
 **Anchors.** `pet_view::anchors()` returns the live mouth (the smile's centre on the head) and
-derives the food drop, sleep-Z path and daydream bubble from the live head top and half-width,
+derives the food drop, sleep-Z path and thought bubble from the live head top and half-width,
 so they track breathing, lean and proportions; the descriptor's fixed anchors are the fallback
 while the rig is not placed. `petHeadAnchor(x, y, halfW)` (in `anim/pet_view.h`) is the public head
 anchor; it returns false while the pet is hidden.

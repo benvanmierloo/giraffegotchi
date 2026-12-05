@@ -105,7 +105,8 @@ bun run sim:shots all                                             # every cut sp
 | `--toggle-at F` | start the baby ↔ grown-up tween at frame F |
 | `--picker-at F` | do a picker round-trip at frame F |
 | `--swap-at F` | do a species-swap round-trip at frame F (detach, scribble over the arena, attach again) |
-| `--play eat\|kick\|dream` | start that animation at frame 0 (frame F is at (F+1)×33 ms) |
+| `--play eat\|kick\|dream` | start that animation at frame 0 (frame F is at (F+1)×33 ms); `dream` is the real thought bubble with the species' daydream `--dream N` (default 0) |
+| `--wish food\|drink\|play\|clean\|meds` | the real thought bubble with that wish's picture (the species' food, or a 40 px wish icon) |
 | `--idle POSE` | play an idle look / tic by pose name (unknown names are ignored) |
 | `--date M-D` | the date the firmware would read from the clock: shows that day's season / special-day decor and greeting |
 | `--birthday M-D`, `--child NAME`, `--lang nl\|en` | the birthday (set before `--date`), the name for the birthday banner, the UI language |

@@ -2,6 +2,7 @@
 #include "pet_view.h"          // the one pose-write seam (the rig)
 #include "../ui.h"                 // art primitives + geometry accessors
 #include "../ui/drink.h"            // the drink glass
+#include "../ui/icons.h"            // the 40 px wish pictures
 #include "../species/registry.h"   // activeSpecies() — specs + anchors from the descriptor
 #include <math.h>
 #include <stdio.h>
@@ -76,7 +77,6 @@ namespace {
 const uint32_t SLEEP_CYCLE_MS = 2400;
 const uint32_t SLEEP_STEP_MS = 100;
 const int      SLEEP_ZS = 3;
-const int      DREAM_OBJ = 64;     // dream-object size (px), the cut tool's [[prop]] dreamN size
 const int      BUBBLES = 4;
 
 // Food: the active species' const image, drawn straight from flash (no buffer,
@@ -88,11 +88,11 @@ lv_obj_t* s_glass;     int s_glassFill = -1;
 // invalidates one small area instead of up to six (old + new per Z). Measured on
 // the board: the per-area redraw overhead of six areas cost ~20 ms a frame.
 lv_obj_t* s_zBox; int s_zX[SLEEP_ZS], s_zY[SLEEP_ZS], s_zSize[SLEEP_ZS] = {0};
-lv_obj_t* s_dream;     lv_obj_t* s_dreamImg;
+lv_obj_t* s_thought;   lv_obj_t* s_thoughtImg;
 lv_obj_t* s_fly;       bool s_flyFlap = false;
 lv_obj_t* s_bub[BUBBLES]; int s_bubKind[BUBBLES] = {0};   // r (3/4) or -3 (pop sparkle)
 
-const void* s_dreamSrc = nullptr;   // the wish object the bubble shows (const image in flash)
+const void* s_thoughtSrc = nullptr;   // the picture the thought bubble shows (const image in flash)
 
 lv_area_t coords(lv_event_t* e) {
   lv_area_t a;
@@ -101,17 +101,17 @@ lv_area_t coords(lv_event_t* e) {
 }
 
 // Object boxes: glass 20x26 centred; Z 16x22
-// top-left; dream cloud 110x92 anchored (+56,+35); butterfly 31x20 (+15,+9);
+// top-left; thought cloud 110x92 anchored (+56,+35); butterfly 31x20 (+15,+9);
 // bubble 9x9 centred.
 void glassDraw(lv_event_t* e) { DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e); drawDrink(dc, a.x1 + 10, a.y1 + 13, s_glassFill); }
 void zDraw(lv_event_t* e) {
   DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e);
   for (int i = 0; i < SLEEP_ZS; i++) drawZ(dc, a.x1 + s_zX[i], a.y1 + s_zY[i], s_zSize[i], 0x000F);
 }
-void dreamDraw(lv_event_t* e) {
+void thoughtDraw(lv_event_t* e) {
   DrawCtx dc = draw::ctx(e); const lv_area_t a = coords(e);
   const int x = a.x1 + 56, y = a.y1 + 35;
-  draw::fillCircle(dc, x,      y,      34, 0xFFFF);   // thought cloud (holds a 64px object)
+  draw::fillCircle(dc, x,      y,      34, 0xFFFF);   // thought cloud (holds up to a 64 px picture)
   draw::fillCircle(dc, x - 32, y + 13, 20, 0xFFFF);
   draw::fillCircle(dc, x + 32, y + 13, 20, 0xFFFF);
   draw::fillCircle(dc, x,      y + 22, 20, 0xFFFF);
@@ -147,10 +147,9 @@ void buildForeground(lv_obj_t* parent) {
   s_glass = draw::obj(parent, 0, 0, 20, 26, glassDraw);  draw::show(s_glass, false);
   s_zBox = draw::obj(parent, 0, 0, 16, 22, zDraw);
   draw::show(s_zBox, false);
-  s_dream = draw::obj(parent, 0, 0, 110, 92, dreamDraw);
-  s_dreamImg = lv_image_create(s_dream);
-  lv_obj_set_pos(s_dreamImg, 56 - DREAM_OBJ / 2, 35 - DREAM_OBJ / 2);
-  draw::show(s_dream, false);
+  s_thought = draw::obj(parent, 0, 0, 110, 92, thoughtDraw);
+  s_thoughtImg = lv_image_create(s_thought);   // placed from the picture's own size (showThought)
+  draw::show(s_thought, false);
   s_fly = draw::obj(parent, 0, 0, 31, 20, flyDraw);  draw::show(s_fly, false);
   for (int i = 0; i < BUBBLES; i++) {
     s_bub[i] = draw::obj(parent, 0, 0, 9, 9);
@@ -236,21 +235,36 @@ void showSleepZ(bool active, uint32_t sinceStart) {
   draw::show(s_zBox, active);
 }
 
-// The wish object draws straight from flash (a const image the cut tool built),
-// so a daydream allocates and decodes nothing.
-bool showDaydream(bool show, int icon) {
-  const Species& sp = activeSpecies();
-  const void* obj = show && sp.dreams && icon >= 0 && icon < sp.dreamN ? sp.dreams[icon] : nullptr;
-  if (!obj) {   // hidden, or no art -> no bubble
-    draw::show(s_dream, false);
+// The picture (a wish icon, the species' food or a daydream) draws straight from
+// flash (a const image), so the bubble allocates and decodes nothing. It is centred
+// on the cloud's middle from its own size: 40 px wishes and 64 px dreams alike.
+bool showThought(bool show, const void* img) {
+  if (!show || !img) {   // hidden, or no art -> no bubble
+    draw::show(s_thought, false);
     return false;
   }
-  setSrc(s_dreamImg, s_dreamSrc, obj);
+  if (img != s_thoughtSrc) {
+    setSrc(s_thoughtImg, s_thoughtSrc, img);
+    const lv_image_header_t& h = static_cast<const lv_image_dsc_t*>(img)->header;
+    moveTo(s_thoughtImg, 56 - (int)h.w / 2, 35 - (int)h.h / 2);
+  }
   const SpeciesAnchors a = pet_view::anchors();   // up-right of the live head
-  moveTo(s_dream, a.dreamCx - 56, a.dreamCy - 35);
+  moveTo(s_thought, a.dreamCx - 56, a.dreamCy - 35);
   pet_view::lookAt(a.dreamCx, a.dreamCy, pet_view::LOOK_DREAM);   // glance at the bubble
-  draw::show(s_dream, true);
+  draw::show(s_thought, true);
   return true;
+}
+
+const void* wishPicture(Wish w) {
+  switch (w) {
+    case Wish::Food:     { const FoodItem* f = activeSpecies().food; return f ? f->img : nullptr; }
+    case Wish::Drink:    return &icon_wish_glass;
+    case Wish::Play:     return &icon_wish_ball;
+    case Wish::Clean:    return &icon_wish_soap;
+    case Wish::Medicine: return &icon_wish_medicine;
+    case Wish::None:     break;
+  }
+  return nullptr;
 }
 
 void showButterfly(bool active, uint32_t t, uint32_t period) {
@@ -294,7 +308,7 @@ void showBubbles(bool active, uint32_t t) {
 void onSpeciesChanged() {
   showEat(false, 0, Consume::Food);
   showSleepZ(false, 0);
-  showDaydream(false, 0);
+  showThought(false, nullptr);
   showButterfly(false, 0, 1);
   showBubbles(false, 0);
 }

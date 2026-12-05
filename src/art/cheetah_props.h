@@ -7,15 +7,14 @@
 extern "C" {
 #endif
 
-#define CHEETAH_PROPS_BYTES 63936u   /* every prop's pixels (flash) */
+#define CHEETAH_PROPS_BYTES 51648u   /* every prop's pixels (flash) */
 
 extern const lv_image_dsc_t CHEETAH_PROP_SNACK;   /* 32x32 */
 extern const lv_image_dsc_t CHEETAH_PROP_FOOD;   /* 40x40 */
 extern const lv_image_dsc_t CHEETAH_PROP_BALL;   /* 80x80 */
-extern const lv_image_dsc_t CHEETAH_PROP_DREAM1;   /* 64x64 */
 extern const lv_image_dsc_t CHEETAH_PROP_DREAM2;   /* 64x64 */
 extern const lv_image_dsc_t CHEETAH_PROP_DREAM3;   /* 64x64 */
-#define CHEETAH_PROP_DREAM_N 3
+#define CHEETAH_PROP_DREAM_N 2
 extern const void* const CHEETAH_PROP_DREAMS[CHEETAH_PROP_DREAM_N];
 
 #ifdef __cplusplus

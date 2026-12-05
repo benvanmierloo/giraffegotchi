@@ -7,7 +7,7 @@
 // --- Foreground animation state (owned by orchestration; the engine shows it) ---
 // Foreground effects are LVGL objects created AFTER the pet rig, so they sit in
 // front of it and cross the pet's area with no split code. They never touch the
-// pet's parts (AD-5). Anchors (mouth / sleep-Z / daydream) come from
+// pet's parts (AD-5). Anchors (mouth / sleep-Z / thought bubble) come from
 // pet_view::anchors(): the rig's live head and mouth (the descriptor's fixed
 // anchors while the rig is not placed). The animations also tell pet_view what
 // the pet should watch (lookAt) and when to chomp (mouthCue).
@@ -20,7 +20,9 @@ static const int      EAT_BITES   = 3;
 
 struct EatAnim      { bool active = false; uint32_t start = 0; int kind = (int)Consume::Food; };
 struct SleepAnim    { bool active = false; uint32_t start = 0; };
-struct DaydreamAnim { bool active = false; uint32_t start = 0; int icon = 0; uint32_t next = 8000; };
+// The thought bubble (books-tricks-wishes D8): `what` is the wish it shows (None = daydream `dream`).
+// `next` is when the next wish may show; a daydream waits a little longer (main.cpp).
+struct BubbleAnim   { bool active = false; uint32_t start = 0; uint32_t next = 8000; Wish what = Wish::None; int dream = 0; };
 
 namespace anim {
 // Create the foreground object pool (once, at boot) under `parent`, after the pet.
@@ -30,7 +32,10 @@ void buildForeground(lv_obj_t* parent);
 // hides it. Each is a pure function of (active, elapsed time) + the descriptor.
 void showEat(bool active, uint32_t t, Consume kind);      // the species' food / snack image, or the glass, at the mouth
 void showSleepZ(bool active, uint32_t sinceStart);        // rising Z's beside the head
-bool showDaydream(bool show, int icon);                   // thought bubble; false if no art (nothing shown)
+bool showThought(bool show, const void* img);             // thought bubble with any const image, centred; false if none (nothing shown)
+// A wish's picture (books-tricks-wishes D8/D9): the active species' own food (nullptr without food art:
+// no bubble for that wish), else a 40 px wish icon (glass, ball, soap, medicine). None -> nullptr.
+const void* wishPicture(Wish w);
 void showButterfly(bool active, uint32_t t, uint32_t period);
 void showBubbles(bool active, uint32_t t);
 void onSpeciesChanged();                                  // hide everything

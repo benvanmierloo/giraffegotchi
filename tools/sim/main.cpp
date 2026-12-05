@@ -16,7 +16,7 @@
 //                 [--baby] [--away] [--night] [--blink 0|1|2] [--mouth 0|1]
 //                 [--frames N] [--toggle-at F] [--scale S] [--aa 0|1]
 //                 [--in-ram 0|1] [--picker-at F] [--swap-at F] [--bench]
-//                 [--play eat|snack|drink|kick|dream] [--idle POSE] [--trick flip|dance|wink|bow|peekaboo|wiggle|jump --trick-t MS] [--faces] [--picker-names]
+//                 [--play eat|snack|drink|kick|dream [--dream N]] [--wish food|drink|play|clean|meds] [--idle POSE] [--trick flip|dance|wink|bow|peekaboo|wiggle|jump --trick-t MS] [--faces] [--picker-names]
 //                 [--namepad [PREFILL] [--accents]]   (the naming keypad: empty, typed, or the accent pad)
 //                 [--needs H,T,F,C] [--name N] [--age A] [--badge B]      (top bar, candy-redesign)
 //                 [--date M-D] [--birthday M-D] [--child NAME] [--lang nl|en]   (seasons / special days / birthday)
@@ -143,7 +143,7 @@ static bool handleKey(SDL_Keycode k, uint32_t now) {
     case 's': app::nextSpecies(); break;
     case 'f': app::playEat(now); break;
     case 'k': app::playKick(now); break;
-    case 'd': app::playDaydream(now); break;
+    case 'd': { static int n = 0; app::playDaydream(now, n++); break; }   // the next daydream picture
     case 'i': {   // cycle the idle looks / tics
       static const char* IDLE[] = {"happy2", "happy3", "ears_up", "tail_left", "blink", "happy"};
       static int n = 0;
@@ -180,6 +180,7 @@ int main(int argc, char** argv) {
   const char* play = nullptr;
   const char* idle = nullptr;
   int trick = -1;
+  int dreamIdx = 0, wish = -1;                       // --dream N (Species::dreams index), --wish (a Wish)
   const char *hudName = nullptr, *hudAge = nullptr, *hudBadge = nullptr, *sayText = nullptr, *banners[5];
   int eggWarmth = -1, stage = 0, giftBit = -1;
   int bathPct = -1, bathX = 160, bathY = 120, burstAtX = -1, burstAtY = -1;
@@ -246,6 +247,14 @@ int main(int argc, char** argv) {
       if (!(play = next()) || (strcmp(play, "eat") && strcmp(play, "snack") && strcmp(play, "drink") &&
                                strcmp(play, "kick") && strcmp(play, "dream")))
         return usage(play ? play : a);
+    }
+    else if (!strcmp(a, "--dream")) { if (!(v = next()) || (dreamIdx = atoi(v)) < 0) return usage(a); }
+    else if (!strcmp(a, "--wish")) {   // the thought bubble's wish picture (books-tricks-wishes 4.4), starting at frame 0
+      if (!(v = next())) return usage(a);
+      static const char* const WISHES[] = {"food", "drink", "play", "clean", "meds"};   // Wish::Food..Medicine
+      wish = -1;
+      for (int w = 0; w < 5; w++) if (!strcmp(v, WISHES[w])) wish = w + 1;
+      if (wish < 0) return usage(a);
     }
     else if (!strcmp(a, "--needs")) { if (!(v = next()) || sscanf(v, "%d,%d,%d,%d", &nh[0], &nh[1], &nh[2], &nh[3]) != 4) return usage(a); }
     else if (!strcmp(a, "--name")) { if (!(hudName = next())) return usage(a); }
@@ -321,8 +330,9 @@ int main(int argc, char** argv) {
     else if (!strcmp(play, "snack")) app::playEat(0, 1);
     else if (!strcmp(play, "drink")) app::playEat(0, 2);
     else if (!strcmp(play, "kick")) app::playKick(0);
-    else app::playDaydream(0);
+    else app::playDaydream(0, dreamIdx);
   }
+  if (wish > 0) app::playWish(0, (Wish)wish);
   if (idle) app::playIdle(idle);
   if (trick >= 0) app::playTrick(trick, s_fakeMs);
   if (faces) app::showFaces();

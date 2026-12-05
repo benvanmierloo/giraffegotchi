@@ -252,7 +252,8 @@ def bread():                     # duck's MEAL: a slice of bread (36 x 36)
 
 # ---------------------------------------------------------------------------
 # Daydreams: 60 x 60 art (64 px prop box), happy wishes shown in the thought
-# bubble. Never a hurt or knocked-out creature: the pet never dies.
+# bubble. Never a hurt or knocked-out creature: the pet never dies. And never food, a drink,
+# a ball, soap or medicine: it would read as one of the pet's wishes (books-tricks-wishes D9b).
 
 def star_pts(cx, cy, r_out, r_in, n=5, rot=-90):
     pts = []
@@ -271,33 +272,6 @@ def happy_face(s, cx, cy, spread, blush=(255, 150, 160)):
           (cx + 2, cy + 4)], INK)
     for bx in (cx - spread - 2, cx + spread + 1):
         s.px([(bx, cy + 3), (bx + 1, cy + 3), (bx + 2, cy + 3)], blush)
-
-
-def yarn():                      # cheetah: a ball of yarn (it is a big cat)
-    s = Sprite(60, 60)
-    pink, pink_d, pink_dd = (244, 128, 160), (210, 86, 128), (178, 62, 106)
-    ball = s.ellipse(26.5, 26.5, 26, 26)
-    s.part(ball, pink, shade=pink_d, depth=3)
-
-    def band(cx, cy, radii, clip):
-        for r in radii:
-            arc = s.ellipse(cx, cy, r, r) & ~s.ellipse(cx, cy, r - 1.25, r - 1.25)
-            s.rgb[arc & ball & clip] = pink_dd
-    # one set of strands sweeps across the ball, a second wraps the lower left
-    band(64, -12, range(34, 80, 6), s.y > -1)
-    cross = s.ellipse(-6, 58, 40, 40)
-    s.rgb[cross & ball & ~Sprite._grow(cross & ~s.ellipse(-6, 58, 38.6, 38.6)) & ~s.ellipse(-6, 58, 38.6, 38.6)] = pink
-    band(-6, 58, range(14, 40, 6), np.ones_like(ball))
-    s.px([(13, 9), (12, 10), (11, 11), (10, 12), (9, 13), (14, 8), (15, 8)], (255, 214, 226))   # shine
-    s.px([(8, 15), (8, 16)], (255, 214, 226))
-    tail = np.zeros_like(ball)                                                      # the loose end
-    for i in range(40):
-        t = i / 39
-        x = 46 + 13.5 * t
-        y = 47 + 12.5 * t - 3.5 * np.sin(t * np.pi * 2)
-        tail |= s.capsule(x, y, x + 0.3, y + 0.3, 1.0)
-    s.part(tail & ~ball, pink_d)
-    return s
 
 
 def sun():                       # cheetah: a smiling sun (the plains are sunny)
@@ -364,7 +338,6 @@ PROPS = [
     ("duck",      "snack", corn),
     ("giraffe",   "food",  acacia),
     ("duck",      "food",  bread),
-    ("cheetah",   "dream1", yarn),
     ("cheetah",   "dream2", sun),
     ("cheetah",   "dream3", medal),
     ("duck",      "dream1", lilypad),

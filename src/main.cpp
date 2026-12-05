@@ -602,14 +602,16 @@ static void startEat(uint32_t now, int kind) {
   eat.start = now;
 }
 
-// Sleep + daydream STATE + scheduling (the objects live in anim/engine).
+// Sleep + thought-bubble STATE + scheduling (the objects live in anim/engine).
 SleepAnim slp;
 static void startSleep(uint32_t now) { slp.active = true; slp.start = now; Serial.println("[sleep] start"); }
 static void stopSleep() { slp.active = false; Serial.println("[sleep] stop"); }
 
-static const uint32_t DAYDREAM_SHOW_MS = 3800;
-static const uint32_t DAYDREAM_GAP_MS  = 20000;    // quiet gap between daydreams
-DaydreamAnim dream;
+// The thought bubble (books-tricks-wishes D8): a wish while a need is below 40, else a daydream while Happy.
+static const uint32_t BUBBLE_ON_MS = 3800;     // each bubble shows this long
+static const uint32_t WISH_GAP_MS  = 12000;    // quiet gap after a bubble before the next wish
+static const uint32_t DREAM_GAP_MS = 20000;    // ... before the next daydream
+BubbleAnim s_bubble;
 
 // Play animations rotate through a list on each PLAY press. Butterfly & bubbles
 // are universal; the KITE and KICK are SIGNATURE CAPABILITY HOOKS (AD-12/FR6) —
@@ -1027,7 +1029,7 @@ static void enterEggScreen(uint32_t now) {
   s_eggLast = now;
   const life::LifeRec& r = activeLife();
   s_eggSavedW = r.warmth;
-  eat.active = play_.active = cln.active = slp.active = dream.active = false;
+  eat.active = play_.active = cln.active = slp.active = s_bubble.active = false;
   fx::clear();
   gift::wear(0, now, false);
   updateAgeSlot();
@@ -1127,7 +1129,7 @@ static void applySpeciesSwap(int idx) {
 
   // 1. cancel every in-flight animation + reset pose ownership (a pending party stays pending)
   s_party.active = false;
-  eat.active = play_.active = cln.active = slp.active = dream.active = false;
+  eat.active = play_.active = cln.active = slp.active = s_bubble.active = false;
   play_.nbx = play_.nby = -999;
   s_kickPose = -1;
 
@@ -2074,7 +2076,7 @@ static void lifeBehaviourTick(uint32_t now, bool home) {
   const life::LifeRec& r = activeLife();
   const bool hatched = r.kind == (uint8_t)life::Kind::Hatched;
   const bool idleScene = s_mode == Mode::Normal && !eat.active && !play_.active && !cln.active && !slp.active &&
-                         !dream.active && !s_party.active && !s_pickerOpen && !namepad::isOpen() && !s_eggOn;
+                         !s_bubble.active && !s_party.active && !s_pickerOpen && !namepad::isOpen() && !s_eggOn;
 
   // ---- naps: awake time counts while the pet is up, at home, in the daytime, with a known clock ----
   if (s_napEndMs && !pet.stageNapping()) { s_napEndMs = 0; s_napAwakeMs = 0; }   // a care action ended it (Pet::careHook)
@@ -2117,6 +2119,47 @@ static void lifeBehaviourTick(uint32_t now, bool home) {
     default: break;
   }
   Serial.printf("[life] flourish style %u\n", (unsigned)style);
+}
+
+static const char* const WISH_NAME[] = {"none", "food", "drink", "play", "clean", "medicine"};   // indexed by Wish
+
+// Once per frame (D8): a wish first (3.8 s on, the next wish 12 s after it hides), else while Happy the
+// next daydream (the next one 20 s after). Only on the plain home screen with a hatched, awake pet and
+// nothing else going on; a pause, a changed or granted wish, or a mood change hides it at once.
+// Returns the picture to show (nullptr = none).
+static const void* bubbleTick(uint32_t now) {
+  BubbleAnim& b = s_bubble;
+  const Emotion e = shownEmotion();
+  const bool allowed = activeLife().kind == (uint8_t)life::Kind::Hatched && petShownNow() &&
+                       !slp.active && !pet.napping() && !pet.stageNapping() && !pet.nightSleeping() &&
+                       !eat.active && !play_.active && !cln.active && s_mode == Mode::Normal && !s_party.active &&
+                       !s_pickerOpen && !namepad::isOpen() && !pet_view::tricking() && e != Emotion::Reading;
+  const Wish w = pet.wish();
+  if (b.active) {
+    const char* why = !allowed ? "paused" : w != b.what ? "wish changed"
+                    : (b.what == Wish::None && e != Emotion::Happy) ? "mood" : nullptr;
+    if (why || now - b.start >= BUBBLE_ON_MS) {
+      if (why) Serial.printf("[bubble] hide (%s)\n", why);
+      b.active = false;
+      b.next = now + WISH_GAP_MS;
+    }
+  }
+  const Species& sp = activeSpecies();
+  if (!b.active && allowed && (int32_t)(now - b.next) >= 0) {
+    if (w != Wish::None) {
+      if (anim::wishPicture(w)) {
+        b.active = true; b.start = now; b.what = w; b.next = now + BUBBLE_ON_MS + WISH_GAP_MS;   // (a hide moves it)
+        Serial.printf("[bubble] wish %s\n", WISH_NAME[(int)w]);
+      }
+    } else if (e == Emotion::Happy && sp.dreamN > 0 && (int32_t)(now - b.next) >= (int32_t)(DREAM_GAP_MS - WISH_GAP_MS)) {
+      b.dream = (b.dream + 1) % sp.dreamN;
+      b.active = true; b.start = now; b.what = Wish::None; b.next = now + BUBBLE_ON_MS + WISH_GAP_MS;
+      Serial.printf("[bubble] dream %d\n", b.dream);
+    }
+  }
+  if (!b.active) return nullptr;
+  if (b.what != Wish::None) return anim::wishPicture(b.what);
+  return b.dream < sp.dreamN ? sp.dreams[b.dream] : nullptr;
 }
 
 // Once per frame: score a finished session after the bridge time; recover from a lost RELEASE.
@@ -2674,7 +2717,7 @@ void loop() {
         pet_view::setVisible(!s_dbgAway && pet.presence() == Presence::Home);
         Serial.printf("[rig] debug away %s (visible=%d)\n", s_dbgAway ? "on" : "off", pet_view::visible());
       }
-      else if (c == 'z') { dream.next = now; }
+      else if (c == 'z') { s_bubble.next = now - (DREAM_GAP_MS - WISH_GAP_MS); }   // the next bubble (a daydream too) now
       else if (c == 'l') {                                 // life counters + style
         const life::LifeRec& r = activeLife();
         Serial.printf("[life] counters sparkly %u sporty %u sleepy %u foodie %u | style %u gifts %u stage %u rate %u nap %d\n",
@@ -2752,9 +2795,9 @@ void loop() {
   if ((int32_t)(now - nextHeap) >= 0) {
     nextHeap = now + 60000;
     logHeap("minute");
-    // Keep the daydream deadline within a minute of now while it waits (away, asleep, busy), so the
+    // Keep the bubble deadline within a minute of now while it waits (away, asleep, busy), so the
     // wrap-safe compare below never meets a deadline more than 24.8 days old (it would read as future).
-    if ((int32_t)(now - dream.next) > 0) dream.next = now;
+    if ((int32_t)(now - s_bubble.next) > 60000) s_bubble.next = now - 60000;
   }
 
   // Grown-ups (D13): the BOOT button on every screen (also while the picker is
@@ -2784,6 +2827,7 @@ void loop() {
     lv_label_set_text(s_pkTitle, tr(TextId::PickChoose));
   }
   if (grownups::modal()) {
+    s_bubble.active = false;        // (paused: the gap still runs from its open, so it does not pop back on close)
     lvglPass();
     delay(s_loopDelay);
     return;
@@ -2812,6 +2856,7 @@ void loop() {
   const bool modalUp = s_pickerOpen || namepad::isOpen();
   if (modalUp != s_fxPaused) { s_fxPaused = modalUp; fx::pause(s_fxPaused, now); }
   if (modalUp) {                    // modal: the scene is frozen + hidden while the picker / keypad is up
+    s_bubble.active = false;        // (paused: the gap still runs from its open, so it does not pop back on close)
     lvglPass();
     delay(s_loopDelay);
     return;
@@ -2844,7 +2889,7 @@ void loop() {
     pet_view::setVisible(show);         // away = the rig is not drawn
     if (!home) {                        // stop every foreground animation
       fx::clear();
-      eat.active = play_.active = cln.active = dream.active = false;
+      eat.active = play_.active = cln.active = s_bubble.active = false;
       play_.nbx = play_.nby = -999;
       s_kickPose = -1;
       if (slp.active) stopSleep();
@@ -2877,28 +2922,16 @@ void loop() {
       stopSleep();
     }
 
-    // Daydream while idle + content: a thought bubble pops up now and then.
-    const bool idle = (e == Emotion::Happy && !play_.active && !cln.active && !slp.active);
-    if (idle && activeSpecies().dreamN > 0) {
-      if (!dream.active && (int32_t)(now - dream.next) >= 0) {
-        dream.active = true;  dream.start = now;
-        dream.icon = (dream.icon + 1) % activeSpecies().dreamN;
-        dream.next = now + DAYDREAM_SHOW_MS + DAYDREAM_GAP_MS;
-      }
-      if (dream.active && now - dream.start >= DAYDREAM_SHOW_MS) dream.active = false;
-    } else {
-      dream.active = false;
-    }
-
     if (play_.active) tickPlay(now);
   }
   if (cln.active) tickClean(now);
+  const void* thought = bubbleTick(now);
 
   // Foreground effects: position / show / hide from this frame's state.
   const bool playing = play_.active;
   anim::showEat(eat.active, now - eat.start, (Consume)eat.kind);
   anim::showSleepZ(slp.active, now - slp.start);
-  anim::showDaydream(dream.active && !eat.active && !play_.active && !cln.active && !slp.active && !fx::speaking(), dream.icon);
+  anim::showThought(s_bubble.active && !fx::speaking(), thought);
   anim::showButterfly(playing && play_.kind == PLAY_BUTTERFLY, now - play_.start, PLAY_MS[PLAY_BUTTERFLY]);
   anim::showBubbles(playing && play_.kind == PLAY_BUBBLES, now - play_.start);
   showKite(playing && play_.kind == PLAY_KITE, now - play_.start);
@@ -2983,20 +3016,6 @@ void loop() {
   }
 
   lifeBehaviourTick(now, home);
-
-  // Need request: when a need is low the pet asks for it with a picture bubble
-  // (design D8). Awake and at home, nothing else happening, at most once per 20 s.
-  static uint32_t s_nextAsk = 5000;
-  if (home && !slp.active && !eat.active && !play_.active && !cln.active && !fx::speaking() &&
-      (int32_t)(now - s_nextAsk) >= 0) {
-    static const lv_image_dsc_t* const NEED16[4] = {&icon_need_hunger_16, &icon_need_thirst_16,
-                                                    &icon_need_fun_16, &icon_need_clean_16};
-    const uint8_t v[4] = {hu, th, fn, hy};
-    int lowest = -1;
-    for (int i = 0; i < 4; i++)
-      if (v[i] < Pet::LOW_THRESHOLD && (lowest < 0 || v[i] < v[lowest])) lowest = i;
-    if (lowest >= 0) { fx::say(NEED16[lowest]); s_nextAsk = now + 20000; }
-  }
 
   // Care-state changes beyond the meters (weight, sick, away, timers) also persist.
   static CareState lastCare = pet.state();

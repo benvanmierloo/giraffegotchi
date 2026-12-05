@@ -164,12 +164,16 @@ food), so the cut downscales by a whole number and keeps every pixel.
 ### Daydream objects (optional)
 
 While idle + content, the pet floats a thought bubble that cycles through `dreamN` wish-objects —
-one per thing the animal daydreams about (a treat, a toy, a heart). Source PNGs go in
+one per thing the animal daydreams about (a heart, a butterfly, the sun). Source PNGs go in
 `img/<name>/objects/dream1.png` … `dreamN.png`, with a `[[prop]]` each (64×64) in the cut config;
 the cut writes `<X>_PROP_DREAMS[]` and `<X>_PROP_DREAM_N`. Pass `nullptr, 0` to opt out (no
 bubble). The bubble draws the object straight from flash. Wishes are **happy things only**: never
-prey, never a hurt or X-eyed creature (the pet never dies; it is made for children). The
-cheetah's (yarn, sun, medal) and the duck's (water lily) are drawn by `tools/pixel_props.py`.
+prey, never a hurt or X-eyed creature (the pet never dies; it is made for children).
+**A daydream never looks like food, a drink, a ball, soap or medicine.** The same thought bubble
+shows the pet's real wishes (its own food, a drink glass, a ball, soap, medicine), so a daydream
+that looks like one would read as a wish. Pick other happy things (a heart, a butterfly, the sun,
+a medal, a flower). The dream numbers need not be consecutive. The cheetah's (sun, medal) and the
+duck's (water lily) are drawn by `tools/pixel_props.py`.
 
 ### Biome (required)
 

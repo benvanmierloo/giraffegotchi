@@ -403,13 +403,11 @@ role   = "ball"                # objects/beach_ball.png
 size   = 80
 
 [[prop]]
-role   = "dream1"
+role   = "dream1"               # heart
 size   = 64
 
+# dream2 (the bao bun, objects/dream2.png) is not cut: a daydream must not look like food (it would
+# read as a wish; books-tricks-wishes D9b). The roles need not be consecutive.
 [[prop]]
-role   = "dream2"
-size   = 64
-
-[[prop]]
-role   = "dream3"
+role   = "dream3"               # butterfly
 size   = 64

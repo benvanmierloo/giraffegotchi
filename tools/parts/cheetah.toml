@@ -353,14 +353,12 @@ size   = 40
 role   = "ball"
 size   = 80
 
+# dream1 (the yarn ball) was dropped: a daydream must not look like a ball (it would read as a wish;
+# books-tricks-wishes D9b). The roles need not be consecutive.
 [[prop]]
-role   = "dream1"
+role   = "dream2"               # sun
 size   = 64
 
 [[prop]]
-role   = "dream2"
-size   = 64
-
-[[prop]]
-role   = "dream3"
+role   = "dream3"               # medal
 size   = 64

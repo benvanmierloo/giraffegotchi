@@ -10,7 +10,8 @@ your own art at 4x size) and run `bun run icons` to regenerate src/ui/icons.{c,h
 
 Sizes (target px; the PNG here is 4x): actions + context 20, hearts 8, particles 12,
 cake 40x42, pumpkin 26x22. The four need icons (10 / 16 px) are made from the
-bowl / drop / ball / soap sources by ui_icons.py.
+bowl / drop / ball / soap sources by ui_icons.py, and so are the four 40 px wish
+icons (books-tricks-wishes D9) from glass / ball / soap / medicine.
 """
 import math
 import os
@@ -124,6 +125,48 @@ def soap():
         circle(d, cx, cy, r, BLUE_L, BLUE, 0.8)
         d.ellipse(box(cx - r * 0.62, cy - r * 0.62, cx - r * 0.12, cy - r * 0.12), fill=WHITE)
     save(im, "soap")
+
+
+def glass():
+    """A candy tumbler of water with a striped straw: the 'thirsty' wish picture (drawn as the
+    20 px source, shown at 40 px as wish_glass). Same read as src/ui/drink.cpp: a wide rim, a body
+    tapering to a thick base, water below a lighter surface, a shine, and a striped straw that bends."""
+    im, d = canvas(20, 20)
+    body = [(3.4, 4.2), (14.6, 4.2), (13.4, 18.6), (4.6, 18.6)]
+    mask = Image.new("L", im.size, 0)
+    ImageDraw.Draw(mask).polygon(S(*body), fill=255)
+
+    inner = Image.new("RGBA", im.size, (0, 0, 0, 0))     # glass tint, water and base, clipped to the body
+    idr = ImageDraw.Draw(inner)
+    idr.rectangle(box(0, 0, 20, 20), fill=(0xE6, 0xF6, 0xFF, 255))      # empty glass
+    idr.rectangle(box(0, 8.2, 20, 20), fill=BLUE)                        # water
+    idr.rectangle(box(0, 8.2, 20, 9.7), fill=(0x9A, 0xD8, 0xFF, 255))    # lighter surface
+    idr.rectangle(box(0, 16.0, 20, 20), fill=BLUE_L)                     # thick glass base
+    idr.line(S((0, 16.0), (20, 16.0)), fill=BLUE_D, width=int(0.5 * K))
+    im.paste(inner, (0, 0), mask)
+
+    d.line(S(*body, body[0]), fill=BLUE_D, width=int(0.9 * K), joint="curve")   # outline
+    d.rounded_rectangle(box(2.6, 3.3, 15.4, 4.9), radius=0.8 * K, fill=WHITE, outline=BLUE_D, width=int(0.8 * K))  # rim
+    d.rounded_rectangle(box(4.9, 6.4, 6.0, 14.6), radius=0.55 * K, fill=WHITE)  # shine
+    d.ellipse(box(6.6, 10.6, 7.7, 11.7), fill=(255, 255, 255, 190))             # bubble
+
+    path = [(10.2, 14.2), (11.6, 2.7), (14.8, 2.7)]     # straw: up through the water, over the rim, bends
+    d.line(S(*path), fill=PINK_D, width=int(2.3 * K), joint="curve")      # dark edge
+    for p in path:
+        circle(d, p[0], p[1], 1.15, PINK_D)
+    d.line(S(*path), fill=PINK, width=int(1.5 * K), joint="curve")
+    for p in path:
+        circle(d, p[0], p[1], 0.75, PINK)
+    (x0, y0), (x1, y1) = path[0], path[1]
+    for t in (0.22, 0.52, 0.82):                                           # white stripes on the upright
+        a = (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)
+        b = (x0 + (x1 - x0) * (t + 0.12), y0 + (y1 - y0) * (t + 0.12))
+        d.line(S(a, b), fill=WHITE, width=int(1.5 * K))
+    # centre the whole picture (the bent straw widens the right side)
+    shifted = Image.new("RGBA", im.size, (0, 0, 0, 0))
+    shifted.paste(im, (int(1.2 * K), -1))
+    im = shifted
+    save(im, "glass")
 
 
 def book():
@@ -296,7 +339,7 @@ def pumpkin():
 
 
 def main():
-    for f in (bowl, drop, ball, soap, book, house, medicine, moon, gear, treat, hearts, particles, cake, pumpkin):
+    for f in (bowl, drop, ball, soap, glass, book, house, medicine, moon, gear, treat, hearts, particles, cake, pumpkin):
         f()
     print("wrote img/ui/*.png (4x sources)")
 

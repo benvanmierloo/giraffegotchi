@@ -100,8 +100,11 @@ object centred in a square image with a small margin. They go to `objects/`.
     80×80 (it spins).
 
 21. **(Optional) Daydream objects.** A few small **wish** sprites — things this animal daydreams
-    about while it's happy (a favorite treat, a toy, a heart, its food, a butterfly). Name them
+    about while it's happy (a heart, a butterfly, a flower, the sun). Name them
     `dream1`, `dream2`, `dream3`, … (as few or as many as you like). They appear one at a time
     inside a floating thought bubble above the pet, shown at 64×64. Happy things only: never
-    prey, never a hurt, knocked-out or X-eyed creature. Skip this if the animal has no
-    daydreams — the bubble just won't show.
+    prey, never a hurt, knocked-out or X-eyed creature. **A daydream must never look like food,
+    a drink, a ball, soap or medicine** — the same bubble shows the pet's real wishes (its food,
+    a drink glass, a ball, soap, medicine), and a daydream that looks like one would read as a
+    wish. So no treats, snacks, buns, yarn or toy balls; a heart, a butterfly, the sun, a flower
+    or a medal are fine. Skip this if the animal has no daydreams — the bubble just won't show.

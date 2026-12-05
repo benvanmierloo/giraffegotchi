@@ -3,7 +3,7 @@ Save each result as (exact names matter):
   img/panda/<pose>.png        happy happy2 happy3 hungry thirsty bored dirty sad sick sleepy
                               excited reading blink ears_up ears_down tail_left kick1 kick2
                               (happy2 and ears_down are optional; no dead, no icon)
-  img/panda/objects/<x>.png   food beach_ball dream1 dream2 dream3
+  img/panda/objects/<x>.png   food beach_ball dream1 dream3
 Then: bun run cleanart panda && bun run cutparts panda && bun upload
 (see docs/part-friendly-art.md; every pose on ONE canvas size, kicks included) -->
 
@@ -107,8 +107,9 @@ style, transparent background, framed as a small standalone item (shown at 40×4
 same pixel-art style, transparent background, framed as a standalone square item (shown at
 80×80). Name it `beach_ball`.
 
-21. Three **daydream** sprites — things the panda dreams about when happy. Same pixel-art style,
-transparent background, each a small standalone item (shown at 64×64), hard edges:
+21. Two **daydream** sprites — things the panda dreams about when happy. Same pixel-art style,
+transparent background, each a small standalone item (shown at 64×64), hard edges. A daydream
+never looks like food, a drink, a ball, soap or medicine (it would read as a wish):
    - `dream1` — a pink heart
-   - `dream2` — a steamed bun / dumpling with a happy face
    - `dream3` — a pink butterfly
+   (`dream2`, the steamed bun, was dropped: it read as "I'm hungry". Its PNG stays unused.)

@@ -49,6 +49,10 @@ file(GLOB RIG_SOURCES CONFIGURE_DEPENDS ${SRC}/rig/*.cpp)
 file(GLOB UI_FONTS CONFIGURE_DEPENDS ${SRC}/ui/fonts/*.c)
 set(UI_SOURCES ${SRC}/ui/theme.cpp ${SRC}/ui/actionbar.cpp ${SRC}/ui/hud.cpp ${SRC}/ui/fx.cpp ${SRC}/ui/decor.cpp ${SRC}/ui/egg.cpp ${SRC}/ui/namepad.cpp ${SRC}/ui/gift.cpp ${SRC}/ui/bath.cpp ${SRC}/ui/bedtime.cpp ${SRC}/ui/playmenu.cpp ${SRC}/ui/gameshell.cpp ${SRC}/ui/catchgame.cpp ${SRC}/ui/memorygame.cpp ${SRC}/ui/pethit.cpp ${SRC}/ui/drink.cpp ${SRC}/core/play.cpp ${SRC}/play/tricks.cpp ${SRC}/core/life.cpp ${SRC}/core/care.cpp ${SRC}/core/season.cpp ${SRC}/core/text.cpp ${SRC}/ui/icons.c
     ${SRC}/render/draw.cpp ${UI_FONTS})
+# The firmware's foreground effects (src/anim/engine.cpp: the thought bubble) with the real species
+# descriptors and procedural art; pet_view_shim.cpp stands in for anim/pet_view.cpp over the sim's rig.
+file(GLOB SPECIES_SOURCES CONFIGURE_DEPENDS ${SRC}/species/*.cpp)
+set(ANIM_SOURCES ${SRC}/anim/engine.cpp ${SRC}/ui.cpp ${SRC}/core/sky.cpp ${SPECIES_SOURCES} pet_view_shim.cpp)
 file(GLOB PART_SETS CONFIGURE_DEPENDS ${SRC}/art/*_parts.c)
 file(GLOB PROP_SETS CONFIGURE_DEPENDS ${SRC}/art/*_props.c)   # the animals' own food (catch)
 add_executable(pet_sim
@@ -56,6 +60,7 @@ add_executable(pet_sim
   app.cpp
   ${RIG_SOURCES}
   ${UI_SOURCES}
+  ${ANIM_SOURCES}
   ${PART_SETS}
   ${PROP_SETS})
 target_include_directories(pet_sim PRIVATE ${SRC} ${CMAKE_CURRENT_SOURCE_DIR})

@@ -14,6 +14,10 @@ enum class Emotion {
 // Care stats, all 0..100. Order is the emotion tie-break order (earlier wins).
 enum class StatId : uint8_t { Hunger, Thirst, Fun, Hygiene };
 
+// What the pet wishes for (books-tricks-wishes D7): the thought-bubble picture that fixes its
+// lowest need. Pure core: `main` decides whether a bubble may show at all (asleep, busy, away).
+enum class Wish : uint8_t { None, Food, Drink, Play, Clean, Medicine };
+
 // Where the pet is. Anything but Home hides it and turns every care action into a no-op.
 enum class Presence : uint8_t { Home, School, Grandma };
 
@@ -37,6 +41,7 @@ public:
   static constexpr uint8_t  STAT_COUNT         = 4;
   static constexpr uint8_t  LOW_THRESHOLD      = 30;    // stat < this => that stat's need emotion
   static constexpr uint8_t  CRITICAL_THRESHOLD = 15;    // hunger < this => Sad
+  static constexpr uint8_t  WISH_THRESHOLD     = 40;    // stat < this => the pet wishes for it (a gentle hint before the sad face)
   static constexpr uint8_t  DECAY_STEP         = 1;     // each stat loses this per interval
   static constexpr uint32_t DECAY_INTERVAL_MS  = 288000; // 1 pt / 4.8 min => ~8 h to empty a full stat
 
@@ -91,6 +96,10 @@ public:
 
   // Current emotion, resolved by priority (see implementation).
   Emotion emotion() const;
+
+  // What it wishes for: Medicine when sick; else the lowest of Hunger/Thirst/Fun/Hygiene below
+  // WISH_THRESHOLD (ties -> earlier StatId, like emotion()); else None.
+  Wish wish() const;
 
   // Care actions. Each clamps its stat at 100 and triggers the Excited window.
   void meal();    // Hunger -> 100, weight unchanged

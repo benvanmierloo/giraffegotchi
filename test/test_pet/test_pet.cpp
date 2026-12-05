@@ -532,6 +532,45 @@ void test_state_round_trip_and_clamp(void) {
   TEST_ASSERT_EQUAL_UINT16(Pet::SICK_MIN_MAX, p.state().sickMin);
 }
 
+// ---- wishes (books-tricks-wishes D7) ----
+
+void test_wish_none_when_all_needs_fine(void) {
+  TEST_ASSERT_EQUAL(int(Wish::None), int(Pet(100, 100, 100, 100).wish()));
+  TEST_ASSERT_EQUAL(int(Wish::None), int(Pet(40, 40, 40, 40).wish()));   // exactly the threshold: no wish
+  TEST_ASSERT_EQUAL(int(Pet::WISH_THRESHOLD), 40);
+}
+
+void test_wish_below_threshold_per_need(void) {
+  TEST_ASSERT_EQUAL(int(Wish::Food),  int(Pet(39, 100, 100, 100).wish()));   // 39: a wish
+  TEST_ASSERT_EQUAL(int(Wish::Drink), int(Pet(100, 35, 100, 100).wish()));
+  TEST_ASSERT_EQUAL(int(Wish::Play),  int(Pet(100, 100, 39, 100).wish()));
+  TEST_ASSERT_EQUAL(int(Wish::Clean), int(Pet(100, 100, 100, 39).wish()));
+}
+
+void test_wish_comes_before_the_sad_face(void) {
+  Pet p(100, 35, 100, 100);   // 30 <= Thirst < 40: asks, but the face is still content
+  TEST_ASSERT_EQUAL(int(Wish::Drink), int(p.wish()));
+  ASSERT_EMOTION(Emotion::Happy, p);
+}
+
+void test_wish_lowest_need_wins_and_ties_by_statid(void) {
+  TEST_ASSERT_EQUAL(int(Wish::Play), int(Pet(35, 30, 10, 20).wish()));       // fun is the lowest
+  TEST_ASSERT_EQUAL(int(Wish::Food), int(Pet(20, 100, 20, 100).wish()));     // Hunger precedes Fun
+  TEST_ASSERT_EQUAL(int(Wish::Drink), int(Pet(100, 20, 20, 20).wish()));     // Thirst precedes Fun and Hygiene
+}
+
+void test_wish_medicine_when_sick(void) {
+  Pet p(100, 100, 100, 10);
+  TEST_ASSERT_EQUAL(int(Wish::Clean), int(p.wish()));
+  CareState s = p.state(); s.sick = true; p.restore(s);
+  TEST_ASSERT_EQUAL(int(Wish::Medicine), int(p.wish()));   // sick: medicine, not soap
+  p.load(100, 100, 100, 100, 0);                           // sick even with every need fine
+  TEST_ASSERT_EQUAL(int(Wish::Medicine), int(p.wish()));
+  p.medicine();                                            // medicine cures it at once
+  TEST_ASSERT_FALSE(p.sick());
+  TEST_ASSERT_EQUAL(int(Wish::None), int(p.wish()));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_decay_tick);
@@ -588,5 +627,10 @@ int main(int, char**) {
   RUN_TEST(test_stage_rate_leaves_sick_timer);
   RUN_TEST(test_stage_nap_pauses_and_wakes);
   RUN_TEST(test_stepped_gap_matches_one_second_steps);
+  RUN_TEST(test_wish_none_when_all_needs_fine);
+  RUN_TEST(test_wish_below_threshold_per_need);
+  RUN_TEST(test_wish_comes_before_the_sad_face);
+  RUN_TEST(test_wish_lowest_need_wins_and_ties_by_statid);
+  RUN_TEST(test_wish_medicine_when_sick);
   return UNITY_END();
 }

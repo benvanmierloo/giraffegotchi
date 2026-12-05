@@ -35,6 +35,9 @@
 #include "ui/drink.h"              // the drink glass (anim::showEat draws the same)
 #include "render/draw.h"
 #include "species/egg_looks.h"
+#include "species/registry.h"      // the firmware's descriptors (activeSpecies: dreams, food)
+#include "anim/engine.h"           // the real thought bubble (anim::showThought)
+namespace pet_view { bool simTakeLook(int& x, int& y); }   // pet_view_shim.cpp
 // CMakeLists.txt defines SIM_HAVE_<SPECIES> for every src/art/<species>_parts.c
 // it found, so a species shows up here as soon as it has been cut.
 #ifdef SIM_HAVE_PANDA
@@ -108,11 +111,13 @@ play::Trick s_trick = play::Trick::Flip;
 uint32_t s_trickT0 = 0;
 uint8_t s_trickKey = 0xFF;
 bool s_trickSpark = false;
-lv_obj_t* s_prop = nullptr;   // stand-in for the ball / bubble
+lv_obj_t* s_prop = nullptr;   // stand-in for the kick ball
 lv_obj_t* s_eatImg = nullptr;   // the meal / snack image (anim::showEat)
 lv_obj_t* s_glass = nullptr;    // the drink glass
 int s_eatKind = 0, s_glassFill = 100;   // 0 meal, 1 snack, 2 drink
-enum Anim { A_NONE, A_EAT, A_KICK, A_DREAM };
+enum Anim { A_NONE, A_EAT, A_KICK, A_DREAM, A_WISH };
+int s_dreamIdx = 0;               // the daydream picture (Species::dreams index)
+Wish s_wish = Wish::None;         // the wish picture (A_WISH)
 Anim s_anim = A_NONE;
 uint32_t s_animT0 = 0;
 lv_obj_t* s_sky = nullptr;
@@ -175,7 +180,7 @@ int speciesCount() { return SPECIES_COUNT; }
 const char* speciesName(int i) { return SPECIES[i].name; }
 bool selectSpecies(const char* name) {
   for (int i = 0; i < SPECIES_COUNT; i++)
-    if (!strcasecmp(name, SPECIES[i].name)) { s_sp = &SPECIES[i]; return true; }
+    if (!strcasecmp(name, SPECIES[i].name)) { s_sp = &SPECIES[i]; setActiveSpecies(findSpecies(s_sp->name)); return true; }
   return false;
 }
 const char* species() { return s_sp->name; }
@@ -213,6 +218,7 @@ bool begin(bool parts_in_ram) {
   fx::setHeadAnchor(rigHead);
   gift::setHeadAnchor(rigHead);
   gift::build(scr);                        // the worn accessory: in front of the pet, behind the particles
+  anim::buildForeground(scr);              // the firmware's foreground pool (thought bubble): in front of the gift
   fx::build(scr);                          // particles + bubble: in front of the pet, behind the chrome
   hud::build(scr);
   hud::setName(s_sp->name);
@@ -230,7 +236,8 @@ bool begin(bool parts_in_ram) {
   return true;
 }
 
-// Mirrors anim::showEat / tickKick / showDaydream (timings from engine.h, main.cpp).
+// Mirrors anim::showEat / tickKick (timings from engine.h, main.cpp); the thought bubble is the real
+// anim::showThought with the firmware's pictures (anim::wishPicture / Species::dreams).
 const uint32_t EAT_DROP_MS = 450, EAT_BITE_MS = 200, EAT_TOTAL_MS = EAT_DROP_MS + 3 * EAT_BITE_MS;
 const uint32_t KICK_MS = 2400, KICK_ROLL_END = 600, KICK_LAUNCH = 1150, DREAM_MS = 3800;
 const int32_t KICK_CONTACT_X = 195, KICK_REST_Y = 150;
@@ -282,10 +289,16 @@ void tick(const RigInput& in0) {
       pc = lv_color_hex(0xE8562A);
       prop = true;
     }
-  } else if (s_anim == A_DREAM && live) {
-    if (t >= DREAM_MS) { s_anim = A_NONE; }
-    else { px = a.headX + a.headHalfW + 21; py = a.headY + 1; pc = lv_color_hex(0xFFFFFF); prop = true; }
   }
+  const void* thought = nullptr;
+  if ((s_anim == A_DREAM || s_anim == A_WISH) && live) {
+    if (t >= DREAM_MS) s_anim = A_NONE;
+    else if (s_anim == A_WISH) thought = anim::wishPicture(s_wish);
+    else if (activeSpecies().dreamN > 0) thought = activeSpecies().dreams[s_dreamIdx % activeSpecies().dreamN];
+  }
+  anim::showThought(thought != nullptr, thought);
+  int lx, ly;
+  if (pet_view::simTakeLook(lx, ly) && !eating && !prop) { in.has_target = in.watch = true; in.tx = lx; in.ty = ly; }
   if (prop) {
     in.has_target = in.watch = true;
     in.tx = px;
@@ -505,6 +518,7 @@ void nextSpecies() {
   const bool inRam = s_rig.arenaBytes() != 0 || !s_rig.partSet();
   s_rig.detach();
   s_sp = &SPECIES[((s_sp - SPECIES) + 1) % SPECIES_COUNT];
+  setActiveSpecies(findSpecies(s_sp->name));
   lv_obj_set_height(s_sky, s_sp->horizon);
   lv_obj_set_pos(s_ground, 0, s_sp->horizon);
   lv_obj_set_height(s_ground, SCR_H - s_sp->horizon);
@@ -534,7 +548,14 @@ void playEat(uint32_t now_ms, int kind) {
   printf("[sim] %s\n", kind == 1 ? "snack" : kind == 2 ? "drink" : "eat");
 }
 void playKick(uint32_t now_ms) { s_anim = A_KICK; s_animT0 = now_ms; printf("[sim] kick\n"); }
-void playDaydream(uint32_t now_ms) { s_anim = A_DREAM; s_animT0 = now_ms; printf("[sim] daydream\n"); }
+void playDaydream(uint32_t now_ms, int index) {
+  s_anim = A_DREAM; s_animT0 = now_ms; s_dreamIdx = index;
+  printf("[sim] daydream %d of %d\n", index, activeSpecies().dreamN);
+}
+void playWish(uint32_t now_ms, Wish w) {
+  s_anim = A_WISH; s_animT0 = now_ms; s_wish = w;
+  printf("[sim] wish %d%s\n", (int)w, anim::wishPicture(w) ? "" : " (no picture: no bubble)");
+}
 void playTrick(int kind, uint32_t now) { s_trickOn = true; s_trick = (play::Trick)kind; s_trickT0 = now; s_trickKey = 0xFF; }
 void playIdle(const char* name) { s_rig.playIdle(name); printf("[sim] idle %s\n", name); }
 

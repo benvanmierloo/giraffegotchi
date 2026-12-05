@@ -35,6 +35,10 @@ ICONS = [
     ("need_fun_10", "ball", 10, 10), ("need_clean_10", "soap", 10, 10),
     ("need_hunger_16", "bowl", 16, 16), ("need_thirst_16", "drop", 16, 16),
     ("need_fun_16", "ball", 16, 16), ("need_clean_16", "soap", 16, 16),
+    # wish pictures for the thought bubble (books-tricks-wishes D9): 40 px, the same size as an
+    # animal's food, from the 4x action sources (80 -> 40, the glass source is drawn for this)
+    ("wish_glass", "glass", 40, 40), ("wish_ball", "ball", 40, 40),
+    ("wish_soap", "soap", 40, 40), ("wish_medicine", "medicine", 40, 40),
     # hearts, 8 px
     ("heart_full", "heart_full", 8, 8), ("heart_empty", "heart_empty", 8, 8),
     # particles, 12 px
