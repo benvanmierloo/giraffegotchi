@@ -2,16 +2,16 @@
 
 ## Why
 
-The pet is a gift for a 9-year-old, and today's care rules are tuned for a demo. A full need empties in about 1 h 40 min. The pet turns Sick 20 s after Hunger or Hygiene reaches 0. A fast-mash gag kills it. A power cut freezes the clock. The agreed design says the pet never dies and never punishes, and that it fits a school-day routine. The rules have to change before any of the new look (candy-redesign) or growing up (hatch-and-grow) can build on them.
+The pet is meant for a child, and today's care rules are tuned for a demo. A full need empties in about 1 h 40 min. The pet turns Sick 20 s after Hunger or Hygiene reaches 0. A fast-mash gag kills it. A power cut freezes the clock. The agreed design says the pet never dies and never punishes, and that it fits a school-day routine. The rules have to change before any of the new look (candy-redesign) or growing up (hatch-and-grow) can build on them.
 
 ## What Changes
 
 - **Slower needs.** Hunger, Thirst and Fun empty in about 8 h of awake time. Hygiene drops through slower poops that keep counting at the poop cap, so it also empties in about 8 h. Everything stays paused while the pet sleeps at night (as today).
-- **School mode.** Mon–Fri 08:30–15:30 the pet is "at school" ("see you after school!"). Every world clock runs 4× slower. She can call it home early.
+- **School mode.** Mon–Fri 08:30–15:30 the pet is "at school" ("see you after school!"). Every world clock runs 4× slower. The child can call it home early.
 - **Sick becomes a lasting state.** The pet gets sick after 2 h with Hunger or Hygiene at 0. It stays sick until it gets medicine or two care actions. The timers are saved.
 - **Grandma instead of death.** After a day sick, the pet goes to grandma's: everything freezes. Tapping the house calls it home with every need at least half full, no poop, not sick and nothing else lost.
 - **Meal vs snack, and weight.** FEED becomes a meal that fills the tummy. A new snack adds Fun and weight. Play burns weight. Weight is kept in a bounded range and never punishes.
-- **Bedtime and lights out.** The pet's night uses a compiled-in bedtime and wake time. She tucks it in (lights out). If nobody tucks it in within 1 h of bedtime, it is slightly grumpy the next morning (mood only).
+- **Bedtime and lights out.** The pet's night uses a compiled-in bedtime and wake time. The child tucks it in (lights out). If nobody tucks it in within 1 h of bedtime, it is slightly grumpy the next morning (mood only).
 - **Gentle boot catch-up.** On boot with NTP time, the active pet catches up on the time it was off. Night and school rules apply to that time. The catch-up is capped at 4 h of awake time and never pushes a need below one heart. Then it says "I napped while you were gone!"
 - **Clock-unknown fallback.** Without WiFi/NTP, there is no catch-up, school or bedtime. The pet naps after 2 h untouched, so an offline night can't make it sick.
 - **New core actions:** `snack`, `medicine`, `tuckIn`, `callHome`. FEED becomes `meal`. Each action gets a minimal placeholder control on today's UI, one context button. candy-redesign restyles it later.
@@ -21,7 +21,7 @@ The pet is a gift for a 9-year-old, and today's care rules are tuned for a demo.
   - A missing Dutch text falls back to English.
   - This change's new messages and context-button labels go through it. So do the strings it touches: FEED/DRINK/PLAY/CLEAN, the meter letters, and the picker texts.
   - Until candy-redesign ships a font with é ë è ï ö ü, the Dutch texts are ASCII-only.
-- **Compiled-in settings.** A new `include/care_config.h` holds the school days and times, bedtime and wake time, and her birthday. These are defaults: `first-time-setup` lets a grown-up override them on the device, and this header stays the fallback.
+- **Compiled-in settings.** A new `include/care_config.h` holds the school days and times, bedtime and wake time, and the birthday. These are defaults: `first-time-setup` lets a grown-up override them on the device, and this header stays the fallback.
 - **BREAKING (behaviour):** the fast-mash death/revival gag is removed. The pet never dies. A saved `dead=1` migrates to "at grandma's".
 
 ## Capabilities

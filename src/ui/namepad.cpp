@@ -13,7 +13,7 @@ namespace {
 
 constexpr int SCR_W = 320, SCR_H = 240;
 
-// Belgian AZERTY: the rows she knows from school. A letter key is the capital; nameAppend
+// Belgian AZERTY: the familiar school keyboard layout. A letter key is the capital; nameAppend
 // normalises the case ("first upper, rest lower").
 const char* const LETTERS[] = {"A", "Z", "E", "R", "T", "Y", "U", "I", "O", "P", "\n",
                                "Q", "S", "D", "F", "G", "H", "J", "K", "L", "M", "\n",

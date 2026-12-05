@@ -172,7 +172,7 @@ Bringing Wi-Fi up after LVGL is a known heap failure (CLAUDE.md). The 72 KB aren
 - drives GPIO21 low as the very first statement in `setup()`;
 - lights the backlight in one place only, after the first frame is drawn and only when the boot decides it should light (below). A normal boot gains from this too: no blank-panel flash.
 
-What's left is the window between reset and `setup()` (bootloader, about 0.3 s), while GPIO21 floats. Whether the backlight glows then depends on the board's transistor circuit. Spike task 1.3 watches a restart in a dark room. If it glows, the fix is hardware (a pull-down on the gate) and is noted for Elliot. Firmware can't reach that window.
+What's left is the window between reset and `setup()` (bootloader, about 0.3 s), while GPIO21 floats. Whether the backlight glows then depends on the board's transistor circuit. Spike task 1.3 watches a restart in a dark room. If it glows, the fix is hardware (a pull-down on the gate) and is noted for the tester. Firmware can't reach that window.
 
 **Which boots start dark**
 - The `TimeCheck` record is set (the nightly check).
@@ -221,7 +221,7 @@ For the modals, the idle machine now runs **before** the modal early return. Whe
 ## Risks / Trade-offs
 
 - [The board's idle draw (LDO quiescent current, power LED) dominates, so the dark current is still several mA] → measure every stage in task 1 and record the numbers in `measurements.md`. A hardware note (power LED, regulator) is optional follow-up and out of scope.
-- [The battery's boost/charge module cuts power at low load (load-detect auto-off)] → note it in the docs. Choose a module without load detection for the PKCELL cell; test a full night on the real battery setup.
+- [The battery's boost/charge module cuts power at low load (load-detect auto-off)] → note it in the docs. Choose a module without load detection for the battery cell; test a full night on the real battery setup.
 - [Spurious GPIO36 wakes (ESP32 erratum, noisy panel)] → confirm the press (D6) and treat the wake as silent otherwise; log the count of unconfirmed wakes.
 - [LEDC output not low during light sleep, so the backlight glows faintly] → verify with the meter; fallback: detach and drive GPIO21 low.
 - [A task watchdog or idle-task WDT reset after a long light sleep] → check across a multi-hour sleep in the soak test. If it triggers, feed or unsubscribe around the sleep call.
@@ -237,7 +237,7 @@ For the modals, the idle machine now runs **before** the modal early return. Whe
 
 - No save format change: care, life and play blobs are untouched.
 - Ship behind the normal build. `-DPOWER_NO_SLEEP` is the instant rollback on a dev board.
-- Measure before and after with a USB power meter (task 1 and the final task), on USB and on the PKCELL setup.
+- Measure before and after with a USB power meter (task 1 and the final task), on USB and on the battery setup.
 
 ## Open Questions
 

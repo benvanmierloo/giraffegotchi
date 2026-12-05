@@ -40,7 +40,7 @@ While a game is open, no need SHALL decay, no poop SHALL appear and no sick or a
 
 #### Scenario: Long memory game
 - **WHEN** Hunger is 50 and the child plays memory for 4 minutes
-- **THEN** Hunger is 50 when she leaves the game, apart from what the game itself gives
+- **THEN** Hunger is 50 when the child leaves the game, apart from what the game itself gives
 
 ### Requirement: Games end on their own
 A game SHALL end when its round is over, when the child taps close, or after 60 s without a touch. Ending a game SHALL return to the scene the child came from, with the pet's state otherwise unchanged.

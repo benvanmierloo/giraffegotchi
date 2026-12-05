@@ -2,7 +2,7 @@
 
 ## Why
 
-The pet is a gift for a 9-year-old. She voted for a "candy" look: heart meters, round bubble buttons, sparkle bursts, a pet that talks in pictures, and a world that changes with the seasons and on her birthday. Today's UI is functional but plain: thin bars with letters, grey-bordered rectangle buttons, and Montserrat text. The LVGL migration is done, so styles, rounded shapes, real alpha and small moving objects are now cheap. The parts rig (change `pet-parts-rig`) gives a head to anchor speech to. That makes now the time to restyle.
+The wanted look is "candy": heart meters, round bubble buttons, sparkle bursts, a pet that talks in pictures, and a world that changes with the seasons and on the birthday. Today's UI is functional but plain: thin bars with letters, grey-bordered rectangle buttons, and Montserrat text. The LVGL migration is done, so styles, rounded shapes, real alpha and small moving objects are now cheap. The parts rig (change `pet-parts-rig`) gives a head to anchor speech to. That makes now the time to restyle.
 
 ## What Changes
 
@@ -20,7 +20,7 @@ The pet is a gift for a 9-year-old. She voted for a "candy" look: heart meters, 
 - **Seasons and special days from the date.**
   - Seasons: winter snow, February hearts, spring petals, autumn leaves.
   - Special days: Halloween and Christmas decorations.
-  - Her birthday: cake, bunting, and a once-a-day "Happy birthday!" banner, read from the compiled-in birthday setting owned by `kind-care-rules`.
+  - The birthday: cake, bunting, and a once-a-day "Happy birthday!" banner, read from the compiled-in birthday setting owned by `kind-care-rules`.
   - If the date is unknown, nothing seasonal is shown.
 - The species picker, and `kind-care-rules`' centred state-message label, are restyled with the theme. The picker's behaviour is unchanged; the label becomes a cream pill.
 

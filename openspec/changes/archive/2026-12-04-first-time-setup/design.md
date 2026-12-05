@@ -177,7 +177,7 @@ These are pure functions over a POD `SetupValues`, which mirrors the blob withou
 - `schedule(values)`: returns a `care::Schedule` starting from `care::defaultSchedule()`, with each field from settings when valid (for example, end ≤ start keeps the default), plus the holiday ranges.
 - `greetingName(values)`: returns the name or "".
 
-**Tests:** `test/test_setup/test_setup.cpp` gets 4–5 cases: "Zoë" accepted; an emoji and a 13-letter name refused; 31 Feb refused; a bad school time falls back; the 20 Dec – 4 Jan break across New Year. `[env:native]` `build_src_filter` gains `+<core/setup_rules.cpp>`.
+**Tests:** `test/test_setup/test_setup.cpp` gets 4–5 cases: "Chloë" accepted; an emoji and a 13-letter name refused; 31 Feb refused; a bad school time falls back; the 20 Dec – 4 Jan break across New Year. `[env:native]` `build_src_filter` gains `+<core/setup_rules.cpp>`.
 
 ### D10. Fill `kind-care-rules`' `care::Schedule`, extended with holiday ranges
 

@@ -12,7 +12,7 @@ A Tamagotchi-style digital pet on an ESP32 **"Cheap Yellow Display" (CYD)**. You
 
 It is a **swappable-animal platform**: each animal is one data descriptor plus a part set, with its own biome, food, snack and egg, and you switch between them on the device. Six animals ship: a **panda** ("oreo", bamboo grove, the default), a **giraffe** (savanna), a **groundhog** (meadow), a **flamingo** ("frances", lagoon), a **cheetah** ("spot", plains) and a **duck** ("waddles", marsh).
 
-It was built as a gift for a Dutch/Belgian-speaking 9-year-old, so every word on screen exists in Dutch (default) and English, and grown-ups set it up from a phone.
+Every word on screen exists in Dutch (default) and English, and grown-ups set it up from a phone.
 
 > **A fork.** This project is by [benvanmierloo](https://github.com/benvanmierloo), forked from Elliot Boney's original [elliotboney/giraffegotchi](https://github.com/elliotboney/giraffegotchi). Elliot made the original game, the first swappable-animal design and the art of the giraffe, groundhog, flamingo, cheetah and duck with their biomes and the day/night sky. See [What's new in this fork](#whats-new-in-this-fork).
 

@@ -247,4 +247,4 @@ The removal story runs only after all five are verified on the device, and after
 
 ## Open Questions
 
-- Should the flamingo (and maybe the giraffe) get a touch-up so their eyes are a few pixels bigger, giving real eye travel? This is optional art work for Elliot. The plan ships without it (head-lean gaze), and a later re-cut picks it up without code changes.
+- Should the flamingo (and maybe the giraffe) get a touch-up so their eyes are a few pixels bigger, giving real eye travel? This is optional art work for the artist. The plan ships without it (head-lean gaze), and a later re-cut picks it up without code changes.

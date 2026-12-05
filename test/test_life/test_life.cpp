@@ -129,15 +129,17 @@ void test_gifts_for_skipped_stages(void) {
 
 void test_name_letters_utf8(void) {
   char b[NAME_BYTES];
-  // typing "zoe-diaeresis" one key at a time normalises to "Zoë"
+  // typing "chloe-diaeresis" one key at a time normalises to "Chloë"
   b[0] = 0;
-  TEST_ASSERT_TRUE(nameAppend(b, "z"));
-  TEST_ASSERT_TRUE(nameAppend(b, "O"));
+  TEST_ASSERT_TRUE(nameAppend(b, "c"));
+  TEST_ASSERT_TRUE(nameAppend(b, "H"));
+  TEST_ASSERT_TRUE(nameAppend(b, "L"));
+  TEST_ASSERT_TRUE(nameAppend(b, "o"));
   TEST_ASSERT_TRUE(nameAppend(b, "\xC3\xAB"));
-  TEST_ASSERT_EQUAL_STRING("Zo\xC3\xAB", b);
-  TEST_ASSERT_EQUAL_INT(3, nameLetters(b));
+  TEST_ASSERT_EQUAL_STRING("Chlo\xC3\xAB", b);
+  TEST_ASSERT_EQUAL_INT(5, nameLetters(b));
   nameBackspace(b);
-  TEST_ASSERT_EQUAL_STRING("Zo", b);
+  TEST_ASSERT_EQUAL_STRING("Chlo", b);
   // 8 letters, 3 of them accented: accepted whole (16 bytes, so the limit counts letters, not bytes)
   b[0] = 0;
   const char* keys[] = {"l", "o", "\xC3\xAF", "c", "\xC3\xA9", "\xC3\xA8", "a", "n"};

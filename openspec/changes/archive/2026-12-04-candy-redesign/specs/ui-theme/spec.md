@@ -51,7 +51,7 @@ All on-screen text SHALL use one rounded display typeface, in no more than three
 - **THEN** all three render in the rounded typeface with every character visible
 
 #### Scenario: Dutch and accented names render
-- **WHEN** the text "Zoë’s café" and the name "Inès" are shown
+- **WHEN** the text "Chloë’s café" and the name "Inès" are shown
 - **THEN** every accented letter and the apostrophe render correctly, with no missing-glyph boxes
 
 ### Requirement: Top bar

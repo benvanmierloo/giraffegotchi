@@ -96,7 +96,7 @@ week uses `-DLIFE_DEMO`.
     picker.
   
   Verify on the device:
-  - typing "mochi" shows "Mochi", and "zoë" shows "Zoë";
+  - typing "mochi" shows "Mochi", and "chloë" shows "Chloë";
   - an 8-letter name with three accents is accepted whole, which proves the limit
     counts characters, not bytes;
   - a 9th letter is refused, and OK on an empty field does nothing; and `logHeap` before open and after close match within a
@@ -213,7 +213,7 @@ week uses `-DLIFE_DEMO`.
 
 ## 8. Integration check
 
-- [x] 8.1 _(device-verified 2026-12-04 on a `-DDEBUG_KEYS -DLIFE_DEMO` build: egg -> cracks 1/2/3 -> hatch -> naming keypad -> baby (rate x384) -> kid at day 3 with party -> power-cycle mid-week, resumed as kid with celebrated 2 -> teen day 5 with party -> grown-up day 7 with party, gifts 0x01/0x03/0x07; a second and third animal hatched and named by swap; `[heap] minute` flat at ~102.8-103.2 KB free across the walk; see `openspec/changes/archive/2026-12-04-play-and-games/measurements.md`. Touch-only parts (egg tapping, real keypad typing) stay pending for Elliot.)_ Demo week on the device: erase NVS and flash a `-DLIFE_DEMO` build. Then
+- [x] 8.1 _(device-verified 2026-12-04 on a `-DDEBUG_KEYS -DLIFE_DEMO` build: egg -> cracks 1/2/3 -> hatch -> naming keypad -> baby (rate x384) -> kid at day 3 with party -> power-cycle mid-week, resumed as kid with celebrated 2 -> teen day 5 with party -> grown-up day 7 with party, gifts 0x01/0x03/0x07; a second and third animal hatched and named by swap; `[heap] minute` flat at ~102.8-103.2 KB free across the walk; see `openspec/changes/archive/2026-12-04-play-and-games/measurements.md`. Touch-only parts (egg tapping, real keypad typing) stay pending for the tester.)_ Demo week on the device: erase NVS and flash a `-DLIFE_DEMO` build. Then
   hatch, name, and run the week to grown-up with mixed care, power-cut once mid-week,
   and pick, hatch and name a second animal. Verify: every step behaves as in
   `specs/life-stages/spec.md`, with no heap drift over the run (`[heap] minute` lines
@@ -226,5 +226,5 @@ week uses `-DLIFE_DEMO`.
 ## Workflow follow-up
 
 - Before gifting: erase NVS (or press `E` on a debug build), then flash the non-debug
-  build last, so she gets the egg on first boot.
+  build last, so the new owner gets the egg on first boot.
 - Archive the change after on-device sign-off.

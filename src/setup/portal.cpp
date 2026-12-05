@@ -218,10 +218,10 @@ void debugDryRun() {
   buildCfg(cfg);
   Serial.printf("[setup] cfg.json %s\n", cfg.c_str());
   const setup_rules::SetupValues& cur = settings::values();
-  const Kv bad[] = {{"name", "Zo\xF0\x9F\x98\x80"}, {"birth", "2017-02-31"}, {"ssid", cur.ssid}, {"tz", setup_rules::BRUSSELS_TZ}, {nullptr, nullptr}};
+  const Kv bad[] = {{"name", "Chlo\xF0\x9F\x98\x80"}, {"birth", "2015-02-31"}, {"ssid", cur.ssid}, {"tz", setup_rules::BRUSSELS_TZ}, {nullptr, nullptr}};
   const setup_rules::FormResult rb = setup_rules::parseForm({kvGet, (void*)bad}, cur, netSecured(cur.ssid));
   Serial.printf("[setup] dry-run bad form: %s\n", errorsJson(rb).c_str());
-  const Kv good[] = {{"lang", "nl"}, {"name", "Zo\xC3\xAB"}, {"birth", "2017-03-14"}, {"ssid", cur.ssid}, {"pass", ""},
+  const Kv good[] = {{"lang", "nl"}, {"name", "Chlo\xC3\xAB"}, {"birth", "2015-06-21"}, {"ssid", cur.ssid}, {"pass", ""},
                      {"tz", "XST-1XDT,M3.5.0/2,M10.5.0/3"}, {"tzIana", "Europe/Brussels"}, {nullptr, nullptr}};
   const setup_rules::FormResult rg = setup_rules::parseForm({kvGet, (void*)good}, cur, netSecured(cur.ssid));
   if (rg.ok) logSaved("dry-run (not written)", rg);

@@ -2,7 +2,7 @@
 
 ## Why
 
-The pet will run from a PKCELL Li-ion battery, and today the firmware never saves power. After 5 minutes idle it only dims the backlight to ~11%. LVGL keeps redrawing at up to ~30 fps, the CPU stays at 240 MHz, and the screen stays lit all night. A charge lasts roughly a day. Most of that drain happens while nobody is looking: at school, at night, on a shelf.
+The pet will run from a Li-ion battery, and today the firmware never saves power. After 5 minutes idle it only dims the backlight to ~11%. LVGL keeps redrawing at up to ~30 fps, the CPU stays at 240 MHz, and the screen stays lit all night. A charge lasts roughly a day. Most of that drain happens while nobody is looking: at school, at night, on a shelf.
 
 ## What Changes
 

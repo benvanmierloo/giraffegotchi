@@ -2,7 +2,7 @@
 
 ## Part A: on-device serial check of groups 2–6 after the merge (2026-12-04)
 
-Board: CYD at `/dev/cu.usbserial-140`, branch `glow-up` at b0bba1b (the merge of groups 2–6).
+Board: CYD at `/dev/cu.usbserial-XXX`, branch `glow-up` at b0bba1b (the merge of groups 2–6).
 
 **Flash.** `bun prep` wrote 48,277 B of LittleFS data (5.3% of the 917,504 B `huge_app.csv` FS). Only icons, food, balls and dreams are left; every animal's poses are skipped. Then `bun flash` (first flash on the new table):
 - release app 2,462,161 B = 78.3% of 3 MB;

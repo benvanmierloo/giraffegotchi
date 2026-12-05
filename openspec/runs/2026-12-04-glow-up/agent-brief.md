@@ -1,10 +1,10 @@
 # Brief for every glow-up implementation agent (read fully before starting)
 
 You are one of a sequence of agents implementing the 8 OpenSpec glow-up changes overnight, one
-slice of task groups at a time. The user (Ben; the project docs call the tester Elliot) is ASLEEP. Work fully autonomously.
+slice of task groups at a time. The user is not available. Work fully autonomously.
 
 ## Ground rules
-- Repo `/Users/ben/dev/giraffegotchi`, branch **`glow-up`** (already checked out). Never switch branches,
+- This repo, branch **`glow-up`** (already checked out). Never switch branches,
   never push, never touch `main`. Commit locally after each task group you finish, conventional-commit style,
   message ending with the trailer line:
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
@@ -25,7 +25,7 @@ slice of task groups at a time. The user (Ben; the project docs call the tester 
 1. `bun native` passes (pio test -e native).
 2. `bun compile` succeeds; note firmware size (app slot is 2 MB until parts-all-animals enlarges it;
    if it gets tight, say so in the log — the plan's `huge_app.csv` step may need pulling forward).
-3. On the board (connected at `/dev/cu.usbserial-140`, flashing and erasing NVS are approved):
+3. On the board (connected at `/dev/cu.usbserial-XXX`, flashing and erasing NVS are approved):
    `bun upload` (or `bun flash` when `data/` or partitions changed), then
    `bun run serial:capture -- --seconds 40 --reset` (time-bounded; exits non-zero on panic/[lv-assert]/reboot loop).
    With `-DDEBUG_KEYS` builds you can drive state via `--keys "10:f,12:d"`. NEVER run `bun monitor`

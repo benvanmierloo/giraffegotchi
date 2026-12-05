@@ -175,21 +175,21 @@ A special-day decoration SHALL NOT cover the pet or any control.
 - **WHEN** the screen is first on, on January 1
 - **THEN** a "Gelukkig Nieuwjaar!" banner (in Dutch, the default) shows with a star burst, once that day
 
-### Requirement: Her birthday
+### Requirement: The birthday
 On the birthday given by the compiled-in birthday setting (owned by `care-rules`), the scene SHALL show:
 
 - a birthday cake on the ground beside the pet;
 - bunting across the top of the scene;
 - a birthday banner with a heart and star burst, the first time the screen is on that day. A restart that day shows it once more.
 
-On her birthday, these replace any other special-day prop. The season's ambient decoration still shows.
+On the birthday, these replace any other special-day prop. The season's ambient decoration still shows.
 
 #### Scenario: Birthday morning
 - **WHEN** the birthday setting is March 14 and the screen is first on, on March 14
 - **THEN** a cake and bunting are shown, and a birthday banner with a burst appears once
 
 #### Scenario: Banner not repeated
-- **WHEN** the dimmed screen is woken again later on her birthday
+- **WHEN** the dimmed screen is woken again later on the birthday
 - **THEN** the cake and bunting are still shown, and the banner does not show again that day
 
 #### Scenario: No birthday configured
@@ -197,14 +197,14 @@ On her birthday, these replace any other special-day prop. The season's ambient 
 - **THEN** no birthday decoration or banner is ever shown, and everything else works normally
 
 ### Requirement: Birthday greeting by name
-The birthday banner SHALL greet her by name when a name is known: "Fijne verjaardag, <naam>!" in Dutch or "Happy birthday, <name>!" in English. With no name known, it SHALL read "Fijne verjaardag!" or "Happy birthday!".
+The birthday banner SHALL greet the child by name when a name is known: "Fijne verjaardag, <naam>!" in Dutch or "Happy birthday, <name>!" in English. With no name known, it SHALL read "Fijne verjaardag!" or "Happy birthday!".
 
-#### Scenario: Birthday banner with her name
-- **WHEN** it is her birthday, the language is Dutch, and her name is known to be "Lotte"
+#### Scenario: Birthday banner with the child's name
+- **WHEN** it is the birthday, the language is Dutch, and the child's name is known to be "Lotte"
 - **THEN** the banner reads "Fijne verjaardag, Lotte!"
 
 #### Scenario: Birthday banner without a name
-- **WHEN** it is her birthday, the language is English, and no name is known
+- **WHEN** it is the birthday, the language is English, and no name is known
 - **THEN** the banner reads "Happy birthday!"
 
 ### Requirement: Effect texts in the child's language

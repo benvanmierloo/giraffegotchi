@@ -2,7 +2,7 @@
 
 ## Why
 
-The 9-year-old voted for touching the pet, not only pressing buttons. Her picks were rub to cuddle, a sponge bath, a bedtime blanket with lights out, a catch-the-food game, memory match with the six animal icons, and a pet that learns tricks.
+The wish is touching the pet, not only pressing buttons: rub to cuddle, a sponge bath, a bedtime blanket with lights out, a catch-the-food game, memory match with the six animal icons, and a pet that learns tricks.
 
 Today PLAY rotates through four short canned animations, and CLEAN is an instant sparkle. Nothing responds to a finger on the pet.
 
@@ -20,12 +20,12 @@ The LVGL renderer gives us touch events on any object. The parts rig (`pet-parts
   - Leaving early costs nothing.
 - **Bedtime blanket and lights out.** This is the interaction for `kind-care-rules`' tuck-in.
   - In the night window, the tuck-in control opens bedtime: a blanket and a lamp appear.
-  - She drags or taps the blanket onto the pet, then taps the lamp. Lights out completes the tuck-in.
+  - The child drags or taps the blanket onto the pet, then taps the lamp. Lights out completes the tuck-in.
 - **Play menu.** PLAY opens a menu with big tiles: Catch, Memory and Quick play. Quick play is today's butterfly, bubbles, kite and kick. Games don't start while the pet is an egg, at school or at grandma's. A tucked-in pet answers with a sleepy bubble.
 - **Dutch and English.** Every message goes through `kind-care-rules`' `tr()` table, with Dutch as the default.
 - **Catch the food.** A full-screen 15 s round.
   - The active animal's own food falls from the sky, with the occasional star. The bamboo is the panda's food; each animal has its own.
-  - The pet follows her finger left and right. A cheerful banner shows the count at the end, plus "new best!" when the animal beats its own best.
+  - The pet follows the finger left and right. A cheerful banner shows the count at the end, plus "new best!" when the animal beats its own best.
 - **Memory match.** A full-screen 4×3 grid: six animal icons, two of each. There is no timer and no way to fail, and a complete board ends with "all pairs found!".
 - **Games stop the clock.** While a game is open, needs do not decay and no poop appears. Every game has a clear exit and an idle timeout.
 - **Games are just for fun.** A game with anything caught or found counts as one play under `kind-care-rules` (Fun up, weight burn) and gives the animal a play point. There are no coins, prices, shop or rewards to collect. Snacks stay a plain care action from `kind-care-rules`.

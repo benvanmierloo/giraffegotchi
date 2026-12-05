@@ -88,8 +88,8 @@ listed under "Morning checks".
 - [4.4] Tuck in at bedtime: dims at once, dark ~1 min later, a tap relights it with the blanket on.
 
 Spike (group 1): flash it with `pio run -d spikes/power-sleep -t upload`; it starts its dark touch-wake loop 20 s after power-on with no terminal needed. Keys and steps: `spikes/power-sleep/README.md`. Reflash the pet with `bun upload` afterwards. Results go in `openspec/changes/power-saving/measurements.md` (the empty **H** rows):
-- [ ] 1.1 Meter on today's firmware: bright idle, dimmed, busy scene, on USB and on the PKCELL module.
-- [ ] 1.2 Meter: spike `w` (light sleep), `d` (deep sleep), `b` (bright), `k` (dark awake), on USB and PKCELL. Gives the D1 verdict.
+- [ ] 1.1 Meter on today's firmware: bright idle, dimmed, busy scene, on USB and on the battery module.
+- [ ] 1.2 Meter: spike `w` (light sleep), `d` (deep sleep), `b` (bright), `k` (dark awake), on USB and battery. Gives the D1 verdict.
 - [ ] 1.2 Tap the dark screen 20 times (spike `w`): 20/20 lit "TOUCH", and every serial `loop confirm` line shows `forced=1` (pass criterion). `first_touched_as_is` should be mostly 0; an occasional 1 is contact bounce, not proof that the library alone is enough.
 - [ ] 1.2 Hold a finger about 5 s on the dark screen: `loop held-phase ... pressed_reads>0` (no interrupt storm), then `h` shows normal touch.
 - [ ] 1.2 Press BOOT on the dark screen: it lights "BOOT".

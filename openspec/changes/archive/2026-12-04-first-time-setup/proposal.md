@@ -4,14 +4,14 @@
 
 The pet is a gift. Today the home Wi-Fi, the timezone and the location are baked into the firmware from a developer's `.env` file. The child's name and birthday don't exist at all. `kind-care-rules` compiles in school times, bedtime and the birthday. A parent can't change any of this without a laptop and a rebuild.
 
-The gift moment should be: a grown-up sets the device up once with a phone, then hands it over, and the 9-year-old meets the egg. This change also absorbs the "grown-ups' settings page" idea: school times, bedtime, school holidays and her birthday, changeable later without reflashing.
+The gift moment should be: a grown-up sets the device up once with a phone, then hands it over, and the child meets the egg. This change also absorbs the "grown-ups' settings page" idea: school times, bedtime, school holidays and the birthday, changeable later without reflashing.
 
 ## What Changes
 
 - **Setup mode on first boot.** With no completed settings, the device boots into a separate setup mode instead of the pet. It asks for the language first: Nederlands (default) or English.
 - **Phone setup through a captive portal.** The device opens its own Wi-Fi access point, `ImagiGotchi-XXXX`, protected by a fresh random password. The setup screen and page carry the product name, ImagiGotchi. The screen shows a QR code that joins it and short instructions in the chosen language. The phone opens a small setup page served by the device. The page asks for:
-  - the child's name (Dutch letters such as ë é ï ö ü allowed, e.g. "Zoë");
-  - her birthdate;
+  - the child's name (Dutch letters such as ë é ï ö ü allowed, e.g. "Chloë");
+  - the child's birthdate;
   - the home Wi-Fi, picked from a scan list or typed, plus its password;
   - no timezone question: the timezone and its summer-time rule are detected from the phone's browser for any zone, with Europe/Brussels as the fallback and a small advanced override field;
   - optionally, school days and times, bedtime and wake time, and school-holiday dates, pre-filled with the compiled defaults.
@@ -20,7 +20,7 @@ The gift moment should be: a grown-up sets the device up once with a phone, then
 - **Wi-Fi checked on the device.** After Save, the device closes the portal, joins the home Wi-Fi and syncs the time. Then it restarts into the pet, and the egg appears (`hatch-and-grow`). If the join fails, the screen offers "Fix Wi-Fi" or "Continue without Wi-Fi".
 - **Wi-Fi stays a one-shot.** Outside setup mode, Wi-Fi is used once at boot to sync the time, exactly as today, but with the stored network and timezone. The access point, web server and DNS server run only in setup mode.
 - **Grown-ups' settings later.** A small grown-ups button in the species picker opens a confirm screen after a 3 s hold. It restarts into setup mode with every field pre-filled. This is also how the parent changes the home Wi-Fi. Holding the board's BOOT button for 3 s does the same from any screen, including while the egg is shown. Settings mode times out back to the pet if nobody uses it.
-- **Holidays.** School-holiday dates turn school mode off for that range. A one-shot "holiday mode" option sends the pet to grandma's on purpose. She calls it home with the house button.
+- **Holidays.** School-holiday dates turn school mode off for that range. A one-shot "holiday mode" option sends the pet to grandma's on purpose. The child calls it home with the house button.
 - **Settings override the compiled defaults.** `kind-care-rules`' `include/care_config.h` stays as the fallback. Other changes get the child's name, birthday and language from small read-only accessors.
 - **Factory reset.** It is available on the settings page, and without a phone by holding BOOT for 10 s and then holding an on-screen erase button for 3 s ("Alles wissen?"). It erases all saved data, including every pet-related save (care, life stages, play, grove) and the Wi-Fi credentials. The device boots into first-time setup, and every animal is an egg again.
 - **Privacy.** The name, birthdate and Wi-Fi password stay on the device. Nothing goes to a cloud service. The only outside traffic is the NTP time request.
@@ -52,7 +52,7 @@ None. The new picker button, the BOOT button, and the use of settings by the car
 
 **Read by `candy-redesign` (change 4):**
 - the birthday decoration reads the birthday accessor instead of `CARE_BIRTHDAY_MONTH/DAY`;
-- the birthday banner and greetings use the child's name ("Fijne verjaardag, Zoë!");
+- the birthday banner and greetings use the child's name ("Fijne verjaardag, Chloë!");
 - accented names need its Latin-1 font (Fredoka `0xC0–0xFF`). Before it lands, the built-in Montserrat font has no accented glyphs.
 
 **Order:** after `kind-care-rules`, and before or together with `hatch-and-grow`, so the gift flow is setup → egg. It does not need `pet-parts-rig`.

@@ -102,7 +102,7 @@ are exactly the parts worth a quick native check.
 Day 1 is the local date of hatching. Each later local date adds one, and the local date
 comes from `getLocalTime` with the existing POSIX `TZ`.
 
-- This matches "on real days": she wakes up and the pet is older.
+- This matches "on real days": the child wakes up and the pet is older.
 - Combined with the party gate (D7), growth is seen in the morning, not at 23:00.
 - The hatch moment is stored as a UTC epoch, and its local date is recomputed when
   needed.
@@ -180,7 +180,7 @@ animal.
 - `writeNow` writes whichever slot is dirty.
 
 The care blob is never read or written by the life code, and the reverse is also true.
-So a care-layout bump can never wipe her pets' names, ages and gifts.
+So a care-layout bump can never wipe the pets' names, ages and gifts.
 
 ### D5. Boot order
 
@@ -326,7 +326,7 @@ hatched animal ages whether or not it is on screen.
 **Needs of inactive animals stay frozen.** This is today's behaviour: per-species care
 blocks are restored as-is, and `kind-care-rules` keeps it. So a baby that is not on
 screen never gets hungrier, and having several babies never multiplies the care load.
-On return it may be a stage older, with its party pending and needs as she left them,
+On return it may be a stage older, with its party pending and needs as they were left,
 plus the active-animal catch-up rules.
 
 **Lifecycle per slot:** `Unstarted`, then `Egg` the first time the animal becomes
@@ -352,13 +352,13 @@ age slot gets `tr("age_fmt")`. The age slot is empty for an egg. Without
 `main` already feeds `pet.setSchool()` from `inSchool()` once a minute
 (`kind-care-rules` D5). It now passes `inSchool(...) && !life::schoolExempt(rec, day)`.
 `schoolExempt` is true for an `Egg`, while naming is pending, and for a baby on day 1.
-This keeps the just-hatched baby with her, since she is plainly at home, and the egg
+This keeps the just-hatched baby at home, where the child plainly is, and the egg
 and naming flow can never be hidden by the "see you after school!" screen. From day 2,
 babies go to school like everyone else, which is the kind choice: the 4× slowdown
-covers her real school hours, and the stage factor composes with it.
+covers the child's real school hours, and the stage factor composes with it.
 
 *Alternative:* babies skip school entirely. Rejected: a baby left home alone with
-×1.5 decay through a 7-hour school day would empty its needs while she is at school.
+×1.5 decay through a 7-hour school day would empty its needs while the child is at school.
 
 ### D12. The naming keyboard is an `lv_keyboard`, built on open
 
@@ -510,7 +510,7 @@ an animal needs its parts before it can hatch.
 - **[Registry reorder misaligns the slots]** → This is the same convention as the care
   blocks. A comment in `registry.cpp`: append only.
 - **[Mashing to force a style]** → A per-hour cap per counter.
-- **[A party nobody sees (screen dimmed, she's away)]** → It waits for a touch, and the
+- **[A party nobody sees (screen dimmed, nobody around)]** → It waits for a touch, and the
   pending state is saved.
 - **[Old dev devices boot into an egg after this flash]** → This is intended for the
   gift. Developers can use `H` to skip it.
@@ -521,7 +521,7 @@ an animal needs its parts before it can hatch.
   The panda becomes the active egg, and the others are `Unstarted`. The care blob is
   untouched; each animal's needs are set to full when it hatches.
 - Rollback: older firmware ignores the `"life"` key, so the device runs as before.
-- Before gifting, erase NVS or press `E` (on a `DEBUG_KEYS` build), so she gets the egg
+- Before gifting, erase NVS or press `E` (on a `DEBUG_KEYS` build), so the new owner gets the egg
   on first boot. Flash the non-debug build last.
 
 ## Open Questions

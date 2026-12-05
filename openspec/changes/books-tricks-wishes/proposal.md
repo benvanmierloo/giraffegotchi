@@ -2,19 +2,19 @@
 
 ## Why
 
-The 9-year-old play-tested the glow-up build and gave three pieces of feedback:
+A play-test of the glow-up build gave three pieces of feedback:
 
 - **"More tricks."** The pet knows two tricks, flip at 3 play points and dance at 7. After about a day of play there is nothing left to learn.
-- **"Is it asking for something?"** She reads the daydream bubble as a request. The panda's bao-bun daydream looks exactly like "I'm hungry". Today the bubble means nothing: it cycles through three mood pictures whenever the pet is content. The real request is a tiny 16 px speech-bubble icon below a need of 30, and she doesn't notice it.
-- **"Does it get smarter from books?"** No. BOOK plays a 5 s reading pose and adds a hidden point to the grown-up "sleepyhead" style. Nothing she can see rewards reading.
+- **"Is it asking for something?"** The child reads the daydream bubble as a request. The panda's bao-bun daydream looks exactly like "I'm hungry". Today the bubble means nothing: it cycles through three mood pictures whenever the pet is content. The real request is a tiny 16 px speech-bubble icon below a need of 30, and it goes unnoticed.
+- **"Does it get smarter from books?"** No. BOOK plays a 5 s reading pose and adds a hidden point to the grown-up "sleepyhead" style. Nothing visible rewards reading.
 
-All three point the same way: the pet should learn visibly, and its big thought bubble should mean what she thinks it means.
+All three point the same way: the pet should learn visibly, and its big thought bubble should mean what the child thinks it means.
 
 ## What Changes
 
 - **Books teach tricks.** Each animal counts the books it reads.
   - A read counts when the pet is hatched, home and awake, is not already reading, and at least 20 min have passed since its last counted book. Faster taps still read, but don't count.
-  - A counted book ends with a little "idea" spark at the head, so she sees it learned something.
+  - A counted book ends with a little "idea" spark at the head, so the child sees it learned something.
   - At 2, 4, 7, 10 and 14 books the animal learns a new trick. A banner announces it and the pet performs it once.
   - Play points keep teaching flip and dance as today.
 - **Five new tricks**, each built from motion and face parts every animal already has (no new art):

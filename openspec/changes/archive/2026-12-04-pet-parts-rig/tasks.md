@@ -1,6 +1,6 @@
 # Tasks
 
-Each numbered group is one story: one commit, verified before the next one starts. Verification is light: the simulator, `bun native`, or Elliot watching the board.
+Each numbered group is one story: one commit, verified before the next one starts. Verification is light: the simulator, `bun native`, or the tester watching the board.
 
 ## 1. Cut tool in the repo (panda base parts, no firmware behavior change)
 
@@ -109,7 +109,7 @@ Each numbered group is one story: one commit, verified before the next one start
 
 ## Workflow follow-up
 
-_(At archive time, 2026-12-04: archived by the overnight agent on the caller's instruction, before Elliot's on-device check; the pending visual/touch checks are in the overnight log's "Morning checks". kind-care-rules landed first, so the second bullet is already done: the `Grumpy` row exists, there is no `Frozen`, and away goes through `pet_view::setVisible`.)_
+_(At archive time, 2026-12-04: archived by the overnight agent on the caller's instruction, before the tester's on-device check; the pending visual/touch checks are in the overnight log's "Morning checks". kind-care-rules landed first, so the second bullet is already done: the `Grumpy` row exists, there is no `Frozen`, and away goes through `pet_view::setVisible`.)_
 
-- Archive `pet-parts-rig` once Elliot has verified it on the device. `parts-all-animals` must not start removing the sprite path before this change is archived (it adds a REMOVED delta for the coexistence requirement then).
+- Archive `pet-parts-rig` once the tester has verified it on the device. `parts-all-animals` must not start removing the sprite path before this change is archived (it adds a REMOVED delta for the coexistence requirement then).
 - If kind-care-rules lands after this change, its implementer adds the `Grumpy` row to `src/rig/expression.cpp`; the `-Werror=switch` native build enforces it. It also deletes `showSpecial(Frozen)` along with `die()`, and routes its away-hide through `pet_view::setVisible(false)` instead of hiding `s_petImg`.

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how user-visible text is chosen and shown. Every message lives in one compiled table in Dutch (NL) and English (EN). Dutch is the default, because the pet's owner is a Dutch-speaking Belgian child.
+Defines how user-visible text is chosen and shown. Every message lives in one compiled table in Dutch (NL) and English (EN). Dutch is the default.
 
 ## Requirements
 

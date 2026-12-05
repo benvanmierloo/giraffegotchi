@@ -12,7 +12,7 @@ There is no filesystem, sprite decode or `data/` folder: `bun upload` ships ever
 **Golden rule: an animal is _data + art_. You add art, ONE cut config (`tools/parts/<name>.toml`)
 and ONE `.cpp` descriptor, and register it. You do NOT touch the render / anim / core / hardware layers.** If a task seems to need an engine change,
 stop and surface that — it means the descriptor model is missing something, and that's a design
-decision for Ben, not a silent edit.
+decision for the maintainer, not a silent edit.
 
 Every animal MUST define **its own food** and **its own environment (biome)** — never ship an
 animal that borrows another's world or falls back to the generic drawn apple. (This is a project
@@ -42,7 +42,7 @@ ls src/art/<name>_parts.c   # the generated parts (committed)
 
 - All three present → art is done; go straight to the descriptor (Step 4).
 - `img/<name>/` only → clean it (Step 2) and write the cut config (Step 3).
-- Nothing → art must be generated first (Step 1). Art generation is usually **Ben's lane**
+- Nothing → art must be generated first (Step 1). Art generation is usually **the maintainer's lane**
   (ChatGPT + hand-tuning); don't fabricate PNGs. Flag it and continue with everything you _can_ do.
 
 **Then get the name.** Two identifiers, both required (see the descriptor table): the internal
@@ -168,7 +168,7 @@ one per thing the animal daydreams about (a treat, a toy, a heart). Source PNGs 
 `img/<name>/objects/dream1.png` … `dreamN.png`, with a `[[prop]]` each (64×64) in the cut config;
 the cut writes `<X>_PROP_DREAMS[]` and `<X>_PROP_DREAM_N`. Pass `nullptr, 0` to opt out (no
 bubble). The bubble draws the object straight from flash. Wishes are **happy things only**: never
-prey, never a hurt or X-eyed creature (the pet never dies; this is a gift for a child). The
+prey, never a hurt or X-eyed creature (the pet never dies; it is made for children). The
 cheetah's (yarn, sun, medal) and the duck's (water lily) are drawn by `tools/pixel_props.py`.
 
 ### Biome (required)
@@ -218,7 +218,7 @@ bun compile            # REQUIRED: native does NOT compile the descriptors; this
 bun run cutparts all   # the grand flash total vs the app budget (warns above 85%)
 ```
 
-Then hand off to Ben for the on-device gate (only Ben has the hardware):
+Then hand off to the maintainer for the on-device gate (only the maintainer has the hardware):
 
 ```bash
 bun upload     # firmware + all compiled-in art (there is no separate sprite flash)

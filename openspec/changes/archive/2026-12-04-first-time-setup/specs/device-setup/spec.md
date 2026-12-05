@@ -62,7 +62,7 @@ The setup page SHALL be served entirely by the device. It SHALL need no internet
 - **THEN** the whole page loads and works
 
 ### Requirement: Setup page fields
-The setup page SHALL ask for the child's name, her birthdate, the home Wi-Fi network and password, the timezone and the language. An optional section SHALL hold school days, school start and end times, bedtime, wake time and school-holiday dates, pre-filled with the current values or the compiled defaults.
+The setup page SHALL ask for the child's name and birthdate, the home Wi-Fi network and password, the timezone and the language. An optional section SHALL hold school days, school start and end times, bedtime, wake time and school-holiday dates, pre-filled with the current values or the compiled defaults.
 
 #### Scenario: Optional section untouched
 - **WHEN** the grown-up fills in only the required fields and saves
@@ -83,8 +83,8 @@ The setup page SHALL be available in Dutch and English. It SHALL open in the lan
 The child's name SHALL accept letters including the accented Latin letters used in Dutch and French (for example ë é è ï ö ü), plus spaces, hyphens and apostrophes. It SHALL be 1 to 12 characters long and stored as UTF-8. Other characters SHALL be refused with a message.
 
 #### Scenario: Name with diaeresis
-- **WHEN** the name "Zoë" is saved
-- **THEN** it is stored and read back as "Zoë"
+- **WHEN** the name "Chloë" is saved
+- **THEN** it is stored and read back as "Chloë"
 
 #### Scenario: Emoji refused
 - **WHEN** a name containing an emoji is entered
@@ -296,22 +296,22 @@ The care schedule SHALL use the stored school days, school times, bedtime and wa
 - **THEN** the compiled school and bedtime defaults apply
 
 ### Requirement: Settings are readable by other features
-The firmware SHALL offer read-only access to the child's name, her birthday, the language and the schedule. The name SHALL read as empty when not set. The birthday SHALL read as "no birthday" (month 0) when not set, falling back to the compiled birthday setting.
+The firmware SHALL offer read-only access to the child's name, the birthday, the language and the schedule. The name SHALL read as empty when not set. The birthday SHALL read as "no birthday" (month 0) when not set, falling back to the compiled birthday setting.
 
 #### Scenario: Name not set
 - **WHEN** setup was postponed
 - **THEN** the child's name reads as empty, and the birthday reads as the compiled birthday, or none
 
 #### Scenario: Name set
-- **WHEN** setup saved the name "Zoë" and the birthdate 14 March 2017
-- **THEN** the name reads "Zoë" and the birthday reads as month 3, day 14
+- **WHEN** setup saved the name "Chloë" and the birthdate 21 June 2015
+- **THEN** the name reads "Chloë" and the birthday reads as month 6, day 21
 
 ### Requirement: Greetings and birthday use the child's name
-Once this change lands, the birthday decoration SHALL use the stored birthday. Greetings and the birthday banner SHALL include the child's name when it is set ("Fijne verjaardag, Zoë!"), and leave it out when it is empty ("Fijne verjaardag!").
+Once this change lands, the birthday decoration SHALL use the stored birthday. Greetings and the birthday banner SHALL include the child's name when it is set ("Fijne verjaardag, Chloë!"), and leave it out when it is empty ("Fijne verjaardag!").
 
-#### Scenario: Her birthday
-- **WHEN** the stored birthday is today, and her name is Zoë
-- **THEN** the birthday decoration shows, and its banner includes "Zoë"
+#### Scenario: The birthday
+- **WHEN** the stored birthday is today, and the child's name is Chloë
+- **THEN** the birthday decoration shows, and its banner includes "Chloë"
 
 #### Scenario: No name
 - **WHEN** the child's name is empty and a greeting is shown

@@ -17,7 +17,7 @@ DateDecor decorFor(int month, int day, int bdayMonth, int bdayDay) {
 
   if (bdayMonth >= 1 && bdayMonth <= 12 && bdayDay >= 1 && bdayDay <= 31 &&
       month == bdayMonth && day == bdayDay) {
-    d.special = Special::Birthday;     // her day wins over any other special day
+    d.special = Special::Birthday;     // the birthday wins over any other special day
     d.greet = true;
   }
   return d;

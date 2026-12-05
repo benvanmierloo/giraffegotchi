@@ -152,7 +152,7 @@ namespace care {
 - The world is paused at night whether or not the pet is tucked in, as today, so forgetting only affects mood.
 - **Lights out:** `main` dims the backlight to `BL_DIM` once, at the moment of tuck-in. A tap restores full brightness through the existing `wakeScreen()`, and the normal `DIM_AFTER_MS` idle dimming takes over again. The screen is not forced dim.
 - **Bedtime anchor:** the configured schedule's bedtime and wake time. The compiled defaults are `CARE_BEDTIME_MIN` 20:00 and `CARE_WAKE_MIN` 07:00.
-  - *Alternative:* keep the solar sunset + 30 rule. Rejected: at latitude 30° it starts bedtime around 17:45 in winter, too early for a 9-year-old, and she would be "forgetting" every evening.
+  - *Alternative:* keep the solar sunset + 30 rule. Rejected: at latitude 30° it starts bedtime around 17:45 in winter, too early for a school-age child, who would be "forgetting" every evening.
 
 ### D7. Clock unknown
 
@@ -284,7 +284,7 @@ Lang language();                 // starts at UI_DEFAULT_LANG
   - Every text in this change is ASCII-only Dutch.
   - A native test asserts that every table byte is < 0x80, so the check isn't left to memory.
   - candy-redesign, which adds a font with the Latin-1 range (é ë è ï ö ü), relaxes that test.
-  - *Alternative:* accept a placeholder box. Rejected: the box is off in `lv_conf.h`, and it would look broken to a 9-year-old.
+  - *Alternative:* accept a placeholder box. Rejected: the box is off in `lv_conf.h`, and it would look broken to a child.
 - **Animal display names** (`Species::displayName`) are proper names and stay out of the table.
 
 | Id | EN | NL |

@@ -106,7 +106,7 @@ The bars replace `kind-care-rules`' single context control. Its four faces each 
 
 *Alternative — keep one global bar of five or six actions that jump to their room:* it keeps today's muscle memory, but it needs six 36 px buttons in 320 px. Rooms would also become decoration.
 
-**Why per-room bars suit a 9-year-old on a resistive screen:**
+**Why per-room bars suit a child on a resistive screen:**
 - Two to four buttons per room allows at least 56×44 px targets with wide gaps. On resistive touch, a child's touch lands a few millimetres off, and misses go to the neighbouring button.
 - Each room has a single clear purpose.
 - "Where's the food?" is answered by the hearts: tap the tummy meter and you are in the Kitchen. Every need is therefore one tap from the room that fixes it, and the action is one more tap.

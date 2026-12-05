@@ -91,11 +91,11 @@ The naming screen SHALL show an on-screen keyboard of the letters A–Z, an acce
 - **THEN** the last letter is removed
 
 ### Requirement: Accented letters for names
-The accent key SHALL switch the keyboard to a row of accented letters, at least é, è, ê, ë, à, ç, ï, ö and ü, and back to the plain letters. This allows Dutch, Belgian and French names such as Zoë, Noë, Chloë, Loïc, Inès and François. An accented first letter SHALL also be capitalised.
+The accent key SHALL switch the keyboard to a row of accented letters, at least é, è, ê, ë, à, ç, ï, ö and ü, and back to the plain letters. This allows Dutch, Belgian and French names such as Noë, Chloë, Loïc, Inès and François. An accented first letter SHALL also be capitalised.
 
-#### Scenario: Type Zoë
+#### Scenario: Type Chloë
 - **WHEN** the user types Z, O, then presses the accent key and ë
-- **THEN** the name field shows "Zoë"
+- **THEN** the name field shows "Chloë"
 
 #### Scenario: Accented first letter
 - **WHEN** the user's first letter is é

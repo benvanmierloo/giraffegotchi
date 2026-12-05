@@ -22,7 +22,7 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
 - [x] 1.3 Add `src/ui/theme.{h,cpp}` with the palette tokens, the shared styles (including the state-message pill), `theme::init()` and `theme::setNight(bool)` (design D1). Call `theme::init()` in `setup()` before any control is built. Verify: `bun compile` succeeds and the device boots to the scene. _(sim/compile-verified; on-device check pending after merge)_
 - [x] 1.4 _(done in integration: picker uses theme pickerPanel/Tile/Button, drawn `icon_gear` replaces "..."; sim-verified, `[heap] picker open` 100,004 free vs 116,964 before = ~17 KB while up, closes back to 99,924 then recovers; on-device visual check pending)_ _(was DEFERRED by the group 1-2 agent: it edits the picker code in `src/main.cpp`, which `parts-all-animals` group 7 is rewriting; the theme picker styles exist, and the picker gear now shows "..." because Fredoka has no `LV_SYMBOL` glyphs)_ Restyle the species picker (`buildPicker` / `pickerButton` / `label` in `src/main.cpp`) through theme styles: cream panel, pink and mint tiles, ink text, a pink back button. Its title, back, more and swapping texts keep coming from `tr(TextId::Pick*)`, which `kind-care-rules` already added. Verify on the device:
   - the picker reads "Kies je dier" and "Terug" by default, and the English texts after switching language;
-  - a temporary name "Zoë’s café" renders with no missing-glyph boxes;
+  - a temporary name "Chloë’s café" renders with no missing-glyph boxes;
   - the picker opens, shows every animal with a readable Fredoka name, and swaps and backs out as before;
   - `[heap] picker open` is no lower than before.
 - [x] 1.5 Relax `kind-care-rules`' ASCII-only table test (`test/test_text/test_text.cpp`) to: every string is valid UTF-8, with every code point in the converted font range (design D11). Keep that range in one constant shared with the `fonts` script. Keep `LV_USE_FONT_PLACEHOLDER 0` explicit in `lv_conf.h`, with a comment that the test is the guard. Verify:
@@ -156,7 +156,7 @@ Until `kind-care-rules` lands, six fast care taps still kill the pet on `main`. 
   - grass and clouds show no visible stutter while the banner moves.
 - [x] 6.2 Document the exported effect API in `docs/architecture.md` for the later changes: `fx::burst`, `fx::say`, `fx::banner`, `hud::setAge`/`setBadge`, `actionbar::setIcon`/`setLatched`, and the `ACTIONS[]` list. Verify: the signatures match `src/ui/fx.h`, `src/ui/hud.h` and `src/ui/actionbar.h`.
 
-## 7. Seasons, special days and her birthday
+## 7. Seasons, special days and the birthday
 
 - [x] 7.1 Add `src/core/season.{h,cpp}` with `decorFor(month, day, bdayMonth, bdayDay)` (design D9). Add `+<core/season.cpp>` to `[env:native]` `build_src_filter` in `platformio.ini`. Add `test/test_season/test_season.cpp` with about six boundary cases: Jan 31, Feb 1, Feb 15, Oct 24, a birthday on Dec 25, and no birthday. Verify: `bun native` passes.
 - [x] 7.2 Add `src/ui/decor.{h,cpp}`:

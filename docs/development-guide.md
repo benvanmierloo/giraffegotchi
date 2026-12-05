@@ -135,7 +135,7 @@ WIFI_PW="your-password"
 LAT=50.85
 LON=4.35
 TZ=CET-1CEST,M3.5.0,M10.5.0/3
-# optional: CHILD_NAME=Zoe  BIRTHDAY=2017-03-14  LANG=nl
+# optional: CHILD_NAME=Chloe  BIRTHDAY=2015-06-21  LANG=nl
 SETUP_SKIP=1
 ```
 

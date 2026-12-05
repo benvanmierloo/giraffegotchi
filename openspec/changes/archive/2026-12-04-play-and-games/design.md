@@ -81,7 +81,7 @@ This mirrors how `applySpeciesSwap` cancels in-flight animations today.
 - The progress bar is one themed `lv_bar` under the top bar.
 
 While the bath is running:
-- Any touch moves the sponge to the finger. She does not have to grab the sponge first, which matters on resistive touch.
+- Any touch moves the sponge to the finger. The child does not have to grab the sponge first, which matters on resistive touch.
 - Its travel goes to a `TravelMeter` only while the finger is inside the pet box.
 - Progress is `travel / 500` px.
 - About every 80 px of travel, the bath asks candy-redesign's pool for one soap bubble particle.

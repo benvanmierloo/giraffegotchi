@@ -3,8 +3,8 @@
   "timestamps": { "started": "2026-06-30T22:05:54-05:00", "last_updated": "2026-06-30T22:20:00-05:00", "completed": "2026-06-30T22:20:00-05:00" },
   "mode": "initial_scan",
   "scan_level": "exhaustive",
-  "project_root": "/Users/eboney/Code/04 Mine/giraffegotchi",
-  "project_knowledge": "/Users/eboney/Code/04 Mine/giraffegotchi/docs",
+  "project_root": ".",
+  "project_knowledge": "docs",
   "project_types": [
     { "part_id": "root", "project_type_id": "embedded", "display_name": "Embedded (ESP32 / Arduino / PlatformIO)" }
   ],

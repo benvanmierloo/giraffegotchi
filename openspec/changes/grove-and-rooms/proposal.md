@@ -2,15 +2,15 @@
 
 ## Why
 
-Today the pet lives on one screen: its outdoor biome, with five buttons along the bottom. The glow-up adds a sponge bath, a blanket bedtime, games, snacks and medicine. These need places where they make sense, and enough room for big buttons that a 9-year-old can hit on a resistive screen.
+Today the pet lives on one screen: its outdoor biome, with five buttons along the bottom. The glow-up adds a sponge bath, a blanket bedtime, games, snacks and medicine. These need places where they make sense, and enough room for big buttons that a child can hit on a resistive screen.
 
-She also loved the stolen idea "Mochi's grove grows". Good care should make the pet's world visibly richer over days, never poorer.
+Another favourite is the borrowed idea "Mochi's grove grows". Good care should make the pet's world visibly richer over days, never poorer.
 
 ## What Changes
 
 - **Five rooms, side by side.** In order: Bedroom, Bathroom, Grove (home, in the middle), Kitchen, Games corner. Every room is at most two moves from home.
-  - She swipes sideways to move between rooms. Big arrow tabs at the left and right edges also do it with a single tap, because swipes are unreliable under light pressure on a resistive panel.
-  - Dots show where she is.
+  - The child swipes sideways to move between rooms. Big arrow tabs at the left and right edges also do it with a single tap, because swipes are unreliable under light pressure on a resistive panel.
+  - Dots show the current room.
   - The pet comes along: it stays in place while the room slides behind it.
 - **Each care action lives in its room.** The bottom bar becomes per-room, and each room shows only its own actions, as big buttons:
 
@@ -44,7 +44,7 @@ She also loved the stolen idea "Mochi's grove grows". Good care should make the 
 ## Capabilities
 
 ### New Capabilities
-- `world-rooms`: the five rooms and how she moves between them. It covers:
+- `world-rooms`: the five rooms and how the child moves between them. It covers:
   - swipe and tap navigation, and when navigation rests;
   - how drags are resolved against cuddles and the sponge;
   - indoor room appearance and day/night;

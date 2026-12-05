@@ -4,7 +4,7 @@ You implement one slice (task groups) of the OpenSpec change `power-saving`. An 
 dispatches agents one after another and reviews each result. Work autonomously; never ask the user.
 
 ## Ground rules
-- Repo `/Users/ben/dev/giraffegotchi`, branch **`power-saving`** (already checked out). Never switch
+- This repo, branch **`power-saving`** (already checked out). Never switch
   branches, never push, never touch `main`. Commit locally after each task group you finish,
   conventional-commit style, message ending with the trailer line:
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
@@ -26,7 +26,7 @@ dispatches agents one after another and reviews each result. Work autonomously; 
 
 ## Verify every group before committing
 1. `bun native` passes. 2. `bun compile` passes; note the firmware size.
-3. Board on `/dev/cu.usbserial-140` (flashing approved): `bun upload`, then
+3. Board on `/dev/cu.usbserial-XXX` (flashing approved): `bun upload`, then
    `bun run serial:capture -- --seconds N --reset [--keys "t:c,..."] [--out file]` (time-bounded).
    NEVER run `bun monitor`. Leave the serial port free afterwards; no background wait loops.
    `bun flash` / `uploadfs` no longer exist.

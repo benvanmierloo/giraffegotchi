@@ -43,7 +43,7 @@ Each numbered group is one story. For each: implement it, run `bun native` if co
 
   Add `+<core/setup_rules.cpp>` to `[env:native]` `build_src_filter` in `platformio.ini`. Verify `bun native` builds.
 - [x] 2.2 Add `test/test_setup/test_setup.cpp` with 5 cases:
-  - "Zoë" accepted;
+  - "Chloë" accepted;
   - an emoji name and a 13-letter name refused;
   - 31 February refused;
   - school end before start falls back to the defaults;
@@ -72,11 +72,11 @@ Each numbered group is one story. For each: implement it, run `bun native` if co
 
   Verify on the device with a phone:
   - an emoji name and 31 Feb are refused with a translated message;
-  - "Zoë" saves and shows as `Zoë` in the serial `[setup] saved` line;
+  - "Chloë" saves and shows as `Chloë` in the serial `[setup] saved` line;
   - viewing the page source with a stored password shows no password;
   - switching the language keeps what is typed.
 
-  _(serial/native-verified: parsing + validation in `setup_rules::parseForm` (native case: emoji name → `letters`, 31 Feb → `date`, empty password on the same network = unchanged); DEBUG_KEYS `z` in setup mode runs the same /save path dry (no write) and logged `{"errors":{"name":"letters","birth":"date"}}` and `name=Zoë`; /cfg.json has `hasPassword` only. Live page path checked against a local mock serving the device's real `/cfg.json` (from `z`): it pre-fills (stored network selected, password "ongewijzigd"), and Save posts `name=Zo%C3%AB` with field names matching the parser and no `days` when the optional section is untouched. On-device phone check pending. In this group a valid Save writes the blob and stays in setup mode; group 4 adds the Wi-Fi check + restart)_
+  _(serial/native-verified: parsing + validation in `setup_rules::parseForm` (native case: emoji name → `letters`, 31 Feb → `date`, empty password on the same network = unchanged); DEBUG_KEYS `z` in setup mode runs the same /save path dry (no write) and logged `{"errors":{"name":"letters","birth":"date"}}` and `name=Chloë`; /cfg.json has `hasPassword` only. Live page path checked against a local mock serving the device's real `/cfg.json` (from `z`): it pre-fills (stored network selected, password "ongewijzigd"), and Save posts `name=Zo%C3%AB` with field names matching the parser and no `days` when the optional section is untouched. On-device phone check pending. In this group a valid Save writes the blob and stays in setup mode; group 4 adds the Wi-Fi check + restart)_
 
 ## 4. Wi-Fi check, completion and the normal boot from settings
 
@@ -116,7 +116,7 @@ Each numbered group is one story. For each: implement it, run `bun native` if co
   - `save::markDirty()`, then clear the flag.
 
   Verify on the device: the pet boots at grandma's, the house brings it home at half needs, and a second reboot leaves it home. _(serial-verified: the page's checkbox shows in settings mode only and posts `holiday=1` (headless Chrome against a local mock: shown + `holiday=1` with `mode:"settings"`, hidden + absent with `mode:"first"`, and a `check:false` reply shows "Opgeslagen! Het huisdier start opnieuw."; `parseForm` native case); DEBUG_KEYS `Z` in settings mode sets the flag and restarts like an unchanged-network Save (no Wi-Fi check) → next boot `holiday mode: the pet went to grandma's`, `catch-up boot: skipped (at grandma's)`, flag cleared (flags 0x07 → 0x05); `H` (the house) → `at=home`; a further reset leaves it home. The pet is saved before the flag clears. Egg skip: TODO for hatch-and-grow. Phone + house tap: morning check)_
-- [x] 6.3 Finish the D11 accessors: `childName()`, `birthday()` with the `CARE_BIRTHDAY_MONTH/DAY` fallback, `language()` and `schedule()`. If `candy-redesign` has landed, switch its date decor to `settings::birthday()`, and its birthday banner and greetings to include `childName()` when it is set. Verify: with the birthday set to today, the decoration shows and the banner reads "Fijne verjaardag, Zoë!"; with no name, it reads "Fijne verjaardag!". _(the D11 accessors exist (`childName()`, `birthday()` with the `CARE_BIRTHDAY_*` fallback, `language()`, `schedule()`); boot logs `[setup] child name '…', birthday …, language …`. `candy-redesign` has not landed, so there is no date decor or banner to switch yet: per D11 it uses the accessors from the start. The "Fijne verjaardag, Zoë!" check moves to candy-redesign)_
+- [x] 6.3 Finish the D11 accessors: `childName()`, `birthday()` with the `CARE_BIRTHDAY_MONTH/DAY` fallback, `language()` and `schedule()`. If `candy-redesign` has landed, switch its date decor to `settings::birthday()`, and its birthday banner and greetings to include `childName()` when it is set. Verify: with the birthday set to today, the decoration shows and the banner reads "Fijne verjaardag, Chloë!"; with no name, it reads "Fijne verjaardag!". _(the D11 accessors exist (`childName()`, `birthday()` with the `CARE_BIRTHDAY_*` fallback, `language()`, `schedule()`); boot logs `[setup] child name '…', birthday …, language …`. `candy-redesign` has not landed, so there is no date decor or banner to switch yet: per D11 it uses the accessors from the start. The "Fijne verjaardag, Chloë!" check moves to candy-redesign)_
 
 ## 7. Factory reset, developer seed and gift build
 
@@ -131,7 +131,7 @@ Each numbered group is one story. For each: implement it, run `bun native` if co
 ## 8. Gift rehearsal (integration)
 
 - [x] 8.1 On an erased device with the gift build, run the whole flow with a phone in Dutch: _(serial-verified only: the erased gift board opens first-time setup, heap 159 KB free / 94 KB largest at the screen; the phone flow, Save, Verbonden, EN switch and BOOT reset need a phone and fingers: on-device phone/touch check pending, see Morning checks)_
-  - language → QR join → page → "Zoë", birthdate, home Wi-Fi, Brussels → Save → "Verbonden" → restart → egg or pet.
+  - language → QR join → page → "Chloë", birthdate, home Wi-Fi, Brussels → Save → "Verbonden" → restart → egg or pet.
   - Then open settings from the picker, switch to English, and confirm the pet's labels are in English after the restart.
   - Then factory reset with the BOOT button and confirm the device is back at the language screen.
 

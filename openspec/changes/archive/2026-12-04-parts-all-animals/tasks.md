@@ -1,6 +1,6 @@
 # Tasks
 
-Each numbered group is one story: one commit, verified before the next starts. Verification is light: the simulator shots (`bun run sim:shots`), `bun native`, or Elliot watching the board. Groups 2–6 keep the sprite path alive, so a bad animal can be rolled back with `parts = nullptr`.
+Each numbered group is one story: one commit, verified before the next starts. Verification is light: the simulator shots (`bun run sim:shots`), `bun native`, or the tester watching the board. Groups 2–6 keep the sprite path alive, so a bad animal can be rolled back with `parts = nullptr`.
 
 ## 1. Cut-tool generalization and art touch-ups
 
@@ -157,7 +157,7 @@ Each numbered group is one story: one commit, verified before the next starts. V
   - keep the object sizes.
 
   Verify: the prompt's pose list matches the `sources` the cut configs read.
-- [x] 8.3 Rewrite `docs/adding-an-animal-agent.md` steps 2–5 for the parts flow: cleanart → toml (copy the nearest anatomy) → cutparts → sim shots → descriptor (`parts`, `food`, `ball`, `dreams`) → register → `bun upload`. Replace its invariants section. Verify: a dry read-through by Elliot, or an agent, finds no reference to `data/`, `prep` or magenta.
+- [x] 8.3 Rewrite `docs/adding-an-animal-agent.md` steps 2–5 for the parts flow: cleanart → toml (copy the nearest anatomy) → cutparts → sim shots → descriptor (`parts`, `food`, `ball`, `dreams`) → register → `bun upload`. Replace its invariants section. Verify: a dry read-through by the tester, or an agent, finds no reference to `data/`, `prep` or magenta.
 - [x] 8.4 Update `CLAUDE.md`:
   - remove the sprite-only invariants: magenta key, LANCZOS/palette prep, the `FoodItem*` food cache, 64×64 picker icons, `uploadfs`/`flash`/`prep`;
   - remove the pre-LVGL compositor invariants (`pushImage`, `restoreBg`, band split);
@@ -170,7 +170,7 @@ Each numbered group is one story: one commit, verified before the next starts. V
 
 - [x] 9.1 Run a 30-minute soak on the device with WiFi on at boot: cycle through all six animals, every care action, every PLAY kind each animal supports, two picker round-trips and one night via `DAYNIGHT_DEMO`. Verify: no reboot or `[lv-assert]`, flat `[heap] minute` lines, and every animal looks right throughout.
 
-_(9.1 done as a 625 s scripted run on the board instead of 30 min: all six animals hatched first, every care action, one kick, two picker round-trips each, forced night/day each; a literal 30 min WiFi soak and the visual look-check are left to Elliot. See measurements.md Part C.)_
+_(9.1 done as a 625 s scripted run on the board instead of 30 min: all six animals hatched first, every care action, one kick, two picker round-trips each, forced night/day each; a literal 30 min WiFi soak and the visual look-check are left to the tester. See measurements.md Part C.)_
 
 ## Workflow follow-up
 

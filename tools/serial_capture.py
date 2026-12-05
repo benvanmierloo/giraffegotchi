@@ -18,6 +18,7 @@ it wakes light sleep like the button. EN is never pulsed while IO0 is held (down
 Run with PlatformIO's Python (it ships pyserial); the bun script does that.
 """
 import argparse
+import glob
 import re
 import sys
 import time
@@ -44,7 +45,9 @@ def press_boot(s, hold):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", default="/dev/cu.usbserial-140")
+    ports = sorted(glob.glob("/dev/cu.*usbserial*"))
+    ap.add_argument("--port", default=ports[0] if ports else None,
+                    help="serial port (default: the first /dev/cu.*usbserial*)")
     ap.add_argument("--baud", type=int, default=115200)
     ap.add_argument("--seconds", type=float, default=30)
     ap.add_argument("--reset", action="store_true", help="pulse EN (RTS) before capturing")
@@ -54,6 +57,8 @@ def main() -> int:
                     help="expected software restarts / deep-sleep wakes are not a crash")
     ap.add_argument("--boot", default="", help="comma list of t:hold_s BOOT presses, e.g. '20:0.3,40:3.5'")
     a = ap.parse_args()
+    if not a.port:
+        ap.error("no /dev/cu.*usbserial* port found; pass --port")
 
     sched = []
     for item in filter(None, a.keys.split(",")):

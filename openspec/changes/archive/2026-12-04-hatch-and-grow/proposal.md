@@ -17,7 +17,7 @@ Together they make a one-week egg-to-grown-up story cheap to build.
   drawn egg. Warmth comes with time, and taps add more. The egg wobbles, cracks and
   hatches after a few minutes. No needs drop while it is an egg.
 - **Naming keyboard.** When the egg hatches, an on-screen LVGL keyboard asks for a
-  name. It accepts letters only, at most 8, with an accent key for é è ê ë à ç ï ö ü (Zoë,
+  name. It accepts letters only, at most 8, with an accent key for é è ê ë à ç ï ö ü (Chloë,
   Loïc, Inès, François), and has an OK button. The 8-letter limit counts letters, not bytes, and
   the name is saved as UTF-8. The name is shown in
   the species picker and in party banners.
@@ -29,10 +29,10 @@ Together they make a one-week egg-to-grown-up story cheap to build.
   - It never goes backwards.
   - If no clock is available, powered-on time is counted instead.
 - **Growing-up party.** Each stage change plays a party once the pet is home, awake, and
-  she is there: confetti, a banner and a grow tween. The party gives a small gift accessory
+  the child is there: confetti, a banner and a grow tween. The party gives a small gift accessory
   worn at the rig's head anchor: a bow at kid, a star clip at teen, and a style
   accessory at grown-up.
-- **Style from care.** Hardware-free counters track her care from baby to teen. At
+- **Style from care.** Hardware-free counters track the care from baby to teen. At
   grown-up they settle one style: sparkly, sporty, sleepyhead or foodie. The style shows
   as the grown-up accessory and a small favourite idle flourish. No new body art.
 - **Babies need more.** Babies' and kids' needs drop faster (×1.5 and ×1.25), and they
@@ -40,7 +40,7 @@ Together they make a one-week egg-to-grown-up story cheap to build.
   `kind-care-rules`' decay. It never touches the sick or grandma timers. The hatch day
   is a home day: school mode starts from day 2.
 - **Every animal is its own egg.** The panda hatches first. Every other animal starts
-  as its own egg the first time she picks it, and then has its own name, hatch date and
+  as its own egg the first time it is picked, and then has its own name, hatch date and
   stages. Each egg has its own look from a small descriptor field: colours plus a
   pattern, drawn in code. Unhatched animals show their egg on the picker tile.
   - Hatching needs the rig, so an animal with no parts shows a sleeping egg tile and

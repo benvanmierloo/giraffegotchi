@@ -2,11 +2,11 @@
 
 Each numbered group is one story. For each story: build it, `bun upload`, verify on the device, then commit. Power is measured with a USB power meter between the supply and the board. Numbers go into `openspec/changes/power-saving/measurements.md`.
 
-> **Closed at archive (2026-12-05, the user's call):** 1.1, 1.2, 1.3, 7.1 and 7.2 were checked off without their human/on-device parts: the current measurements, touch wake 20/20 and finger-held, duty-0 darkness, dark-room restart glow, the power LED, and the overnight PKCELL soak. Their notes below still say what was verified unattended.
+> **Closed at archive (2026-12-05, the user's call):** 1.1, 1.2, 1.3, 7.1 and 7.2 were checked off without their human/on-device parts: the current measurements, touch wake 20/20 and finger-held, duty-0 darkness, dark-room restart glow, the power LED, and the overnight battery soak. Their notes below still say what was verified unattended.
 
 ## 1. Baseline and hardware spike
 
-- [x] 1.1 Measure today's current on the board: bright/idle, dimmed, and a busy scene, on USB and on the PKCELL cell through its charge/boost module. Verify: the three numbers are in `measurements.md`.
+- [x] 1.1 Measure today's current on the board: bright/idle, dimmed, and a busy scene, on USB and on the battery cell through its charge/boost module. Verify: the three numbers are in `measurements.md`.
 - [x] 1.2 Throwaway spike sketch (not committed to `src/`). Steps:
   - backlight PWM 0;
   - ILI9341 `0x28` + `0x10`;
@@ -113,7 +113,7 @@ Each numbered group is one story. For each story: build it, `bun upload`, verify
 
 ## 7. Integration checks
 
-- [x] 7.1 Overnight soak on the PKCELL setup: tuck in at bedtime, leave it until morning. Check:
+- [x] 7.1 Overnight soak on the battery setup: tuck in at bedtime, leave it until morning. Check:
   - dark within a minute;
   - lit at the wake time;
   - one nightly time check in the log;
@@ -121,7 +121,7 @@ Each numbered group is one story. For each story: build it, `bun upload`, verify
   - a correct grumpy/not-grumpy morning.
   
   Verify: the serial log is saved and the results noted in `measurements.md`.
-- [x] 7.2 Final current per stage (bright, doze, dim, dark), plus an estimated runtime on the PKCELL capacity against the baseline. Verify: the before/after table is in `measurements.md`.
+- [x] 7.2 Final current per stage (bright, doze, dim, dark), plus an estimated runtime on the battery capacity against the baseline. Verify: the before/after table is in `measurements.md`.
 - [x] 7.3 `bun native` and `openspec validate power-saving --strict` both pass. Verify: both commands are green.
 
 ## Workflow follow-up

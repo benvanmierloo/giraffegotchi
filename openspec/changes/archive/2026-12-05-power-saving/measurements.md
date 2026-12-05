@@ -1,6 +1,6 @@
 # Measurements: power-saving
 
-Board: ESP32-2432S028R (CYD), `/dev/cu.usbserial-140`. Arduino core 4.0 (ESP-IDF 6.1.1, platform
+Board: ESP32-2432S028R (CYD), `/dev/cu.usbserial-XXX`. Arduino core 4.0 (ESP-IDF 6.1.1, platform
 espressif32 9.0.0). The RTC slow clock is the internal 150 kHz RC (`CONFIG_RTC_CLK_SRC_INT_RC`,
 1024 calibration cycles); the board has no 32 kHz crystal.
 
@@ -14,7 +14,7 @@ the panel, touched it or read a meter). **H** = needs a human (still empty).
 
 ## 1. Current (task 1.1 and the spike)
 
-| What | USB | PKCELL + module | By |
+| What | USB | Battery + module | By |
 |---|---|---|---|
 | Today's firmware, bright idle (1.1) | | | H |
 | Today's firmware, dimmed (1.1) | | | H |

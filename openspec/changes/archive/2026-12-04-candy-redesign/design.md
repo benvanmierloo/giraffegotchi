@@ -92,7 +92,7 @@ Each button's rim is `lv_color_darken(bg, LV_OPA_20)`.
 - **Sizes:** three sizes, 4 bpp, uncompressed (no per-glyph decode cost).
 - **Glyph range** `0x20-0x7E,0xC0-0xFF,0x2018-0x2019`, 161 glyphs:
   - printable ASCII;
-  - the whole Latin-1 letter block À–ÿ, which covers Dutch and French (é ë è ê ï í ö ó ü ú á à ç and capitals) and names such as Zoë or Inès;
+  - the whole Latin-1 letter block À–ÿ, which covers Dutch and French (é ë è ê ï í ö ó ü ú á à ç and capitals) and names such as Chloë or Inès;
   - the curly quotes ‘ ’.
 
   The whole block is taken rather than a hand-picked list, because it costs only about 15 KB more and a missing letter in a name is a visible bug. No € and no other symbols.
@@ -385,7 +385,7 @@ This change does not modify that capability. It only appends `TextId` entries an
 - `kind-care-rules` keeps its table ASCII-only and enforces that with a native test, because Montserrat is ASCII-only and `LV_USE_FONT_PLACEHOLDER` is 0. Its D13 hands the relaxation to this change.
 - When the Fredoka fonts land (story 1), that test is relaxed to: every table string is valid UTF-8, and every code point is in the converted range `0x20-0x7E, 0xC0-0xFF, 0x2018-0x2019`.
 - The range lives in one constant shared by the `fonts` script and the test, so they cannot drift.
-- `LV_USE_FONT_PLACEHOLDER` stays explicitly 0, with a comment in `lv_conf.h`. The test is the guard: a missing glyph fails `bun native` instead of showing a box to a 9-year-old.
+- `LV_USE_FONT_PLACEHOLDER` stays explicitly 0, with a comment in `lv_conf.h`. The test is the guard: a missing glyph fails `bun native` instead of showing a box to a child.
 - From then on, Dutch text may use diacritics (for example "Tot na de school, hé!").
 
 **Calling convention:**

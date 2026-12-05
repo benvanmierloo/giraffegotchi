@@ -95,21 +95,21 @@ The pet **never dies and never punishes**. All rules live in `Pet` (core, native
 
 ## Testing
 
-- `bun native` — Unity tests over the pure core and the rig's expression table (hardware-free; the automated safety net; 132 test cases at last count). Keep core hardware-free.
-- render/anim/main are hardware-bound → look-check the rig on the Mac (`bun run sim:shots`), then verify on-device (Ben flashes + watches; serial traces `[daynight]`/`[care]`/`[save]`/`[swap]`/`[heap]`). Behavior-neutral A/B baseline: `openspec/changes/archive/2026-07-01-swappable-animals/baseline.md`.
+- `bun native` — Unity tests over the pure core and the rig's expression table (hardware-free; the automated safety net; 127 test cases at last count). Keep core hardware-free.
+- render/anim/main are hardware-bound → look-check the rig on the Mac (`bun run sim:shots`), then verify on-device (the maintainer flashes + watches; serial traces `[daynight]`/`[care]`/`[save]`/`[swap]`/`[heap]`). Behavior-neutral A/B baseline: `openspec/changes/archive/2026-07-01-swappable-animals/baseline.md`.
 
 ## State (2026-12-05)
 
 Six species (giraffe, groundhog, flamingo "frances", cheetah "spot", duck "waddles", panda "oreo" = default), each with its own biome, food, snack, egg look and part set. The glow-up run implemented and archived, merged to `main` and pushed (2026-12-04, also on branch `glow-up`): kind-care-rules, pet-parts-rig, first-time-setup, parts-all-animals, candy-redesign, hatch-and-grow, play-and-games (`openspec/changes/archive/2026-12-04-*`), plus the frame-time fix (`openspec/runs/2026-12-04-glow-up/frame-time-regression.md`).
 
-**power-saving** (doze > dim > light-sleep dark, care charged while dark, schedule-edge wakes, nightly time check) is merged to `main` and archived (`openspec/changes/archive/2026-12-05-power-saving/`; the "power-saving Dn" decisions cited above are its `design.md`; run log `openspec/runs/2026-12-04-power-saving/log.md`). The spike (`spikes/power-sleep/`) was removed; it is in git history, and its serial logs are in the archive's `spike-logs/`. Its on-device checks were closed at archive without being done: the current per stage and the battery runtime, touch wake 20/20 and a held finger, duty-0 darkness, glow in a dark room across a restart, the power LED, and the overnight PKCELL soak.
+**power-saving** (doze > dim > light-sleep dark, care charged while dark, schedule-edge wakes, nightly time check) is merged to `main` and archived (`openspec/changes/archive/2026-12-05-power-saving/`; the "power-saving Dn" decisions cited above are its `design.md`; run log `openspec/runs/2026-12-04-power-saving/log.md`). The spike (`spikes/power-sleep/`) was removed; it is in git history, and its serial logs are in the archive's `spike-logs/`. Its on-device checks were closed at archive without being done: the current per stage and the battery runtime, touch wake 20/20 and a held finger, duty-0 darkness, glow in a dark room across a restart, the power LED, and the overnight battery soak.
 
-`bun native` = 132 tests. Main specs: `openspec/specs/` (13). Active changes: `books-tricks-wishes` (proposed, not started) and **`grove-and-rooms`, ON HOLD** (the user's call): proposed, not started.
+`bun native` = 127 tests. Main specs: `openspec/specs/` (13). Active changes: `books-tricks-wishes` (proposed, not started) and **`grove-and-rooms`, ON HOLD** (the user's call): proposed, not started.
 
 Open questions and the on-device "morning checks" (touch and visuals nobody has seen yet): `openspec/runs/2026-12-04-glow-up/overnight-log.md`. The earlier LVGL migration (`2790dfe`) is on `main`.
 
 ## Working style
 
-Ben: work story-by-story, commit per story, verify on the physical device, often edits art
+The maintainer works story-by-story, commit per story, verify on the physical device, often edits art
 in parallel. Direct + momentum. Commit/push only when asked. End commit messages with the
 `Co-Authored-By` trailer.
