@@ -69,4 +69,8 @@ constexpr uint32_t TRICK_PEEKABOO_MS = 1500;
 constexpr uint32_t TRICK_WIGGLE_MS   = 1200;
 constexpr uint32_t TRICK_JUMP_MS     = 1200;
 
+// --- books (books-tricks-wishes D2) ---
+constexpr uint32_t BOOK_GAP_MS       = 20 * 60000UL;        // one counted book per animal per this (RAM only)
+constexpr int      BOOK_TRICK_AT[5]  = {2, 4, 7, 10, 14};   // counted books that teach wink, bow, peekaboo, wiggle, jump
+
 }  // namespace play_tune

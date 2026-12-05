@@ -138,7 +138,7 @@ Times are in ms, and every key is held. In the native test's `wholePetBudget[]`:
 
 The summaries above are shorthand. Every table has at least 5 distinct keys before its end key, as the existing test requires (`poses >= 5`). For example, the wink is look+grin → tilt → wink → tilt+grin → grin → end, and the jump is crouch → up → land+spark → spring back → grin → end. Head offsets stay within ±6, and every table ends at dy 0.
 
-**Jump height:** the jump's `dy` (−16, against the dance's −8) must clear the top bar on the giraffe, the tallest animal. The sim look-check confirms it. If it touches the bar, drop to −14.
+**Jump height:** the jump's `dy` (−16, against the dance's −8) must clear the top bar on the giraffe, the tallest animal. The sim look-check confirms it. If it touches the bar, drop to −14. (Outcome: with the head stretched up, even −14 touched the bar on 5 of 6 animals, so the jump keeps −16 for the body and tucks the head in at the apex, `hdy` +6: the head top rises about 10 px, like the dance's, and every animal stays clear. User decision, 2026-12-05.)
 
 The wiggle is head-only on purpose. A whole-pet left-right wiggle would be 6–8 whole-pet steps, about 400 ms of redraw.
 

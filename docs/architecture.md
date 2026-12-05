@@ -23,7 +23,7 @@ main  →  { render, anim, rig, species, core }  →  hardware libs
 | **rig** | `rig/part_set.h`, `rig/pet_rig.{h,cpp}`, `rig/face_icon.{h,cpp}`, generated `art/<species>_{parts,props}.{c,h}` | The pet rig: every animal is drawn from separate parts (body, head, eyes, mouths, extras, appendages) as one transparent container + slot `lv_image`s created once; breathing, blink, eye-follow, mouth-on-touch, proportions. LVGL + libc only (no Arduino), so the Mac simulator (`tools/sim/`) builds the same files. The generated art is const flash data; the RAM-tier parts are copied into the **parts arena** (one 72,000 B block). `face_icon` builds the picker tile from a part set. |
 | **render** | `ui.{h,cpp}`, `render/{display,draw}.{h,cpp}`, `include/lv_conf.h` | **LVGL 9.6 is the only renderer.** `ui` builds the scene object tree (biome sky/ground/stars/trees/grass layers, sun/moon, clouds, birds, critters, poop) + the meters/buttons, and holds the procedural art; sole writer of `SKY_COLOR`/`GROUND_COLOR` + the sky-phase id. `render/display` = LVGL display over TFT_eSPI (the only code that writes pixels to the panel). `render/draw` = `DrawCtx` + clip-culling primitives + `obj`/`show` helpers. |
 | **ui** | `ui/*` (`theme`, `hud`, `actionbar`, `fx`, `decor`, `egg`, `namepad`, `gift`, `pethit`, `bath`, `bedtime`, `playmenu`, `gameshell`, `catchgame`, `memorygame`, `icons`, `fonts/`) | The candy chrome and the screens built on it. LVGL only (the simulator builds the same files); objects created once, no runtime allocation. See §10–§13. |
-| **play** | `play/tricks.{h,cpp}`, `play/tuning.h` | Trick keyframes (flip, dance) played as a rig overlay through `pet_view`. Pure data. |
+| **play** | `play/tricks.{h,cpp}`, `play/tuning.h` | Trick keyframes (seven: flip, dance, wink, bow, peekaboo, wiggle, big jump) played as a rig overlay through `pet_view`, and every play/books tuning number. Pure data. |
 | **setup** | `setup/{setup_mode,portal,grownups,sky_cities}.{h,cpp}`, `setup/portal.html` | Setup mode: AP + captive portal + the bilingual page; a separate boot path. |
 | **io** | `io/{save,play_save,settings}.{h,cpp}` | NVS persistence (§5): care + active species, life, play, grown-up settings. |
 | **orchestration** | `main.cpp` | `setup`/`loop`, timing, LVGL touch indev, WiFi/NTP driver, the **active-species pointer + atomic swap**, backlight, the picker UI. |
@@ -151,7 +151,7 @@ read or write each other); grown-up settings live in a fourth place:
 |---|---|---|
 | `"pet"` | `io/save` | `SAVE_MAGIC = 0x6A`, v2, 104 B: active species id, last-seen UTC, one care block per registry slot (needs, poop, weight, sick/away/tucked flags, timers). A v1 (`0x69`) save is migrated once (its old `dead` flag becomes `away`). |
 | `"life"` | `io/save` | `LIFE_MAGIC = 0x4C`, v1: one record per slot (kind Unstarted/Egg/Hatched, stage, celebrated, egg warmth, name, style counters, gifts; 40 B each). |
-| `"play"` | `io/play_save` | `PLAY_MAGIC = 0x50`: per slot play points, learned-trick bitmask, best catch count. |
+| `"play"` | `io/play_save` | `PLAY_MAGIC = 0x50`, v2 (36 B): per slot play points, learned-trick bitmask (seven bits), best catch count, counted books. A v1 record (28 B, no books) migrates once on load (`[play] v1 -> v2`, books 0); anything else starts fresh. |
 | namespace `"setup"`, key `"cfg"` | `io/settings` | `MAGIC = 0x53`, v1: Wi-Fi, child name, birthday, language, sky city, time zone, school schedule and breaks. Read once at boot; written only by setup mode and the dev seed. |
 
 On boot the active id is validated against the registry (unknown → default species, no boot-loop);
@@ -426,9 +426,16 @@ layers: particles use plain image opacity, the bubble and banner use translate/p
   the tick resets on exit), not in `Pet`.
 - **PLAY opens `ui/playmenu`** (Catch, Memory, Quick play). `ui/gameshell` is the shared game frame; `ui/catchgame`
   and `ui/memorygame` are the games. Quick play is the old PLAY rotation (butterfly, bubbles, kite, kick).
-- **Play points and tricks:** points, learned tricks (flip, dance) and the best catch live in the `"play"` blob
-  (`io/play_save`, per species slot) and never touch the care blob. No currency: points only teach tricks.
+- **Play points, books and tricks:** points, counted books, learned tricks and the best catch live in the `"play"`
+  blob (`io/play_save` v2, per species slot) and never touch the care blob. No currency: points and books only teach
+  tricks. Points teach flip (3) and dance (7); counted books teach wink, bow, peekaboo, wiggle and the big jump (2, 4,
+  7, 10, 14; `core/play` `tricksForBooks`). A BOOK tap records one pending read (eligibility sampled before
+  `pet.read()` and the nap wake: hatched, home, visible, awake, not already reading); `loop()` judges it when Pet's
+  Reading ends (same animal, home, picker closed, visible; `play::bookCounts` with a 20 min per-slot gap kept in RAM,
+  so the first book after boot counts). A swap or opening the picker drops it. A counted book sparks at the head and
+  announces a newly taught trick (performed only if a trick may start; it stays learned either way).
 - **Tricks are a rig overlay, not a pose write:** `play/tricks` held poses → `pet_view::trick` → `PetRig::setMotion`
-  (whole-pixel offsets of the pet / head group plus ear tic, tail flick, grin, shut eyes; no per-frame scale or
+  (whole-pixel offsets of the pet / head group plus ear tic, tail flick, grin, shut eyes, one-eye wink, star eyes,
+  O mouth, tongue; no per-frame scale or
   rotation, which cost ~100 ms/frame). The one transform is the flip's held upside-down pose (`FLIP_UPSIDE_DOWN` in
   `play/tricks.h`). Refused while sick, asleep, eating, hidden, in a game or while the feet are steered.

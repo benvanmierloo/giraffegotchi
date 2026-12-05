@@ -61,6 +61,22 @@ uint8_t newTricks(int oldPoints, int newPoints) {
   return tricksForPoints(newPoints) & (uint8_t)~tricksForPoints(oldPoints);
 }
 
+uint8_t tricksForBooks(int books) {
+  static const uint8_t BIT[5] = {TRICK_WINK, TRICK_BOW, TRICK_PEEKABOO, TRICK_WIGGLE, TRICK_JUMP};
+  uint8_t t = 0;
+  for (int i = 0; i < 5; i++)
+    if (books >= BOOK_TRICK_AT[i]) t |= BIT[i];
+  return t;
+}
+
+uint8_t newBookTricks(int oldBooks, int newBooks) {
+  return tricksForBooks(newBooks) & (uint8_t)~tricksForBooks(oldBooks);
+}
+
+bool bookCounts(bool startedOk, bool stillOk, uint32_t sinceLastMs, bool haveLast) {
+  return startedOk && stillOk && (!haveLast || sinceLastMs >= BOOK_GAP_MS);
+}
+
 bool updateBest(uint8_t& best, int count) {
   if (count <= 0 || count <= best) return false;
   best = count > 255 ? 255 : (uint8_t)count;

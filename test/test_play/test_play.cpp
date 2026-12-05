@@ -2,6 +2,7 @@
 #include <string.h>
 #include "core/play.h"
 #include "play/tricks.h"
+#include "play/tuning.h"
 
 using namespace play;
 
@@ -115,6 +116,33 @@ void test_tricks_by_points(void) {
   TEST_ASSERT_EQUAL(TRICK_DANCE, newTricks(6, 7));
 }
 
+void test_tricks_by_books(void) {
+  TEST_ASSERT_EQUAL(0, tricksForBooks(1));
+  TEST_ASSERT_EQUAL(TRICK_WINK, tricksForBooks(2));
+  TEST_ASSERT_EQUAL(TRICK_WINK | TRICK_BOW | TRICK_PEEKABOO | TRICK_WIGGLE | TRICK_JUMP, tricksForBooks(14));
+  TEST_ASSERT_EQUAL(0, tricksForBooks(14) & (TRICK_FLIP | TRICK_DANCE));   // books never teach the points' tricks
+  TEST_ASSERT_EQUAL(TRICK_WINK, newBookTricks(1, 2));
+  TEST_ASSERT_EQUAL(0, newBookTricks(2, 3));
+  TEST_ASSERT_EQUAL(TRICK_PEEKABOO, newBookTricks(6, 7));
+  TEST_ASSERT_EQUAL(TRICK_JUMP, newBookTricks(13, 14));
+  TEST_ASSERT_EQUAL(0, newBookTricks(14, 15));
+}
+
+void test_book_counts(void) {
+  const uint32_t GAP = play_tune::BOOK_GAP_MS;
+  TEST_ASSERT_TRUE(bookCounts(true, true, 0, false));            // the first book after boot counts at once
+  TEST_ASSERT_FALSE(bookCounts(true, true, 3 * 60000, true));    // 3 min after the last: read, not counted
+  TEST_ASSERT_FALSE(bookCounts(true, true, GAP - 1, true));
+  TEST_ASSERT_TRUE(bookCounts(true, true, GAP, true));
+  TEST_ASSERT_FALSE(bookCounts(false, true, GAP, true));         // asleep / already reading at the tap
+  TEST_ASSERT_FALSE(bookCounts(true, false, GAP, true));         // swapped / away / picker at the end
+  TEST_ASSERT_FALSE(bookCounts(false, true, 0, false));
+  // main passes now - last (unsigned): the gap survives millis() wrapping
+  const uint32_t last = 0xFFFFFFFFu - 60000, now = last + GAP;   // wraps past 0
+  TEST_ASSERT_TRUE(bookCounts(true, true, now - last, true));
+  TEST_ASSERT_FALSE(bookCounts(true, true, (last + 120000) - last, true));
+}
+
 void test_best_and_catch_zone(void) {
   uint8_t best = 0;
   TEST_ASSERT_FALSE(updateBest(best, 0));
@@ -160,6 +188,8 @@ int main(int, char**) {
   RUN_TEST(test_tap_classified);
   RUN_TEST(test_bridge_and_progress);
   RUN_TEST(test_tricks_by_points);
+  RUN_TEST(test_tricks_by_books);
+  RUN_TEST(test_book_counts);
   RUN_TEST(test_trick_tables);
   RUN_TEST(test_pick_trick);
   RUN_TEST(test_best_and_catch_zone);

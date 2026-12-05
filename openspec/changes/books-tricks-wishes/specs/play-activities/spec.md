@@ -100,7 +100,7 @@ A trick SHALL be a short series of held poses of the rig: whole-pixel steps of t
 
 #### Scenario: Big jump
 - **WHEN** a rigged pet does the big jump
-- **THEN** it crouches, leaps clearly higher than the dance's jump with star eyes and its ears up, and lands with a squash and sparks, about 1.2 s in all, without touching the top bar
+- **THEN** it crouches, its body leaps clearly higher than in the dance's jump (the head tucked in at the top) with star eyes and its ears up, and lands with a squash and sparks, about 1.2 s in all, without touching the top bar
 
 #### Scenario: An animal without ears
 - **WHEN** a rigged animal with no ears or crest does a trick that raises its ears

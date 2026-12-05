@@ -26,19 +26,19 @@ Each numbered group is one story: build it, `bun upload`, check it on the device
 
 ## 3. Books teach tricks
 
-- [ ] 3.1 Add `tricksForBooks`, `newBookTricks` and `bookCounts` to `src/core/play.{h,cpp}`, and `BOOK_GAP_MS` and `BOOK_TRICK_AT` to `src/play/tuning.h` (design D2). Add native tests:
+- [x] 3.1 Add `tricksForBooks`, `newBookTricks` and `bookCounts` to `src/core/play.{h,cpp}`, and `BOOK_GAP_MS` and `BOOK_TRICK_AT` to `src/play/tuning.h` (design D2). Add native tests:
   - 2 books → wink; 14 → all five; 13 → 14 is newly jump
   - a book within 20 min doesn't count; the first book after boot counts
   - not eligible at the start, or not fine at the end → doesn't count
 
   Verify: `bun native` passes.
-- [ ] 3.2 Move the play save to v2 (`src/io/play_save.{h,cpp}`): `Rec.books`, a 36 B `static_assert`, the v1 (28 B) → v2 migration and `books=` in the begin log (design D6). Verify on the device: flash this over a board that has v1 play data (flip learned). The log shows `[play] v1 -> v2`, then the same `pts= tricks= best=` with `books=0`, and the same values after a reboot.
+- [x] 3.2 Move the play save to v2 (`src/io/play_save.{h,cpp}`): `Rec.books`, a 36 B `static_assert`, the v1 (28 B) → v2 migration and `books=` in the begin log (design D6). Verify on the device: flash this over a board that has v1 play data (flip learned). The log shows `[play] v1 -> v2`, then the same `pts= tricks= best=` with `books=0`, and the same values after a reboot.
 - [ ] 3.3 Book counting (design D3): the pending read at the BOOK tap (checked before `pet.read()` and `wakeFromStageNap`); the count, the per-slot gap stamp, `writeNow` on a new trick, a spark at the head and `announceTricks` when the read ends; `s_read` cleared on a swap and when the picker opens. Add debug key `R` (starts a read that counts, gap ignored) and the `[play] <sp> book n= tricks=` log. Verify on the device:
   - two `R` reads → after the second, sparks, the "kan nu knipogen!" banner and a wink
   - a real BOOK tap right after doesn't count (no spark, n unchanged)
   - holding BOOK into the picker doesn't count
   - a sick pet that learns via `R` shows the banner but doesn't perform the trick
-- [ ] 3.4 Update the docs: the CLAUDE.md "Play" bullet and the debug-key list (`t` = all seven, `R` = book); `docs/architecture.md`'s tricks/play-save notes (v2, books). Verify: `grep -n "flip\|dance\|play_save\|\"play\"" CLAUDE.md docs/architecture.md` shows no stale two-trick or v1-only description.
+- [x] 3.4 Update the docs: the CLAUDE.md "Play" bullet and the debug-key list (`t` = all seven, `R` = book); `docs/architecture.md`'s tricks/play-save notes (v2, books). Verify: `grep -n "flip\|dance\|play_save\|\"play\"" CLAUDE.md docs/architecture.md` shows no stale two-trick or v1-only description.
 
 ## 4. Wish bubbles
 

@@ -142,6 +142,16 @@ static void updateGiraffe(Emotion e) { engine.forcePose(e); }
 // Full scene repaint after a day/night phase flip (controls are separate objects).
 static bool s_pickerOpen = false;
 
+// --- counted books (books-tricks-wishes D2/D3) ---
+// A BOOK tap records one pending read (only when none is pending, so a read counts at most once);
+// it is judged when Pet's Reading ends. A swap and opening the picker drop it. The per-slot gap
+// stamp is RAM only: after a reboot the first book counts at once.
+struct PendingRead { bool pending = false; bool startedOk = false; bool ignoreGap = false; int8_t slot = -1; };
+static PendingRead s_read;
+static const int BOOK_SLOTS = 8;                // the registry's fixed capacity (as the save blobs)
+static uint32_t s_lastBookMs[BOOK_SLOTS] = {};
+static uint8_t  s_haveBook = 0;                 // bit per slot: s_lastBookMs is valid
+
 // --- interaction mode (play-and-games D2) ---
 // One mode at a time. Entering a mode first exits the current one; a species swap forces Normal;
 // the picker opens only in Normal. Catch and Memory are "game modes": the care clock is frozen
@@ -1113,6 +1123,7 @@ static void applySpeciesSwap(int idx) {
   if (idx < 0 || idx >= speciesCount() || idx == activeSpeciesIndex()) return;
 
   setMode(Mode::Normal);                // a swap always leaves any mode first (D2)
+  s_read = PendingRead();               // a read started on the old animal never counts (books D3)
 
   // 1. cancel every in-flight animation + reset pose ownership (a pending party stays pending)
   s_party.active = false;
@@ -1227,6 +1238,7 @@ static void openPicker() {
   if (s_mode != Mode::Normal) return;   // the picker opens only in Normal (D2)
   buildPicker();                        // built on open, deleted on close: ~11 KB only while up
   s_pickerOpen = true;
+  s_read = PendingRead();               // the BOOK press that held into the picker never counts (books D3)
   s_bookHolding = false;
   draw::show(ui::sceneRoot(), false);   // the scene is hidden while the picker covers it
   draw::show(s_pkBody, true);
@@ -1966,6 +1978,45 @@ static play_save::Rec& addPlayPoint() {
   return r;
 }
 
+// The BOOK tap (books D2/D3): eligibility is sampled BEFORE the read and the nap wake (a sleeping or
+// already reading pet does not start a counted book). `debug` (key R) counts with the gap ignored.
+static void startRead(bool debug) {
+  if (!s_read.pending) {
+    const bool ok = activeLife().kind == (uint8_t)life::Kind::Hatched && pet.presence() == Presence::Home &&
+                    pet_view::visible() && !petAsleep() && pet.emotion() != Emotion::Reading;
+    s_read.pending   = true;
+    s_read.startedOk = ok || debug;
+    s_read.ignoreGap = debug;
+    s_read.slot      = (int8_t)activeSpeciesIndex();
+  }
+  pet.read();
+  wakeFromStageNap("care");
+  careNote(life::CareKind::Read);
+}
+
+// The end of a pending read (Pet's Reading is over): count it, stamp the slot's gap, spark at the
+// head and announce a trick the book taught (performed only if a trick may start; it stays learned).
+static void finishRead(uint32_t now) {
+  const PendingRead rd = s_read;
+  s_read = PendingRead();
+  const int slot = activeSpeciesIndex();
+  const bool stillOk = rd.slot == slot && pet.presence() == Presence::Home && !s_pickerOpen && pet_view::visible();
+  const bool have = slot < BOOK_SLOTS && (s_haveBook & (1u << slot)) && !rd.ignoreGap;
+  if (slot >= BOOK_SLOTS || !play::bookCounts(rd.startedOk, stillOk, now - s_lastBookMs[slot], have)) return;
+  s_lastBookMs[slot] = now;
+  s_haveBook |= (uint8_t)(1u << slot);
+  play_save::Rec& r = play_save::rec(slot);
+  const int before = r.books;
+  if (r.books < 255) r.books++;
+  const uint8_t fresh = play::newBookTricks(before, r.books) & (uint8_t)~r.tricks;
+  play_save::markDirty();
+  if (fresh) { r.tricks |= fresh; s_freshTricks |= fresh; play_save::writeNow(); }
+  int hx, hy, hw;
+  if (headForFx(hx, hy, hw)) fx::burst(fx::Particle::Spark, hx, hy, 6, 50);
+  Serial.printf("[play] %s book n=%u tricks=%u\n", activeSpecies().name, (unsigned)r.books, (unsigned)r.tricks);
+  if (s_freshTricks) announceTricks(now);
+}
+
 static void creditCuddleSession() {
   if (s_cdBeats >= play_tune::CUDDLE_SESSION_BEATS) {
     const play_save::Rec& r = addPlayPoint();
@@ -2202,7 +2253,7 @@ static void onButton(lv_event_t* e) {
   if (b == ui::BTN_CTX) { doContext(now); return; }   // HOME works while away; the others rest
   if (pet.presence() != Presence::Home) return;       // BOOK hold -> picker still works (loop)
   switch (b) {
-    case ui::BTN_BOOK:  pet.read(); wakeFromStageNap("care"); careNote(life::CareKind::Read); return;       // instant on press, like the others
+    case ui::BTN_BOOK:  startRead(false); return;     // instant on press, like the others; counted when it ends (books D3)
     case ui::BTN_FEED:  wakeFromStageNap("care"); pet.meal();  startEat(now, (int)Consume::Food); rewardFor(Reward::Feed); break;
     case ui::BTN_DRINK: wakeFromStageNap("care"); pet.drink(); startEat(now, (int)Consume::Water); rewardFor(Reward::Drink); break;
     case ui::BTN_PLAY:                                // the play menu (mini-games); a sleeping pet only answers sleepily
@@ -2560,6 +2611,12 @@ void loop() {
                       (long long)s_lastSyncUtc, (long long)s_lastCheckUtc);
       }
       else if (c == 'H') { pet.callHome(); logCare("home"); }
+      else if (c == 'R') {                    // a BOOK read that counts, gap ignored; its end runs as normal (books D11)
+        const bool ok = homeNow && !s_eggOn && s_mode == Mode::Normal && !namepad::isOpen() &&
+                        activeLife().kind == (uint8_t)life::Kind::Hatched;
+        if (ok) startRead(true);
+        Serial.printf("[play] DEBUG: counted read %s\n", ok ? (s_read.ignoreGap ? "started" : "joins a pending read") : "refused");
+      }
       else if (c == 'm') { pet.medicine(); logCare("medicine"); }
       else if (c == 'x' && homeNow) { pet.snack(); startEat(now, (int)Consume::Snack); logCare("snack"); }
       else if (c == 'D') { s_dbgNight = 0; pet.setNight(false); logCare("forced day"); }
@@ -2961,6 +3018,10 @@ void loop() {
   }
 
   // (Clock unknown: the offline nap after NAP_AFTER_MS untouched is applied by chargeCare.)
+
+  // A pending read whose Reading is over (books D3): after this pass's pose write, so a trick it
+  // announces is not reset by the Reading -> mood change.
+  if (s_read.pending && pet.emotion() != Emotion::Reading) finishRead(now);
 
   play_save::tick(now);
   save::tick(now, pet);   // persist on change, throttled (≤ once / 5 s)

@@ -40,6 +40,14 @@ bool catchHit(int dx, int dy, int scaleQ8);
 uint8_t tricksForPoints(int points);
 uint8_t newTricks(int oldPoints, int newPoints);
 
+// Books (books-tricks-wishes D2): tricks learned at the given counted books (2/4/7/10/14 teach
+// wink/bow/peekaboo/wiggle/jump), and which are new from old->now.
+uint8_t tricksForBooks(int books);
+uint8_t newBookTricks(int oldBooks, int newBooks);
+// A finished read counts as a book when it started eligible and is still fine at its end, and the
+// animal has no counted book this boot (haveLast false) or its last one is >= BOOK_GAP_MS ago.
+bool bookCounts(bool startedOk, bool stillOk, uint32_t sinceLastMs, bool haveLast);
+
 // Higher count replaces the best (true); equal or lower leaves it.
 bool updateBest(uint8_t& best, int count);
 
