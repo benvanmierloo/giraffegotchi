@@ -56,7 +56,7 @@ Rendered by the desktop simulator (`bun run sim`). Some screens are in Dutch, th
 
 **Growing up.** The panda starts as an **egg**: touch it to keep it warm until it hatches, then the child **names** it. Each other animal starts as an egg the first time it is picked. Over about a week it grows from baby to grown-up, with a party and a **gift** at each stage (a bow, a star clip, then a tiara, sweatband, nightcap or chef hat, depending on how it was cared for).
 
-**Play.** Rub the pet to cuddle it, tap it to make it hop, scrub it in a sponge bath. PLAY opens a menu with **Catch** (steer the pet to catch falling food), **Memory** (a matching game) and **Quick play**, and play points teach it a flip and a dance. There are no coins, shops or currency.
+**Play.** Rub the pet to cuddle it, tap it to make it hop, scrub it in a sponge bath. PLAY opens a menu with **Catch** (steer the pet to catch falling food), **Memory** (a matching game) and **Quick play**. Play points teach it a flip and a dance, and reading books together teaches five more tricks (wink, bow, peekaboo, wiggle, a big jump). Its thought bubble shows what it wishes for (food, a drink, play, a bath, medicine), else a happy daydream. There are no coins, shops or currency.
 
 **Many animals.** Hold BOOK (~0.8 s) to open the picker and tap a face. Each animal has its own parts, biome, meal, snack and daydreams, and keeps its own care, life and play state. Everything is saved and survives power loss.
 
