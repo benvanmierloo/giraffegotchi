@@ -102,7 +102,7 @@ screen
   arena allocated first (largest block), then WiFi/NTP (`syncTime`, driver needs the heap), then LVGL
   init + object tree, then the first frame (`lv_refr_now`) and only then the backlight.
 - **Power (power-saving)**: `core/power` (`power::Idle`, pure) decides Awake → Dozing → Dimmed → Dark;
-  `main` applies it. Doze = the sleeping look; Dim = backlight 28 + LVGL refresh 200 ms + loop delay
+  `main` applies it. Doze = no look (the pet keeps its real mood; the sleeping look is real sleep only); Dim = backlight 28 + LVGL refresh 200 ms + loop delay
   20 ms; Dark is applied at one point, `powerDarkPoint()` at the top of `loop()`:
   - **light sleep only** (`esp_light_sleep_start`, never deep sleep): RAM, LVGL, the rig and the arena stay;
   - **enter**: save, `Serial.flush`, backlight 0 (LEDC duty 0 — no PWM duty during sleep), panel sleep through

@@ -11,4 +11,4 @@ While the screen is at full brightness, ongoing scene animation (grass sway, clo
 
 #### Scenario: Dimmed screen steps slowly
 - **WHEN** the screen is dimmed and the pet dozes
-- **THEN** the Z's and the scenery move in slower steps, and a tap brings smooth motion back at once
+- **THEN** the scenery moves in slower steps, and a tap brings smooth motion back at once

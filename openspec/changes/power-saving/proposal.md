@@ -7,7 +7,7 @@ The pet will run from a PKCELL Li-ion battery, and today the firmware never save
 ## What Changes
 
 - **An idle chain: doze, dim, sleep.** With no touch, the device steps down in three stages. Each stage is visible and feels natural.
-  1. **Doze** (~2.5 min idle): the pet falls asleep with its own sleeping look: eyes closed, plus its nightcap and sleep mask where its art has them, and the Z's rise. Rendering and brightness are unchanged.
+  1. **Doze** (~2.5 min idle): an internal step only (tricks are refused, modals close). The pet keeps its real mood: the sleeping look is for real sleep only (revised 2026-12-05). Rendering and brightness are unchanged.
   2. **Dim** (~30 s later): the backlight drops to ~11% and rendering drops to ~5 fps. The CPU keeps its speed: this stage lasts only a minute, and slower rendering at 80 MHz would eat the saving (see design).
   3. **Sleep** (~1 min after the dim): the screen goes fully dark. The backlight is off, the panel is put to sleep, rendering stops and the ESP32 enters light sleep. RAM is kept, so there is no reboot.
   - While the pet is away (school, grandma's) it is hidden, so it has no doze. The chain only dims, then sleeps.

@@ -7,11 +7,11 @@ Makes the pet last on a battery: with nobody touching it, the pet dozes, the scr
 ## ADDED Requirements
 
 ### Requirement: The pet dozes when left alone
-After about 2.5 minutes without a touch, a pet that is home and on screen SHALL doze. It shows its own sleeping look (closed eyes, plus its nightcap and sleep mask where its art has them) and the sleep Z's rise beside its head. The screen SHALL stay at full brightness and animation rate. Dozing SHALL be a look only: it SHALL NOT pause the world clock or change any need, mood or timer. A tap SHALL end the doze, and the tap SHALL still be handled as normal input.
+After about 2.5 minutes without a touch, a pet that is home and on screen SHALL doze. The doze is the first idle step and SHALL NOT change how the pet looks: it keeps showing its real mood, and it SHALL NOT show the sleeping look (closed eyes, nightcap, sleep mask, Z's), which belongs to real sleep only (night, a baby's or kid's nap, the clock-unknown nap). The screen SHALL stay at full brightness and animation rate. Dozing SHALL NOT pause the world clock or change any need, mood or timer. A tap SHALL end the doze, and the tap SHALL still be handled as normal input.
 
 #### Scenario: Left alone in the afternoon
 - **WHEN** the pet is home and content at 16:00 and nobody touches the screen for 2.5 minutes
-- **THEN** it shows its sleeping look with its nightcap and mask, Z's rise, and the screen stays bright
+- **THEN** it dozes but still looks content (no nightcap, no Z's), and the screen stays bright
 
 #### Scenario: Dozing does not stop the clock
 - **WHEN** the pet dozes for 30 seconds during the day
@@ -19,18 +19,14 @@ After about 2.5 minutes without a touch, a pet that is home and on screen SHALL 
 
 #### Scenario: Tap on a dozing pet
 - **WHEN** the pet dozes and the child presses FEED
-- **THEN** the sleeping look goes away, the pet opens its eyes and it is fed
-
-#### Scenario: Animal without sleep gear
-- **WHEN** the cheetah dozes
-- **THEN** it closes its eyes and the Z's rise beside its head
+- **THEN** the doze ends and the pet is fed
 
 ### Requirement: The screen dims and slows after the doze
 About 30 seconds after the doze starts, the backlight SHALL dim to about 11%, and screen animation SHALL slow to about 5 frames per second. The pet SHALL keep dozing. A tap on a dimmed screen SHALL restore full brightness and the full animation rate, and the tap SHALL still be handled as normal input.
 
 #### Scenario: Dim after the doze
 - **WHEN** the pet has dozed for 30 seconds with no touch
-- **THEN** the screen dims and the Z's and scenery move in slower steps
+- **THEN** the screen dims and the scenery moves in slower steps
 
 #### Scenario: Tap while dimmed
 - **WHEN** the screen is dimmed and the child presses PLAY

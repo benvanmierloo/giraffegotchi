@@ -458,13 +458,13 @@ static uint32_t s_cdRelMs = 0;
 static int      s_cdRelX = 0, s_cdRelY = 0;
 
 static uint32_t s_happyUntil = 0;       // a cuddle lifts the mood to Happy until then (millis; 0 = off)
-static bool s_dozing = false;   // power-saving D3: Dozing/Dimmed stage on a shown pet: a look only; Pet is never told
+// power-saving D3: Dozing/Dimmed/Dark stage on a shown pet. It shows nothing: the pet keeps its real
+// mood (only real sleep looks asleep); it only joins petAsleep(). Pet is never told.
+static bool s_dozing = false;
 static Emotion shownEmotion() {
 #ifdef DEBUG_KEYS
   if (s_dbgEmotion >= 0) return (Emotion)s_dbgEmotion;
 #endif
-  // The doze (power-saving D3): the sleeping look over any mood but Sick. A look only; Pet is not told.
-  if (s_dozing && pet.emotion() != Emotion::Sick) return Emotion::Sleepy;
   // A cuddle lifts the mood to Happy for a moment (play-and-games 2.2), unless something bigger shows.
   if (s_happyUntil) {
     const Emotion e = pet.emotion();
@@ -757,7 +757,7 @@ static void rewardFor(Reward r, uint8_t poops = 0) {
 }
 
 // --- backlight + idle chain (power-saving D2-D4, D9) ---
-// power::Idle (core) decides the stage; main applies it: doze = a look (s_dozing), dim = backlight 28 +
+// power::Idle (core) decides the stage; main applies it: doze = s_dozing (no look), dim = backlight 28 +
 // LVGL refresh 200 ms + loop delay 20 ms. Every backlight write logs "[power] backlight N".
 static const uint8_t  BL_FULL      = 255;
 static const uint8_t  BL_DIM       = 28;       // ~11% — visibly dim, not off
@@ -1402,8 +1402,7 @@ static void powerCancelModals() {
 
 static void powerApply(power::Result r) {
   using power::Stage;
-  // Dark keeps the sleeping look too (power-saving 5): no pose change to "awake" in the last dimmed
-  // frame before the panel sleeps; a lit wake returns to Awake first, so the relit pet is awake.
+  // No pose change on any stage (the doze is not a look): the dimmed and the relit pet show the same mood.
   s_dozing = (r.stage == Stage::Dozing || r.stage == Stage::Dimmed || r.stage == Stage::Dark) && petShownNow();
   if (r.changed) {
     static const char* const NAMES[] = {"awake", "doze", "dim", "dark"};

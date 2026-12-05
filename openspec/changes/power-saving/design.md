@@ -78,12 +78,12 @@ It replaces `DIM_AFTER_MS`, `s_dimmed` and the ad-hoc dim line. Native tests cov
 
 ### D3. The doze is a view state, not a care state
 `Dozing` sets a main-side `s_dozing` that:
-- joins `petAsleep()`, so tricks and taps are refused and idle tics don't open the eyes;
-- shows the existing sleeping look, `Emotion::Sleepy`, through `pet_view`, plus the sleep Z's (`anim::showSleepZ`).
+- joins `petAsleep()`, so tricks are refused (in practice a touch returns the stage to `Awake` before it is handled);
+- shows nothing: the pet keeps its real mood (`shownEmotion()` ignores the doze).
 
-`Emotion::Sleepy` already draws each animal's own `sleep_gear` part (nightcap and mask) for the panda, giraffe, flamingo, duck and groundhog. The cheetah has none, so it gets closed eyes (`rig/expression.cpp`, `tools/parts/*.toml`). The doze reuses that look, so no new art and no gift swap. The worn gift behaves as it does in night sleep today.
+*Revised 2026-12-05 (user decision):* the doze first showed the sleeping look (`Emotion::Sleepy`, sleep gear, Z's). On the device that made every pet look like it went to bed after 2.5 min, also at noon, which reads as real sleep and clashes with the real naps and night. The sleeping look now means real sleep only (night, the baby/kid nap, the clock-unknown nap); the dim backlight is the only sign of the idle chain.
 
-`Pet` is never told, so the world clock keeps running (spec: dozing is a look only). Any touch is `activity`, so the stage returns to `Awake` *before* the touch is handled, and the press acts normally. That is why a cuddle on a dozing pet wakes it, unlike the night-sleep heart-only rule.
+`Pet` is never told, so the world clock keeps running (spec: dozing changes no need, mood or timer). Any touch is `activity`, so the stage returns to `Awake` *before* the touch is handled, and the press acts normally. That is why a cuddle on a dozing pet wakes it, unlike the night-sleep heart-only rule.
 
 The egg screen and the away pet skip the doze (`petShown == false`).
 
@@ -227,7 +227,7 @@ For the modals, the idle machine now runs **before** the modal early return. Whe
 - [A task watchdog or idle-task WDT reset after a long light sleep] → check across a multi-hour sleep in the soak test. If it triggers, feed or unsubscribe around the sleep call.
 - [A stale panel frame flashes on wake] → `lv_refr_now()` before the backlight comes on (D5).
 - [A child taps during the dark-entry sequence (save + panel sleep, ~10–20 ms)] → PENIRQ low at sleep entry wakes at once. The tap is swallowed and the screen relights: harmless.
-- [The doze pose change costs ~50–65 ms] → it happens once per idle chain, not per frame. Acceptable.
+- [The doze pose change costs ~50–65 ms] → gone since the 2026-12-05 revision: the doze changes no pose.
 - [Clock drift between nightly checks] → nightly sync; the drift log tells us if the interval is wrong.
 - [A quiet restart that fails mid-boot lights the screen at 03:00] → any unexpected reset in the night window starts dark (D8), so a crash loop stays dark too.
 - [The backlight glows while GPIO21 floats between reset and `setup()`] → checked in spike 1.3; the fix is hardware (gate pull-down) if needed.
