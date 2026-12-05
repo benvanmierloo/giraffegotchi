@@ -179,7 +179,10 @@ bool trick(play::Trick t, uint32_t now) {
 #ifdef DEBUG_KEYS
   motionStart();
 #endif
-  s_hopOn = false;
+  if (s_hopOn) {                   // a hop cut short: land on the rest placement (it may be mid-air)
+    s_hopOn = false;
+    s_rig.setFeet(s_feetX, s_feetY);
+  }
   return true;
 }
 

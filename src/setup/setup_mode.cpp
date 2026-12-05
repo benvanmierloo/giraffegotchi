@@ -477,7 +477,7 @@ void touchRead(lv_indev_t*, lv_indev_data_t* d) {
 void pollStations() {
   static uint32_t next = 0;
   const uint32_t now = millis();
-  if (now < next) return;
+  if ((int32_t)(now - next) < 0) return;
   next = now + 500;
   const int n = WiFi.softAPgetStationNum();
   if (s_phase != Phase::Portal) return;

@@ -117,3 +117,14 @@ int64_t timeCheckUtc(const Schedule& s, int checkMin, int64_t nowUtc, int tzOffs
 }
 
 }  // namespace care
+
+namespace care {
+
+uint32_t clockRetryDelayMs(uint32_t retriesDone, uint32_t firstMs) {
+  uint32_t d = firstMs ? firstMs : 1;
+  const uint32_t cap = d > CLOCK_RETRY_MAX_MS ? d : CLOCK_RETRY_MAX_MS;
+  for (uint32_t i = 0; i < retriesDone && d < cap; i++) d = d > cap / 2 ? cap : d * 2;
+  return d;
+}
+
+}  // namespace care

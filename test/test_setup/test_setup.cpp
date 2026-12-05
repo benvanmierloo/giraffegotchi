@@ -31,6 +31,23 @@ void test_school_end_before_start_uses_defaults(void) {
   TEST_ASSERT_EQUAL_UINT16(d.schoolEndMin, s.schoolEndMin);
 }
 
+void test_no_stored_birthday_means_none(void) {
+  uint8_t m = 9, d = 9;
+  TEST_ASSERT_FALSE(setup_rules::birthday(setup_rules::emptyValues(), m, d));   // never a 1 Jan placeholder
+  TEST_ASSERT_EQUAL_UINT8(0, m);
+  TEST_ASSERT_EQUAL_UINT8(0, d);
+  TEST_ASSERT_EQUAL_UINT8(0, setup_rules::schedule(setup_rules::emptyValues()).birthdayMonth);
+  TEST_ASSERT_EQUAL_UINT8(0, care::defaultSchedule().birthdayMonth);
+  setup_rules::SetupValues v = setup_rules::emptyValues();
+  v.birthYear = 2017; v.birthMonth = 3; v.birthDay = 14;                         // stored (setup page / SEED_BIRTHDAY)
+  TEST_ASSERT_TRUE(setup_rules::birthday(v, m, d));
+  TEST_ASSERT_EQUAL_UINT8(3, m);
+  TEST_ASSERT_EQUAL_UINT8(14, d);
+  v.birthMonth = 2; v.birthDay = 31;                                              // not a real date: none
+  TEST_ASSERT_FALSE(setup_rules::birthday(v, m, d));
+  TEST_ASSERT_EQUAL_UINT8(0, m);
+}
+
 void test_christmas_break_across_new_year(void) {
   setup_rules::SetupValues v = setup_rules::emptyValues();
   v.breaks[0] = {20251220, 20260104};
@@ -108,5 +125,6 @@ int main(int, char**) {
   RUN_TEST(test_sky_city_lookup);
   RUN_TEST(test_save_form_errors_and_unchanged_password);
   RUN_TEST(test_boot_button_hold);
+  RUN_TEST(test_no_stored_birthday_means_none);
   return UNITY_END();
 }

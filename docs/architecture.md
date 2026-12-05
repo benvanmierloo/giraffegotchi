@@ -345,8 +345,9 @@ layers: particles use plain image opacity, the bubble and banner use translate/p
   restart re-greets) as `fx::banner` + burst: `BdayNamed`/`Bday` (hearts + two stars) or `NewYear`
   (stars). `main.cpp` calls `setDate` only when the clock is synced (so an offline boot shows no
   seasons) and again when the date changes. The birthday and the child's name come from
-  `decor::birthdayInfo` = `settings::birthday()` / `settings::childName()` on the board (which falls
-  back to `CARE_BIRTHDAY_*`); `decor::setBirthday` overrides it (simulator, tests).
+  `decor::birthdayInfo` = `settings::birthday()` / `settings::childName()` on the board
+  (`setup_rules::birthday`: the stored date, else `CARE_BIRTHDAY_*`, which is 0 = none by default;
+  no stored birthday means no birthday, never a 1 Jan placeholder); `decor::setBirthday` overrides it (simulator, tests).
 - **`actionbar::setIcon(id, icon)` / `actionbar::setLatched(id, on)`** and the `ACTIONS[]` list
   are described above.
 - Care rewards live in `main.cpp` `rewardFor(Reward)` (FEED/DRINK hearts at the mouth, PLAY stars
@@ -355,7 +356,7 @@ layers: particles use plain image opacity, the bubble and banner use translate/p
   Touches on the pet come from the `ui/pethit.*` hit object through `onPetEdge` (rub = cuddle beats, tap = hop).
   Debug key `c` toggles the bath (it used to clean at once). Debug keys
   (build with `-DDEBUG_KEYS`): `q` burst, `y` bubble, `n` four banners at once ('b' stays tuck-in),
-  `J` cycles a date override (10 Jan, 5 Feb, 10 Apr, 4 Jul, 30 Oct, 24 Dec, 1 Jan, her birthday, off;
+  `J` cycles a date override (10 Jan, 5 Feb, 10 Apr, 4 Jul, 30 Oct, 24 Dec, 1 Jan, the birthday, off;
   the spec's `D` was already "force day"; needs a synced clock).
 - Sim: `--bath PCT[,X,Y]` (the sponge bath) and `--burst-at X,Y` (the particles at the finger), `--needs H,T,F,C`, `--name/--age/--badge`, `--burst heart|star|spark`, `--say [TEXT]`,
   `--banner TEXT` (repeat to queue), `--date M-D` (the date; shoots winter, February, spring, autumn, Halloween, Christmas, 1 Jan), `--birthday M-D --child NAME` (set before the date), `--lang nl|en`; interactively `b y c h`. Shots run on a 33 ms/frame fake clock.

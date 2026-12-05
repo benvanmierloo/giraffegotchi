@@ -216,7 +216,7 @@ static care::Schedule s_schedule = care::defaultSchedule();
 // --- the nightly time check's record and the dark boots (power-saving D8) ---
 // RTC_NOINIT: survives esp_restart() (SW_CPU_RESET) and a panic reset, together with time() (spike 1.3);
 // an EN reset or a power-up (POWERON) loses both, so the magic is only trusted after another reset.
-// Written fresh at every boot: reason cleared, the last sync / last check carried forward.
+// Written fresh at every boot: reason cleared, the last sync / last check / clock-retry count carried forward.
 struct PowerBootRec {
   uint32_t magic;
   uint32_t reason;         // POWER_REC_TIME_CHECK: the restart was the nightly time check
@@ -224,19 +224,25 @@ struct PowerBootRec {
   int64_t  lastSyncUtc;    // the last real NTP sync on this chip (0 = none): the drift's "over H h", and
                            // the proof that a kept clock was once synced
   int64_t  lastCheckUtc;   // the last nightly check (0 = none): the once-a-night latch (care::timeCheckUtc)
+  uint32_t clockRetries;   // clock retries made since power-on (the backoff; 0 again after a real sync)
+  uint32_t untouchedMs;    // POWER_REC_CLOCK_RETRY: how long the pet was untouched (the offline nap goes on)
 };
-static const uint32_t POWER_REC_MAGIC      = 0x50574231;   // "PWB1"
-static const uint32_t POWER_REC_TIME_CHECK = 1;
-static const uint32_t POWER_REC_CRASH      = 2;            // a software restart after an LVGL assert
+static const uint32_t POWER_REC_MAGIC       = 0x50574232;   // "PWB2" (PWB1 had no clock-retry fields)
+static const uint32_t POWER_REC_TIME_CHECK  = 1;
+static const uint32_t POWER_REC_CRASH       = 2;            // a software restart after an LVGL assert
+static const uint32_t POWER_REC_CLOCK_RETRY = 3;            // the clock-unknown retry (a quiet restart to ask NTP again)
 RTC_NOINIT_ATTR static PowerBootRec s_powerRec;
 static void powerRecMarkCrash() { s_powerRec.reason = POWER_REC_CRASH; }   // (the magic is set at every boot)
-enum class DarkBoot : uint8_t { None, TimeCheck, NightReset };
+enum class DarkBoot : uint8_t { None, TimeCheck, NightReset, ClockRetry };
 static bool     s_swCrash     = false;            // this boot follows an LVGL-assert restart (ESP_RST_SW)
 static DarkBoot s_darkBoot    = DarkBoot::None;   // this boot starts with the screen dark
 static bool     s_recKept     = false;            // the record survived the reset (a software / panic reset)
 static int64_t  s_utcBefore   = 0;
 static int64_t  s_lastSyncUtc = 0;
 static int64_t  s_lastCheckUtc = 0;
+static uint32_t s_clockRetries = 0;               // clock retries made since power-on (record)
+static bool     s_retryBoot    = false;           // this boot is a clock retry (its dark state may be skipped by POWER_NO_SLEEP)
+static uint32_t s_retryUntouchedMs = 0;           // the untouched time carried over the retry restart
 
 // First thing in setup(): read and re-arm the record.
 static void takePowerRec() {
@@ -245,19 +251,26 @@ static void takePowerRec() {
   if (s_recKept) {
     s_lastSyncUtc  = s_powerRec.lastSyncUtc;
     s_lastCheckUtc = s_powerRec.lastCheckUtc;
+    s_clockRetries = s_powerRec.clockRetries;
     if (rr == ESP_RST_SW && s_powerRec.reason == POWER_REC_TIME_CHECK) {
       s_darkBoot  = DarkBoot::TimeCheck;
       s_utcBefore = s_powerRec.utcBefore;
     }
+    if (rr == ESP_RST_SW && s_powerRec.reason == POWER_REC_CLOCK_RETRY) {
+      s_darkBoot  = DarkBoot::ClockRetry;
+      s_retryBoot = true;
+      s_retryUntouchedMs = s_powerRec.untouchedMs;
+    }
     s_swCrash = rr == ESP_RST_SW && s_powerRec.reason == POWER_REC_CRASH;
   }
-  s_powerRec = {POWER_REC_MAGIC, 0, 0, s_lastSyncUtc, s_lastCheckUtc};
+  s_powerRec = {POWER_REC_MAGIC, 0, 0, s_lastSyncUtc, s_lastCheckUtc, s_clockRetries, 0};
   Serial.printf("[power] boot: reset reason %d, record %s%s\n", (int)rr, s_recKept ? "kept" : "new",
-                s_darkBoot == DarkBoot::TimeCheck ? ", nightly time check" : "");
+                s_darkBoot == DarkBoot::TimeCheck ? ", nightly time check"
+                : s_darkBoot == DarkBoot::ClockRetry ? ", clock retry" : "");
 }
 
 // One-shot clock set from the stored settings (first-time-setup 4.3): join the
-// stored network (~10s cap), NTP-sync with the stored POSIX TZ, then drop WiFi —
+// stored network (8 s cap lit, 10 s on a quiet boot), NTP-sync with the stored POSIX TZ, then drop WiFi —
 // the ESP32 RTC keeps time after. Non-fatal; no network or a failure -> the
 // clock-unknown rules, never setup mode or an error screen.
 // After a software / panic reset the clock kept running (power-saving D8). It is waited out with a real
@@ -279,25 +292,30 @@ static void syncTime() {
   bool join = v.ssid[0] != 0;
   if (!join) Serial.println("[daynight] no network stored: clock unknown");
 #ifdef POWER_TEST_NTP_FAIL
-  if (join && s_darkBoot == DarkBoot::TimeCheck) {   // developer only: the router-off stand-in
+  if (join && (s_darkBoot == DarkBoot::TimeCheck || s_darkBoot == DarkBoot::ClockRetry)) {   // developer only: the router-off stand-in
     Serial.println("[daynight] POWER_TEST_NTP_FAIL: join skipped (router-off stand-in)");
     join = false;
   }
 #endif
+  // A lit boot (power-on) shows a black screen while this runs, so it waits less: Wi-Fi 8 s + NTP 4 s
+  // at most (was 10 + 8). A failure is not final: the clock retry asks again later, dark. The quiet
+  // boots (nightly check, clock retry) keep the long waits: nobody is looking at them.
+  const bool quiet = s_darkBoot == DarkBoot::TimeCheck || s_darkBoot == DarkBoot::ClockRetry;
+  const uint32_t joinMs = quiet ? 10000 : 8000, ntpMs = quiet ? 8000 : 4000;
   if (join) {
     Serial.printf("[daynight] connecting to WiFi '%s' (tz %s) ...\n", v.ssid, tz);
     WiFi.persistent(false);        // the driver keeps no copy of the credentials (D15)
     WiFi.mode(WIFI_STA);
     WiFi.begin(v.ssid, v.pass);
     uint32_t t0 = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 10000) delay(200);
+    while (WiFi.status() != WL_CONNECTED && millis() - t0 < joinMs) delay(100);
     if (WiFi.status() == WL_CONNECTED) {
       Serial.printf("[daynight] WiFi connected (%s), syncing NTP ...\n",
                     WiFi.localIP().toString().c_str());
       logHeap("wifi connected");
       configTzTime(tz, "pool.ntp.org", "time.nist.gov");
       const uint32_t t1 = millis();
-      while (!(synced = sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) && millis() - t1 < 8000) delay(20);
+      while (!(synced = sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED) && millis() - t1 < ntpMs) delay(20);
     } else {
       Serial.println("[daynight] WiFi connect FAILED");
     }
@@ -321,6 +339,8 @@ static void syncTime() {
     }
     s_lastSyncUtc = now.tv_sec;
     s_powerRec.lastSyncUtc = s_lastSyncUtc;
+    s_clockRetries = 0;                           // a real answer: the retry backoff starts over
+    s_powerRec.clockRetries = 0;
   } else if (keptOk) {
     s_timeSynced = true;
     Serial.printf("[daynight] time sync failed: keeping the clock (%02d:%02d:%02d local, last sync %.1f h ago)\n",
@@ -349,7 +369,7 @@ static const char* PHASE_NAME[8] = {
 static int s_dbgNight  = -1;  // DEBUG_KEYS: -1 follow the clock, 0 force day ('D'), 1 force night
 static int s_dbgSchool = -1;  // DEBUG_KEYS: -1 follow the clock, 1 force school ('S' toggles 1/0)
 static int s_dbgMin    = -1;  // DEBUG_KEYS 'M': -1 the real minute of day, else this one (10:00)
-static int s_dbgDate   = -1;  // DEBUG_KEYS 'J': -1 the real date, else an index into DBG_DATES (the last = her birthday)
+static int s_dbgDate   = -1;  // DEBUG_KEYS 'J': -1 the real date, else an index into DBG_DATES (the last = the birthday)
 static const int DBG_DATES[][2] = {{1, 10}, {2, 5}, {4, 10}, {7, 4}, {10, 30}, {12, 24}, {1, 1}};
 #endif
 
@@ -927,7 +947,7 @@ static void applyStageProfile(uint32_t now) {
 }
 
 // The top bar's age slot: "dag N" for a hatched animal, empty for an egg. No stage word: next to
-// the name it does not fit the bar ("volwassen - dag 12" was clipped); the stage shows in her size.
+// the name it does not fit the bar ("volwassen - dag 12" was clipped); the stage shows in its size.
 static void updateAgeSlot() {
   const life::LifeRec& r = activeLife();
   if (r.kind != (uint8_t)life::Kind::Hatched) { hud::setAge(""); return; }
@@ -1165,6 +1185,13 @@ static uint32_t s_gearUpAt = 0;              // finger left the gear at (0 = sti
 static uint32_t s_gearHintUntil = 0;         // the title shows the gear hint until then (0 = title as usual)
 static lv_obj_t* s_pkTitle;
 static int s_pkPage = 0;
+// The egg confirm (inside s_pk, so it is built and deleted with the picker): an unhatched animal's tap
+// asks first, because its egg screen hides the controls (no BOOK, no picker) until the egg hatches.
+static lv_obj_t* s_pkAsk;                    // egg + question + Yes / back (hidden until asked)
+static lv_obj_t* s_pkAskEgg = nullptr;       // the asked animal's egg (rebuilt per question)
+static int s_pkAskIdx = -1;                  // the animal being asked about (-1 = none)
+static uint32_t s_pkAskAt = 0;               // millis() the question appeared: a quick double tap must not say yes
+static const uint32_t PK_ASK_GUARD_MS = 600;
 
 static int pickerPages() { return (speciesCount() + PK_PAGE - 1) / PK_PAGE; }
 
@@ -1178,7 +1205,7 @@ static void pickerFill(int page) {
     const life::LifeRec& lr = save::lifeRec(i);
     const bool hatched = lr.kind == (uint8_t)life::Kind::Hatched;
     draw::show(s_pkTile[slot], true);
-    // Her name for the pet once it has one, else the animal's default; an unhatched animal shows its egg.
+    // The given name for the pet once it has one, else the animal's default; an unhatched animal shows its egg.
     lv_label_set_text(s_pkName[slot], hatched && life::named(lr) ? lr.name : s.displayName);
     lv_obj_set_style_border_width(s_pkTile[slot], i == active ? 3 : 0, 0);   // pink ring on the current animal
     if (s_pkFace[slot]) lv_obj_delete(s_pkFace[slot]);
@@ -1212,6 +1239,8 @@ static void openPicker() {
 static void hidePicker() {
   if (s_pk) lv_obj_delete_async(s_pk);  // async: may be called from one of its own events
   s_pk = nullptr;
+  s_pkAskEgg = nullptr;                 // (deleted with the panel)
+  s_pkAskIdx = -1;
   s_gearAt = 0;
   s_gearUpAt = 0;
   s_gearHintUntil = 0;
@@ -1230,9 +1259,34 @@ static void onPickerTile(lv_event_t* e) {
   if (i >= speciesCount()) return;
   if (!speciesAt(i).parts) return;       // no parts rig: a sleeping egg, it ignores taps
   if (i == activeSpeciesIndex()) { closePicker(); return; }   // current -> no change
+  if (save::lifeRec(i).kind != (uint8_t)life::Kind::Hatched) {   // an egg: ask first (no way back until it hatches)
+    s_pkAskIdx = i;
+    s_gearAt = s_gearUpAt = 0;
+    if (s_pkAskEgg) lv_obj_delete(s_pkAskEgg);
+    s_pkAskEgg = egg::drawIcon(s_pkAsk, &speciesAt(i).egg, 72);
+    if (s_pkAskEgg) lv_obj_move_to_index(s_pkAskEgg, 0);   // the egg above the question
+    draw::show(s_pkBody, false);
+    draw::show(s_pkAsk, true);
+    s_pkAskAt = millis();
+    Serial.printf("[swap] egg confirm: %s\n", speciesAt(i).name);
+    return;
+  }
   draw::show(s_pkBody, false);           // transient "swapping..." beat (UX-DR4)
   draw::show(s_pkSwapping, true);
   s_pendingSwap = i;                     // rendered (lv_refr_now) + applied atop the next loop()
+}
+static void onPickerAskYes(lv_event_t*) {
+  if (s_pkAskIdx < 0) return;
+  if (millis() - s_pkAskAt < PK_ASK_GUARD_MS) return;   // the tile's tap (or a flicker) landing on Yes: ignore
+  draw::show(s_pkAsk, false);
+  draw::show(s_pkSwapping, true);
+  s_pendingSwap = s_pkAskIdx;            // as a tile tap: rendered + applied atop the next loop()
+  s_pkAskIdx = -1;
+}
+static void onPickerAskBack(lv_event_t*) {   // no: back to the tiles, nothing changed
+  s_pkAskIdx = -1;
+  draw::show(s_pkAsk, false);
+  draw::show(s_pkBody, true);
 }
 static void onPickerBack(lv_event_t*) { closePicker(); }
 static void onPickerMore(lv_event_t*) { pickerFill((s_pkPage + 1) % pickerPages()); }
@@ -1308,6 +1362,28 @@ static void buildPicker() {
   lv_image_set_src(gearImg, &icon_gear);
   lv_obj_center(gearImg);
   lv_obj_set_flag(gearImg, LV_OBJ_FLAG_CLICKABLE, false);
+
+  // The egg confirm: egg (added when asked), question, Yes / back. Hidden until an egg's tile is tapped.
+  s_pkAsk = draw::obj(s_pk, 0, 0, SCR_W, SCR_H);
+  lv_obj_set_flex_flow(s_pkAsk, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(s_pkAsk, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_row(s_pkAsk, 12, 0);
+  lv_obj_t* ask = label(s_pkAsk, tr(TextId::PickEggAsk));
+  lv_obj_set_width(ask, SCR_W - 40);
+  lv_label_set_long_mode(ask, LV_LABEL_LONG_MODE_WRAP);
+  lv_obj_set_style_text_align(ask, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_t* askRow = draw::obj(s_pkAsk, 0, 0, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(askRow, LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(askRow, 16, 0);
+  lv_obj_t* yes = pickerButton(askRow, 120, 34, &theme::pickerButton);
+  lv_obj_add_event_cb(yes, onPickerAskYes, LV_EVENT_CLICKED, nullptr);   // CLICKED: the tile's press can't fall through
+  lv_obj_center(label(yes, tr(TextId::PickEggYes)));
+  lv_obj_t* no = pickerButton(askRow, 120, 34, &theme::pickerButton);
+  lv_obj_add_event_cb(no, onPickerAskBack, LV_EVENT_CLICKED, nullptr);
+  lv_obj_center(label(no, tr(TextId::PickBack)));
+  draw::show(s_pkAsk, false);
+  s_pkAskEgg = nullptr;
+  s_pkAskIdx = -1;
 
   s_pkSwapping = label(s_pk, tr(TextId::PickSwapping));
   lv_obj_center(s_pkSwapping);
@@ -1592,12 +1668,52 @@ static void timeCheckPoll() {
   }
 }
 
+// --- the clock retry (a failed boot-time Wi-Fi/NTP with no kept clock) ---
+// Wi-Fi only works before LVGL, so asking NTP again means the same quiet restart as the nightly check:
+// only while dark (nobody is playing: Dark means idle), in Normal mode, with a network stored. The
+// boot it makes stays dark. Backoff 1 h, 2 h, 4 h, then every 8 h after each boot (care::clockRetryDelayMs,
+// the count in the RTC record; a power-on or a real sync starts it over), so it can never loop. The
+// untouched time crosses the restart, so the offline nap (clock unknown) goes on instead of starting over.
+// ONE predicate arms the dark timer and consumes it (an overdue offer it would not consume = a 1 Hz loop).
+#ifdef POWER_TEST_CLOCK_RETRY_MS   // developer only: -DPOWER_TEST_CLOCK_RETRY_MS=60000 = a 1 min first retry (then 2, 4, 8 ...)
+static const uint32_t CLOCK_RETRY_FIRST = POWER_TEST_CLOCK_RETRY_MS;
+#else
+static const uint32_t CLOCK_RETRY_FIRST = care::CLOCK_RETRY_FIRST_MS;
+#endif
+static uint32_t s_clockRetryAt = 0;   // millis() the next retry may run (0 = none: clock known, no network, offline build)
+static void armClockRetry() {
+  if (s_timeSynced || !settings::values().ssid[0]) return;
+  const uint32_t d = care::clockRetryDelayMs(s_clockRetries, CLOCK_RETRY_FIRST);
+  s_clockRetryAt = millis() + d;
+  if (!s_clockRetryAt) s_clockRetryAt = 1;
+  Serial.printf("[daynight] clock unknown: retry #%lu in %lu min (dark, quiet restart)\n",
+                (unsigned long)s_clockRetries + 1, (unsigned long)(d / 60000));
+}
+static bool clockRetryArmed() {
+  return s_clockRetryAt && !s_timeSynced && settings::values().ssid[0] && s_mode == Mode::Normal;
+}
+static bool clockRetryDue() { return clockRetryArmed() && (int32_t)(millis() - s_clockRetryAt) >= 0; }
+[[noreturn]] static void clockRetryRestart() {
+  logCare("clock retry");
+  save::markDirty();                              // (last-seen stays 0: the clock is unknown)
+  save::markLifeDirty();                          // egg warmth gathered in the dark is kept
+  save::flushIfDirty(millis(), pet);
+  play_save::flushIfDirty();
+  uint32_t untouched = millis() - s_lastInteract;
+  if (untouched > NAP_AFTER_MS) untouched = NAP_AFTER_MS;   // enough to nap again at once; keeps int32 maths sane
+  const uint32_t n = s_clockRetries < 0xFFFF ? s_clockRetries + 1 : s_clockRetries;   // counted BEFORE the join
+  s_powerRec = {POWER_REC_MAGIC, POWER_REC_CLOCK_RETRY, 0, s_lastSyncUtc, s_lastCheckUtc, n, untouched};
+  Serial.printf("[power] clock retry #%lu: restart (untouched %lu min)\n", (unsigned long)n, (unsigned long)(untouched / 60000));
+  Serial.flush();
+  esp_restart();
+}
+
 // The timer wake for the next dark sleep: the earliest moment that changes the world clock, + 1 s.
 // Each candidate is guarded like the code that consumes it (chargeCare / refreshCareFlags), so an
 // overdue one is applied on the next pass instead of re-arming. Recomputed from time() and the current
 // UTC offset before every sleep. The nightly time check (TIME_CHECK_MIN) is one more.
-enum class DarkTimer : uint8_t { None, Edge, OfflineNap, NapStart, NapEnd, TimeCheck, Test };
-static const char* const DARK_TIMER_NAME[] = {"none", "edge", "offline nap", "nap start", "nap end", "time check", "test"};
+enum class DarkTimer : uint8_t { None, Edge, OfflineNap, NapStart, NapEnd, TimeCheck, ClockRetry, Test };
+static const char* const DARK_TIMER_NAME[] = {"none", "edge", "offline nap", "nap start", "nap end", "time check", "clock retry", "test"};
 static const uint64_t DARK_TIMER_MARGIN_US = 1000000ULL;   // 1 s past the moment: never wake just before it
 static uint64_t darkTimerUs(DarkTimer& why) {
   uint64_t best = 0;
@@ -1619,6 +1735,7 @@ static uint64_t darkTimerUs(DarkTimer& why) {
   } else if (!pet.napping() && !s_eggOn) {
     offer((int64_t)(int32_t)(s_lastInteract + NAP_AFTER_MS - now) * 1000LL, DarkTimer::OfflineNap);
   }
+  if (clockRetryArmed()) offer((int64_t)(int32_t)(s_clockRetryAt - now) * 1000LL, DarkTimer::ClockRetry);   // also while napping
   if (pet.stageNapping() && s_napEndMs) offer((int64_t)(int32_t)(s_napEndMs - now) * 1000LL, DarkTimer::NapEnd);
   else if (napCountsInDark()) offer(((int64_t)napAwakeTargetMs() - (int64_t)s_napAwakeMs) * 1000LL, DarkTimer::NapStart);
 #ifdef POWER_TEST_TIMER_MS
@@ -1722,6 +1839,7 @@ static void powerDarkPoint() {
       play_save::flushIfDirty();
     }
     if (timeCheckDue()) timeCheckRestart();         // D8: dark, clock known, due tonight: the quiet restart
+    if (clockRetryDue()) clockRetryRestart();       // dark, clock unknown, network stored: ask NTP again (quiet restart)
     const DarkWake w = darkSleep();
     s_wakePass = true;                              // the pass below charges the gap, then refreshes flags + life
     const uint32_t now = millis();
@@ -2158,7 +2276,8 @@ static void decideDarkBoot() {
   }
   if (s_darkBoot != DarkBoot::None)
     Serial.printf("[power] dark boot (%s, reset reason %d): the backlight stays 0\n",
-                  s_darkBoot == DarkBoot::TimeCheck ? "time check" : "reset at night", (int)rr);
+                  s_darkBoot == DarkBoot::TimeCheck ? "time check"
+                  : s_darkBoot == DarkBoot::ClockRetry ? "clock retry" : "reset at night", (int)rr);
 }
 
 void setup() {
@@ -2212,6 +2331,7 @@ void setup() {
   Serial.println("[daynight] DEBUG_OFFLINE: WiFi/NTP skipped (clock unknown)");
 #else
   syncTime();             // one-shot NTP clock set (non-fatal)
+  armClockRetry();        // failed with no kept clock: ask again later, dark (quiet restart)
 #endif
   logHeap("wifi off");
   decideDarkBoot();       // after syncTime: the night is read from the (synced or kept) clock
@@ -2322,6 +2442,10 @@ void setup() {
   lastPoop = pet.poopCount();
   lastTick = millis();
   s_lastInteract = lastTick;
+  if (s_retryBoot && !s_timeSynced) {  // the retry failed again: the pet was untouched this long (the offline nap goes on)
+    s_lastInteract = lastTick - s_retryUntouchedMs;
+    if (s_retryUntouchedMs >= NAP_AFTER_MS) { pet.setNap(true); logCare("offline nap (after the clock retry)"); }
+  }
   s_idle.reset(lastTick);
   Serial.printf("[care] school days=0x%02X %u-%u  night %u-%u (min)\n", s_schedule.schoolDays,
                 s_schedule.schoolStartMin, s_schedule.schoolEndMin, s_schedule.bedtimeMin, s_schedule.wakeMin);
@@ -2467,7 +2591,7 @@ void loop() {
       else if (c == 'c' && homeNow) setMode(s_mode == Mode::Bath ? Mode::Normal : Mode::Bath);   // the bath (was the instant clean)
       else if (c == 'q') fx::burst(fx::Particle::Heart, 160, 120, 4);   // 'b' is tuck-in: bursts live on 'q'
       else if (c == 'y') fx::say(&icon_drop, tr(TextId::MsgNapped));   // picture + wrapped text path
-      else if (c == 'J' && s_timeSynced) {    // candy D9: cycle a date override (10 Jan, 5 Feb, 10 Apr, 4 Jul, 30 Oct, 24 Dec, 1 Jan, her birthday)
+      else if (c == 'J' && s_timeSynced) {    // candy D9: cycle a date override (10 Jan, 5 Feb, 10 Apr, 4 Jul, 30 Oct, 24 Dec, 1 Jan, the birthday)
         s_dbgDate = s_dbgDate >= (int)(sizeof(DBG_DATES) / sizeof(DBG_DATES[0])) ? -1 : s_dbgDate + 1;
         decor::rearm();
         updateDayNight(false);
@@ -2525,7 +2649,7 @@ void loop() {
 
 #if DAYNIGHT_DEMO
   static uint32_t nextDemo = 0; static int demoMin = 5 * 60;
-  if (now >= nextDemo) {
+  if ((int32_t)(now - nextDemo) >= 0) {
     nextDemo = now + DAYNIGHT_DEMO_MS;
     demoMin = (demoMin + 15) % 1440;
     const int R = 6 * 60 + 33, S = 20 * 60 + 37;
@@ -2542,7 +2666,7 @@ void loop() {
 #else
   static uint32_t nextDayNight = 0;
   // Throttled to once a minute, except on a dark wake pass: an edge may come < 60 s after the last wake.
-  if (s_wakePass || now >= nextDayNight) {
+  if (s_wakePass || (int32_t)(now - nextDayNight) >= 0) {   // wrap-safe (millis() wraps after 49.7 days)
     nextDayNight = now + 60000;
     if (refreshCareFlags()) lightForEdge(now);
     timeCheckPoll();
@@ -2562,7 +2686,13 @@ void loop() {
 
   // Heap trace once a minute (soak evidence).
   static uint32_t nextHeap = 60000;
-  if (now >= nextHeap) { nextHeap = now + 60000; logHeap("minute"); }
+  if ((int32_t)(now - nextHeap) >= 0) {
+    nextHeap = now + 60000;
+    logHeap("minute");
+    // Keep the daydream deadline within a minute of now while it waits (away, asleep, busy), so the
+    // wrap-safe compare below never meets a deadline more than 24.8 days old (it would read as future).
+    if ((int32_t)(now - dream.next) > 0) dream.next = now;
+  }
 
   // Grown-ups (D13): the BOOT button on every screen (also while the picker is
   // open or the pet is away), and the picker gear's 3 s hold. The settings confirm
@@ -2596,8 +2726,10 @@ void loop() {
     return;
   }
 
-  // The naming keypad (D12): opens when it is due and nothing else is up; it is modal, like the picker.
-  if (s_nameAt && !namepad::isOpen() && !s_pickerOpen && !s_eggOn && (int32_t)(now - s_nameAt) >= 0) openNaming();
+  // The naming keypad (D12): opens when it is due and nothing else is up (no picker, egg, mode or party;
+  // s_nameAt stays pending until then); it is modal, like the picker.
+  if (s_nameAt && !namepad::isOpen() && !s_pickerOpen && !s_eggOn && s_mode == Mode::Normal && !s_party.active &&
+      (int32_t)(now - s_nameAt) >= 0) openNaming();
 
   // BOOK hold -> picker (alive only), grace-tolerant so a hold at the flaky panel
   // edge sticks. Reads the touch state latched by the indev; the tap (read)
@@ -2685,7 +2817,7 @@ void loop() {
     // Daydream while idle + content: a thought bubble pops up now and then.
     const bool idle = (e == Emotion::Happy && !play_.active && !cln.active && !slp.active);
     if (idle && activeSpecies().dreamN > 0) {
-      if (!dream.active && now >= dream.next) {
+      if (!dream.active && (int32_t)(now - dream.next) >= 0) {
         dream.active = true;  dream.start = now;
         dream.icon = (dream.icon + 1) % activeSpecies().dreamN;
         dream.next = now + DAYDREAM_SHOW_MS + DAYDREAM_GAP_MS;
@@ -2778,10 +2910,11 @@ void loop() {
 
   cuddleTick(now);
 
-  // The growing-up party: waits for home + awake + nothing playing + a touch (D7).
+  // The growing-up party: waits for the plain home screen (Normal mode: no bath, bedtime, menu or game)
+  // + home + awake + nothing playing + a touch (D7).
   if (s_party.active) {
     tickParty(now);
-  } else if (home && s_touchDown && life::named(activeLife()) && life::partyPending(activeLife()) && !slp.active && !pet.napping() &&
+  } else if (s_mode == Mode::Normal && home && s_touchDown && life::named(activeLife()) && life::partyPending(activeLife()) && !slp.active && !pet.napping() &&
              !pet.nightSleeping() && !eat.active && !play_.active && !cln.active && pet_view::visible()) {
     startParty(now);
   }
@@ -2816,7 +2949,10 @@ void loop() {
 
   // Heartbeat: keep the saved last-seen <= 5 min stale while the clock is known (D8).
   static uint32_t nextHeartbeat = care::HEARTBEAT_SAVE_MS;
-  if (s_timeSynced && now >= nextHeartbeat) { nextHeartbeat = now + care::HEARTBEAT_SAVE_MS; save::markDirty(); }
+  if ((int32_t)(now - nextHeartbeat) >= 0) {   // wrap-safe; the deadline moves on even while the clock is unknown
+    nextHeartbeat = now + care::HEARTBEAT_SAVE_MS;
+    if (s_timeSynced) save::markDirty();
+  }
 
   // (Clock unknown: the offline nap after NAP_AFTER_MS untouched is applied by chargeCare.)
 

@@ -100,7 +100,7 @@ class PetRig {
   // tail flick: the alternative tail, or the resting tail at its tic offset).
   // Unknown names are ignored. setExpression() clears them.
   void playIdle(const char* name);
-  void blinkNow() { next_blink_ = 0; }
+  void blinkNow() { blink_now_ = true; }   // a flag, not deadline 0: the deadline compare is wrap-safe
 
   // A whole-pet motion overlay (a trick, play-and-games D9). Cheap on purpose: whole-pixel
   // offsets of the whole pet and of the head group, plus switches for parts the rig already has
@@ -203,6 +203,7 @@ class PetRig {
   uint32_t ptr_ms_ = 0;
   uint32_t last_ms_ = 0;
   uint32_t next_blink_ = 2000, blink_t0_ = 0;
+  bool     blink_now_ = false;
   bool blinking_ = false;
   uint32_t rng_ = 12345;
 };

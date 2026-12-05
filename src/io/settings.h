@@ -27,7 +27,7 @@ bool forget();                    // remove the blob ("no settings"; dev re-seed
 
 // Read-only accessors for other features (D11).
 const char* childName();                          // "" when unset (UTF-8)
-bool birthday(uint8_t& month, uint8_t& day);      // stored date, else CARE_BIRTHDAY_*; false/month 0 = none
+bool birthday(uint8_t& month, uint8_t& day);      // stored date, else CARE_BIRTHDAY_* (0 = none); false + 0/0 = none
 uint8_t language();                               // UI_LANG_NL / UI_LANG_EN; UI_DEFAULT_LANG with no settings
 const char* posixTz();                            // "" when unset (caller keeps its compiled fallback)
 float lat();

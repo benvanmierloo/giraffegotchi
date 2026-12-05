@@ -168,7 +168,7 @@ bool birthdayInfo(int& month, int& day, const char*& name) {
   if (s_bOverride) { month = s_bMonth; day = s_bDay; name = s_bName; return month >= 1 && month <= 12; }
 #ifdef ARDUINO
   uint8_t m = 0, d = 0;
-  if (!settings::birthday(m, d) || m == 0) return false;   // settings falls back to CARE_BIRTHDAY_* itself
+  if (!settings::birthday(m, d) || m == 0) return false;   // none stored (and no CARE_BIRTHDAY_* build flag): no birthday
   month = m; day = d;
   name = settings::childName();
   return true;

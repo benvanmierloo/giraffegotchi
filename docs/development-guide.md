@@ -108,7 +108,7 @@ bun run sim:shots all                                             # every cut sp
 | `--play eat\|kick\|dream` | start that animation at frame 0 (frame F is at (F+1)×33 ms) |
 | `--idle POSE` | play an idle look / tic by pose name (unknown names are ignored) |
 | `--date M-D` | the date the firmware would read from the clock: shows that day's season / special-day decor and greeting |
-| `--birthday M-D`, `--child NAME`, `--lang nl\|en` | her birthday (set before `--date`), her name for the birthday banner, the UI language |
+| `--birthday M-D`, `--child NAME`, `--lang nl\|en` | the birthday (set before `--date`), the name for the birthday banner, the UI language |
 | `--in-ram 0\|1` | copy the RAM tier into a 72,000 B arena (default 1), or draw everything from the const data |
 | `--scale S` | PNG upscale (default 3) |
 | `--aa 0\|1` | bilinear scaling of scaled parts |
@@ -150,7 +150,7 @@ SETUP_SKIP=1
   progress). Never hold BOOT while switching on or pressing EN: that enters the ROM download mode (a normal restart fixes it).
 - **Birthday and seasons:** the birthday and the child's name are entered in setup mode and read through
   `settings::birthday()` / `settings::childName()` (`CARE_BIRTHDAY_MONTH/DAY` in `include/care_config.h` is only
-  the fallback; month 0 = no birthday decor). Seasons, Halloween, Christmas and the birthday decor come from the
+  the fallback, 0 = none by default: without a stored birthday there is no birthday decor). Seasons, Halloween, Christmas and the birthday decor come from the
   clock, so a boot **without Wi-Fi shows none** (the date is unknown). With `-DDEBUG_KEYS`, serial `J` cycles
   date overrides; in the simulator use `--date M-D [--birthday M-D --child NAME]`.
 - The settings page has the same factory reset (type WISSEN/ERASE) in settings mode.

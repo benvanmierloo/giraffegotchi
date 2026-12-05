@@ -34,6 +34,10 @@ void test_no_birthday_configured() {
   TEST_ASSERT_FALSE(d.greet);
   TEST_ASSERT_EQUAL((int)Ambient::Petals, (int)d.ambient);
 }
+void test_new_year_without_birthday_is_not_a_birthday() {
+  const DateDecor d = decorFor(1, 1, 0, 0);          // no birthday configured: 1 Jan is New Year only
+  TEST_ASSERT_TRUE(d.special != Special::Birthday);
+}
 void test_summer_none_new_year_greets() {
   const DateDecor s = decorFor(7, 4, 0, 0);
   TEST_ASSERT_EQUAL((int)Ambient::None, (int)s.ambient);
@@ -57,6 +61,7 @@ int main(int, char**) {
   RUN_TEST(test_pumpkin_from_oct24);
   RUN_TEST(test_birthday_on_christmas_beats_lights_snow_stays);
   RUN_TEST(test_no_birthday_configured);
+  RUN_TEST(test_new_year_without_birthday_is_not_a_birthday);
   RUN_TEST(test_summer_none_new_year_greets);
   RUN_TEST(test_unknown_date_is_nothing);
   return UNITY_END();

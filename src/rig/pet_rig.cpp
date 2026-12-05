@@ -402,7 +402,7 @@ void PetRig::update(const RigInput& in) {
   } else if (mon && mo.shut) {
     blink = 2;   // squeezed shut (the closed arcs)
   } else if (pupils && (x.blink || watching)) {
-    if (!blinking_ && now >= next_blink_) { blinking_ = true; blink_t0_ = now; }
+    if (!blinking_ && (blink_now_ || (int32_t)(now - next_blink_) >= 0)) { blinking_ = true; blink_now_ = false; blink_t0_ = now; }
     if (blinking_) {
       const uint32_t e = now - blink_t0_;
       if (e < 50) blink = 1;

@@ -25,13 +25,14 @@
 #define CARE_WAKE_MIN 420
 #endif
 
-// Her birthday (placeholder; set the real date before gifting). No core rule uses
-// it; candy-redesign reads it for decorations.
+// The birthday when none is stored in the settings: month 0 = none (no decoration, no
+// banner). The real date comes from the setup page (or SEED_BIRTHDAY on a dev build); a
+// build flag may set one. No core care rule uses it; the decorations read it.
 #ifndef CARE_BIRTHDAY_MONTH
-#define CARE_BIRTHDAY_MONTH 1
+#define CARE_BIRTHDAY_MONTH 0
 #endif
 #ifndef CARE_BIRTHDAY_DAY
-#define CARE_BIRTHDAY_DAY 1
+#define CARE_BIRTHDAY_DAY 0
 #endif
 
 // UI language at boot (ui-text). UI_LANG_NL / UI_LANG_EN; Dutch by default.

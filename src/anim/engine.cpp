@@ -45,7 +45,7 @@ void Engine::tickIdle(uint32_t now) {
 
   if (ticActive_) {                                   // step through the active tic
     const AnimSpec& t = set->tics[ticKind_];
-    if (now >= ticStepNext_) {
+    if ((int32_t)(now - ticStepNext_) >= 0) {        // wrap-safe deadlines (millis() wraps after 49.7 days)
       ticIdx_++;
       if (ticIdx_ < t.n) {
         pet_view::showIdleFrame(t.frames[ticIdx_]);
@@ -56,12 +56,12 @@ void Engine::tickIdle(uint32_t now) {
         ticNext_ = now + 3500 + (now % 5000);         // 3.5–8.5 s until the next tic
       }
     }
-  } else if (set->ticN && now >= ticNext_) {          // start the next tic (cycles kinds)
+  } else if (set->ticN && (int32_t)(now - ticNext_) >= 0) {   // start the next tic (cycles kinds)
     ticKind_   = (ticKind_ + 1) % set->ticN;
     ticActive_ = true; ticIdx_ = 0;
     pet_view::showIdleFrame(set->tics[ticKind_].frames[0]);
     ticStepNext_ = now + set->tics[ticKind_].cadenceMs;
-  } else if (set->idle.n && now >= rotNext_) {        // idle face rotation
+  } else if (set->idle.n && (int32_t)(now - rotNext_) >= 0) {   // idle face rotation
     rotIdx_ = (rotIdx_ + 1) % set->idle.n;
     pet_view::showIdleFrame(set->idle.frames[rotIdx_]);
     rotNext_ = now + set->idle.cadenceMs;

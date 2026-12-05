@@ -114,6 +114,15 @@ care::Schedule schedule(const SetupValues& v) {
   return s;
 }
 
+bool birthday(const SetupValues& v, uint8_t& month, uint8_t& day) {
+  const care::Schedule s = schedule(v);   // the stored date when valid, else the compiled default
+  month = s.birthdayMonth;
+  day = s.birthdayDay;
+  if (month >= 1 && month <= 12 && validDate(2000, month, day)) return true;   // (2000: 29 Feb counts)
+  month = day = 0;
+  return false;
+}
+
 const char* greetingName(const SetupValues& v) { return validName(v.childName) ? v.childName : ""; }
 
 namespace {

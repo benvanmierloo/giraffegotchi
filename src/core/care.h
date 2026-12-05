@@ -64,4 +64,12 @@ int64_t nextEdgeUtc(const Schedule& s, int64_t nowUtc, int tzOffsetMin);
 // fixed tzOffsetMin, like nextEdgeUtc.
 int64_t timeCheckUtc(const Schedule& s, int checkMin, int64_t nowUtc, int tzOffsetMin, int64_t lastCheckUtc);
 
+// The clock retry (a boot whose Wi-Fi/NTP failed and has no kept clock): how long after the boot
+// the next quiet restart may ask again, by the number of retries already made since power-on
+// (0 = this is the first): 1 h, 2 h, 4 h, then every 8 h. Never 0, never shorter than the one
+// before, so a router that is gone for good costs at most three dark restarts a day.
+static constexpr uint32_t CLOCK_RETRY_FIRST_MS = 3600000;   // 1 h
+static constexpr uint32_t CLOCK_RETRY_MAX_MS   = 28800000;  // 8 h
+uint32_t clockRetryDelayMs(uint32_t retriesDone, uint32_t firstMs = CLOCK_RETRY_FIRST_MS);
+
 }  // namespace care

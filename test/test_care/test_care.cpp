@@ -127,6 +127,23 @@ void test_time_check_outside_night_or_no_night(void) {
   TEST_ASSERT_EQUAL_INT64(0, care::timeCheckUtc(s, 60, utcOf(2026, 12, 5, 1, 30, 0), 0, 0));
 }
 
+void test_clock_retry_backoff(void) {
+  const uint32_t H = 3600000;
+  TEST_ASSERT_EQUAL_UINT32(1 * H, care::clockRetryDelayMs(0));
+  TEST_ASSERT_EQUAL_UINT32(2 * H, care::clockRetryDelayMs(1));
+  TEST_ASSERT_EQUAL_UINT32(4 * H, care::clockRetryDelayMs(2));
+  TEST_ASSERT_EQUAL_UINT32(8 * H, care::clockRetryDelayMs(3));
+  TEST_ASSERT_EQUAL_UINT32(8 * H, care::clockRetryDelayMs(4));          // capped: at most three restarts a day
+  TEST_ASSERT_EQUAL_UINT32(8 * H, care::clockRetryDelayMs(0xFFFFFFFFu));
+  uint32_t prev = 0;                                                    // never 0, never shorter than the one before
+  for (uint32_t n = 0; n < 40; n++) {
+    const uint32_t d = care::clockRetryDelayMs(n, 60000);              // a developer's 1 min first delay
+    TEST_ASSERT_TRUE(d >= prev && d > 0 && d <= care::CLOCK_RETRY_MAX_MS);
+    prev = d;
+  }
+  TEST_ASSERT_EQUAL_UINT32(1, care::clockRetryDelayMs(0, 0));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_school_window_edges);
@@ -138,5 +155,6 @@ int main(int, char**) {
   RUN_TEST(test_next_edge_night_wraps_midnight);
   RUN_TEST(test_time_check_due_once_a_night);
   RUN_TEST(test_time_check_outside_night_or_no_night);
+  RUN_TEST(test_clock_retry_backoff);
   return UNITY_END();
 }

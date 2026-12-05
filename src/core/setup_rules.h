@@ -52,6 +52,11 @@ bool validYmd(uint32_t ymd);                 // yyyymmdd form of validDate
 // bed != wake, a real birthday, ordered real break dates); invalid = default.
 care::Schedule schedule(const SetupValues& v);
 
+// The birthday to celebrate: the stored date when it is a real one, else the compiled
+// CARE_BIRTHDAY_MONTH/DAY (0 = none, the shipped default). False with month = day = 0 when
+// there is none: never a placeholder date (1 Jan used to be a false birthday every New Year).
+bool birthday(const SetupValues& v, uint8_t& month, uint8_t& day);
+
 const char* greetingName(const SetupValues& v);   // the child's name, or "" when unset/invalid
 
 // Light POSIX TZ syntax check (D7/D9): std name + offset, optional DST name

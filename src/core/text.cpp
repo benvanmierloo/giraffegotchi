@@ -81,6 +81,8 @@ const Entry kText[] = {
   /* GrewAdult    */ {"%s is all grown up!", "%s is nu volwassen!"},
   /* AgeFmt       */ {"day %lu", "dag %lu"},
   /* PickGearHint */ {"Settings: hold for 3 s", "Instellingen: houd 3 s vast"},
+  /* PickEggAsk   */ {"Hatch this egg? It takes a few minutes.", "Dit ei uitbroeden? Dat duurt een paar minuutjes."},
+  /* PickEggYes   */ {"Yes!", "Ja!"},
 };
 static_assert(sizeof(kText) / sizeof(kText[0]) == (unsigned)TextId::Count,
               "kText must have exactly one row per TextId");

@@ -35,6 +35,8 @@ enum class TextId : uint16_t {
   GrewKid, GrewTeen, GrewAdult, AgeFmt,
   // the picker gear's hint after a tap (the settings need a 3 s hold)
   PickGearHint,
+  // the picker's confirm before an unhatched animal's egg starts (the egg screen has no way back until it hatches)
+  PickEggAsk, PickEggYes,
   Count
 };
 

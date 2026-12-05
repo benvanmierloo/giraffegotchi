@@ -104,10 +104,8 @@ bool forget() {
 
 const char* childName() { return s_present ? s_blob.v.childName : ""; }
 
-bool birthday(uint8_t& month, uint8_t& day) {
-  if (s_present && s_blob.v.birthMonth) { month = s_blob.v.birthMonth; day = s_blob.v.birthDay; }
-  else { month = CARE_BIRTHDAY_MONTH; day = CARE_BIRTHDAY_DAY; }
-  return month != 0;
+bool birthday(uint8_t& month, uint8_t& day) {   // no stored birthday = none (setup_rules::birthday)
+  return setup_rules::birthday(s_present ? s_blob.v : setup_rules::emptyValues(), month, day);
 }
 
 uint8_t language() { return s_present ? s_blob.v.lang : (uint8_t)UI_DEFAULT_LANG; }
